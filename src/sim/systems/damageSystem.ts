@@ -1,0 +1,218 @@
+import { JUICE_TIMING, STATUS_BALANCE } from '../../data/balance';
+import type { DamageEvent, DamageResult, Monster } from '../types';
+import type { World } from '../World';
+import { computeTotalVuln } from './statusSystem';
+
+const EMPTY_RESULT: DamageResult = {
+  hit: false,
+  dealt: 0,
+  shieldAbsorbed: 0,
+  hpLost: 0,
+  isCrit: false,
+  isBig: false,
+  killed: false,
+  immune: false,
+  intercepted: false,
+};
+
+/**
+ * Single authoritative damage pipeline (02 §4).
+ * Computes raw * skillAmp * globalAmp * cond * elem * vuln * crit * proj,
+ * handles immunity, projectile interception, shield absorption, hit/kill events,
+ * recursion depth cap (depth >= 3), and per-skill damage stats.
+ */
+export function applyDamage(world: World, target: Monster, ev: DamageEvent): DamageResult {
+  if (!target.alive) return EMPTY_RESULT;
+
+  // Flying monsters can only be damaged by anti-air attacks
+  if (target.flying && !ev.canHitAir) {
+    return EMPTY_RESULT;
+  }
+
+  const elemMul = target.resist[ev.element] ?? 1;
+
+  // 1. Immunity (invulnerable phase, ghost blink phase vs projectiles, or 0 element multiplier)
+  const ghostProjImmune = target.phaseT > 0 && ev.delivery === 'projectile';
+  if (target.immuneAll || elemMul === 0 || ghostProjImmune) {
+    world.events.emit('immune', {
+      targetId: target.id,
+      x: target.x,
+      y: target.y,
+      reason: 'damage',
+    });
+    return {
+      hit: false,
+      dealt: 0,
+      shieldAbsorbed: 0,
+      hpLost: 0,
+      isCrit: false,
+      isBig: false,
+      killed: false,
+      immune: true,
+      intercepted: false,
+    };
+  }
+
+  // 2. Projectile interception (e.g. Earth Lord boss)
+  if (target.interceptProjectile && ev.delivery === 'projectile') {
+    world.events.emit('intercept', {
+      targetId: target.id,
+      x: target.x,
+      y: target.y,
+    });
+    return {
+      hit: false,
+      dealt: 0,
+      shieldAbsorbed: 0,
+      hpLost: 0,
+      isCrit: false,
+      isBig: false,
+      killed: false,
+      immune: false,
+      intercepted: true,
+    };
+  }
+
+  // Negative element multiplier (e.g. Water Elemental healed by ice)
+  if (elemMul < 0) {
+    const heal = Math.max(
+      1,
+      Math.round(
+        world.player.atk * ev.coef * (ev.skillAmp ?? 1) * (1 + world.player.globalDmgPct) * -elemMul,
+      ),
+    );
+    target.hp = Math.min(target.maxHp, target.hp + heal);
+    world.events.emit('heal', {
+      targetId: target.id,
+      x: target.x,
+      y: target.y,
+      amount: heal,
+    });
+    return {
+      hit: true,
+      dealt: 0,
+      shieldAbsorbed: 0,
+      hpLost: 0,
+      isCrit: false,
+      isBig: false,
+      killed: false,
+      immune: false,
+      intercepted: false,
+    };
+  }
+
+  // 3. Damage formula across all independent multipliers + Gem conditional bonuses (06 §4)
+  const raw = world.player.atk * ev.coef;
+  const skillAmp = ev.skillAmp ?? 1;
+  let gemGlobalBonus = 0;
+  if (world.hasGem('first_strike') && world.wave.current >= 1 && world.wave.current <= 5) {
+    gemGlobalBonus += 0.3;
+  }
+  const isBossWave = world.stage.endless
+    ? world.wave.current > 0 && world.wave.current % 10 === 0
+    : world.wave.current >= world.stage.waves;
+  if (world.hasGem('last_stand') && isBossWave) {
+    gemGlobalBonus += 0.25;
+  }
+  const globalAmp = 1 + world.player.globalDmgPct + gemGlobalBonus;
+  const isEmberBurn = world.hasGem('ember') && ev.isDot && ev.source.endsWith('.burn');
+  const cond = (ev.condMul ?? 1) * (isEmberBurn ? 1.5 : 1);
+  const vuln = 1 + computeTotalVuln(target);
+  const canCrit = !ev.isDot || isEmberBurn;
+  const isCrit = canCrit && world.rng.combat.chance(world.player.critRate);
+  const crit = isCrit ? world.player.critDmg : 1;
+  const effProjRed = Math.min(0.95, target.projectileReduction + target.tempProjRed);
+  const proj = ev.delivery === 'projectile' ? Math.max(0, 1 - effProjRed) : 1;
+
+  const final = Math.max(
+    1,
+    Math.round(raw * skillAmp * globalAmp * cond * elemMul * vuln * crit * proj),
+  );
+
+  // 4. Shield absorbs first, then HP
+  let shieldAbsorbed = 0;
+  let hpLost = final;
+  if (target.shield > 0) {
+    shieldAbsorbed = Math.min(target.shield, final);
+    target.shield -= shieldAbsorbed;
+    hpLost = final - shieldAbsorbed;
+  }
+  target.hp -= hpLost;
+
+  // Hit visual flash & squash (not triggered by DoT)
+  if (!ev.isDot) {
+    target.flashT = 0.1;
+    target.squashT = 0.08;
+  }
+
+  // Track skill damage stats
+  world.stats.damageBySkill[ev.skillId] =
+    (world.stats.damageBySkill[ev.skillId] ?? 0) + final;
+
+  const isBig = !ev.isDot && final >= target.maxHp * JUICE_TIMING.bigDamageHpRatio;
+  world.events.emit('hit', {
+    targetId: target.id,
+    x: target.x,
+    y: target.y,
+    amount: final,
+    isCrit,
+    isBig,
+    isDot: ev.isDot,
+    element: ev.element,
+    skillId: ev.skillId,
+  });
+
+  const depth = ev.depth ?? 0;
+  const killed = target.hp <= 0;
+
+  const result: DamageResult = {
+    hit: true,
+    dealt: final,
+    shieldAbsorbed,
+    hpLost,
+    isCrit,
+    isBig,
+    killed,
+    immune: false,
+    intercepted: false,
+  };
+
+  // onHit hooks (non-DoT and guarded by recursion depth < 3)
+  if (!ev.isDot && depth < STATUS_BALANCE.maxDerivedDepth) {
+    world.getHooks().onDamageHit?.(world, target, ev, result);
+  }
+
+  if (killed && target.alive) {
+    killMonster(world, target, ev);
+  }
+
+  return result;
+}
+
+export function killMonster(world: World, target: Monster, ev: DamageEvent): void {
+  if (!target.alive) return;
+  target.alive = false;
+  target.hp = 0;
+
+  world.stats.kills++;
+  if (target.rank === 'elite') world.stats.elitesKilled++;
+  if (target.rank === 'boss') world.stats.bossesKilled++;
+
+  const gainedXp = target.xp * (1 + world.player.xpGainPct);
+  world.progression.xp += gainedXp;
+
+  world.events.emit('kill', {
+    targetId: target.id,
+    defId: target.defId,
+    rank: target.rank,
+    x: target.x,
+    y: target.y,
+    r: target.r,
+    xp: target.xp,
+  });
+
+  const depth = ev.depth ?? 0;
+  if (depth < STATUS_BALANCE.maxDerivedDepth) {
+    world.getHooks().onMonsterKilled?.(world, target, ev);
+  }
+}

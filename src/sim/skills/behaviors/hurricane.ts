@@ -1,0 +1,266 @@
+import { SIM_LIMITS } from '../../../config/quality';
+import { angle, DEG2RAD, TAU } from '../../../core/math';
+import { getTalentDef } from '../../../data/skills';
+import type { SkillInstance } from '../SkillInstance';
+import type { Monster, Projectile } from '../../types';
+import type { World } from '../../World';
+import { applyDamage } from '../../systems/damageSystem';
+import { applyHardCC, applyKnockback, applyPull, applySlow } from '../../systems/statusSystem';
+import { findDensestColumnX } from '../targeting';
+import { spawnTornadoAt } from './tornado';
+
+export const PFLAG_HURRICANE_GATHER = 1 << 17;
+export const PFLAG_HURRICANE_PIERCE = 1 << 18;
+export const PFLAG_HURRICANE_VACUUM = 1 << 19;
+export const PFLAG_HURRICANE_COLLAPSE = 1 << 20;
+export const PFLAG_HURRICANE_TURBULENCE = 1 << 21;
+export const PFLAG_HURRICANE_ASSAULT = 1 << 22;
+export const PFLAG_HURRICANE_EVO_GALE = 1 << 23;
+export const PFLAG_HURRICANE_GATHER_DONE = 1 << 24;
+
+export function castHurricane(world: World, inst: SkillInstance): boolean {
+  const s = inst.stats;
+  const colX = findDensestColumnX(world, true, s.width);
+  if (colX === null) return false;
+
+  const ox = world.layout.CAST_ORIGIN_X;
+  const oy = world.layout.CAST_ORIGIN_Y;
+  const dir = angle(ox, oy, colX, world.layout.SPAWN_Y + 120);
+
+  const p = world.acquireProjectile();
+  p.kind = 'hurricane';
+  p.skillId = 'hurricane';
+  p.source = 'hurricane';
+  p.element = 'wind';
+  p.delivery = 'instant'; // Non-interceptable wind blade (02 §3 / 03 §13)
+  p.canHitAir = true;
+  p.isPrimary = true;
+  p.depth = 0;
+
+  p.x = ox;
+  p.y = oy;
+  p.prevX = ox;
+  p.prevY = oy;
+  p.speed = s.speed;
+  p.angle = dir;
+  p.vx = Math.cos(dir) * s.speed;
+  p.vy = Math.sin(dir) * s.speed;
+  p.width = s.width;
+  p.r = s.width * 0.5;
+  p.life = 4.0;
+  p.maxLife = 4.0;
+
+  p.coef = s.coef;
+  p.skillAmp = inst.skillAmp;
+  p.knockback = s.knockback;
+  p.slowPct = s.slowPct;
+  p.slowDur = s.slowDur;
+  p.stunDur = s.stun;
+  p.evolved = inst.evolved;
+  p.auxTimer = 0; // evo_gale side blade interval
+  p.auxCount = 0; // turbulence spawned count (cap 6)
+
+  let flags = 0;
+  if (inst.flags.has('hurricane.gather')) flags |= PFLAG_HURRICANE_GATHER;
+  if (inst.flags.has('hurricane.pierce')) flags |= PFLAG_HURRICANE_PIERCE;
+  if (inst.flags.has('hurricane.vacuum')) flags |= PFLAG_HURRICANE_VACUUM;
+  if (inst.flags.has('hurricane.collapse')) flags |= PFLAG_HURRICANE_COLLAPSE;
+  if (inst.flags.has('hurricane.turbulence')) flags |= PFLAG_HURRICANE_TURBULENCE;
+  if (inst.flags.has('hurricane.assault')) flags |= PFLAG_HURRICANE_ASSAULT;
+  if (inst.flags.has('hurricane.evoGale')) flags |= PFLAG_HURRICANE_EVO_GALE;
+  p.flags = flags;
+  return true;
+}
+
+export function spawnMiniHurricane(
+  world: World,
+  parent: Projectile,
+  x: number,
+  y: number,
+  dir: number,
+  coef: number,
+  width: number,
+  excludeId = 0,
+): void {
+  if (world.projectiles.length >= SIM_LIMITS.maxProjectiles) return;
+  const p = world.acquireProjectile();
+  p.kind = 'hurricane_mini';
+  p.skillId = 'hurricane';
+  p.source = 'hurricane.mini';
+  p.element = 'wind';
+  p.delivery = 'instant';
+  p.canHitAir = true;
+  p.isPrimary = false;
+  p.depth = parent.depth + 1;
+
+  p.x = x;
+  p.y = y;
+  p.prevX = x;
+  p.prevY = y;
+  p.speed = parent.speed * 0.9;
+  p.angle = dir;
+  p.vx = Math.cos(dir) * p.speed;
+  p.vy = Math.sin(dir) * p.speed;
+  p.width = width;
+  p.r = width * 0.5;
+  p.life = 1.6;
+  p.maxLife = 1.6;
+  p.coef = coef;
+  p.skillAmp = parent.skillAmp;
+  p.knockback = parent.knockback * 0.5;
+  p.slowPct = parent.slowPct;
+  p.slowDur = parent.slowDur;
+  p.flags = parent.flags & PFLAG_HURRICANE_ASSAULT;
+  if (excludeId > 0) p.hitIds.add(excludeId);
+}
+
+export function updateHurricaneProjectile(world: World, p: Projectile, dt: number): void {
+  p.prevX = p.x;
+  p.prevY = p.y;
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
+  p.life -= dt;
+
+  // Evo Gale: every 0.2s emit 1 side mini blade left & right (0.3 coef)
+  if (p.kind === 'hurricane' && (p.flags & PFLAG_HURRICANE_EVO_GALE) !== 0) {
+    const params = getTalentDef('hurricane', 'evo_gale')?.params;
+    const interval = params?.sideInterval ?? 0.2;
+    const sideCoef = params?.sideCoef ?? 0.3;
+    p.auxTimer += dt;
+    while (p.auxTimer >= interval - 1e-6) {
+      p.auxTimer = Math.max(0, p.auxTimer - interval);
+      spawnMiniHurricane(world, p, p.x, p.y, p.angle - 75 * DEG2RAD, sideCoef, 36);
+      spawnMiniHurricane(world, p, p.x, p.y, p.angle + 75 * DEG2RAD, sideCoef, 36);
+    }
+  }
+
+  const hits = world.monsterGrid.queryCircle(p.x, p.y, p.r, world.scratchMonstersA, true);
+  const eliteMul = getTalentDef('hurricane', 'assault')?.params?.eliteMul ?? 2;
+
+  for (let i = 0; i < hits.length; i++) {
+    const m = hits[i]!;
+    if (!m.alive || p.hitIds.has(m.id)) continue;
+    p.hitIds.add(m.id);
+
+    const condMul =
+      (p.flags & PFLAG_HURRICANE_ASSAULT) !== 0 && (m.rank === 'elite' || m.rank === 'boss')
+        ? eliteMul
+        : 1;
+
+    const res = applyDamage(world, m, {
+      skillId: 'hurricane',
+      source: p.source,
+      element: 'wind',
+      delivery: 'instant',
+      canHitAir: true,
+      isDot: false,
+      isPrimary: p.isPrimary,
+      coef: p.coef,
+      skillAmp: p.skillAmp,
+      condMul,
+      depth: p.depth,
+    });
+
+    if (!res.hit) continue;
+
+    if (m.alive) {
+      if (p.knockback > 0) {
+        const force =
+          (p.flags & PFLAG_HURRICANE_PIERCE) !== 0 && m.rank === 'elite'
+            ? p.knockback * 1.6
+            : p.knockback;
+        applyKnockback(world, m, force);
+      }
+      if (p.slowPct > 0 && p.slowDur > 0) {
+        applySlow(world, m, p.slowPct, p.slowDur);
+      }
+    }
+
+    if (p.kind !== 'hurricane') continue;
+
+    // Storm Gather (风暴汇聚): spawn mini tornado on first enemy hit
+    if (
+      (p.flags & PFLAG_HURRICANE_GATHER) !== 0 &&
+      (p.flags & PFLAG_HURRICANE_GATHER_DONE) === 0
+    ) {
+      p.flags |= PFLAG_HURRICANE_GATHER_DONE;
+      const tornadoInst = world.getSkill('tornado');
+      if (tornadoInst) {
+        const params = getTalentDef('hurricane', 'gather')?.params;
+        spawnTornadoAt(
+          world,
+          tornadoInst,
+          m.x,
+          m.y,
+          params?.miniScale ?? 0.5,
+          params?.miniDur ?? 2,
+          true,
+        );
+      }
+    }
+
+    // Vacuum & Collapse
+    if ((p.flags & PFLAG_HURRICANE_VACUUM) !== 0) {
+      const vParams = getTalentDef('hurricane', 'vacuum')?.params;
+      const vRad = vParams?.vacRadius ?? 60;
+      const vCoef = vParams?.vacCoef ?? 0.5;
+      const vPull = vParams?.vacPull ?? 220;
+      const stun = (p.flags & PFLAG_HURRICANE_COLLAPSE) !== 0 ? p.stunDur : 0;
+
+      const vHits = world.monsterGrid.queryCircle(m.x, m.y, vRad, world.scratchMonstersB, true);
+      const snap: Monster[] = [];
+      for (let k = 0; k < vHits.length; k++) {
+        if (vHits[k]!.alive) snap.push(vHits[k]!);
+      }
+      for (let k = 0; k < snap.length; k++) {
+        const nb = snap[k]!;
+        if (!nb.alive) continue;
+        applyPull(nb, m.x, m.y, vPull, false);
+        const vr = applyDamage(world, nb, {
+          skillId: 'hurricane',
+          source: 'hurricane.vacuum',
+          element: 'wind',
+          delivery: 'instant',
+          canHitAir: true,
+          isDot: false,
+          isPrimary: false,
+          coef: vCoef,
+          skillAmp: p.skillAmp,
+          depth: p.depth + 1,
+        });
+        if (vr.hit && nb.alive && stun > 0) {
+          applyHardCC(world, nb, 'stun', stun);
+        }
+      }
+    }
+
+    // Turbulence: spawn 1 random mini hurricane per hit (max 6 per cast)
+    if ((p.flags & PFLAG_HURRICANE_TURBULENCE) !== 0) {
+      const tParams = getTalentDef('hurricane', 'turbulence')?.params;
+      const cap = tParams?.maxPerCast ?? 6;
+      if (p.auxCount < cap) {
+        p.auxCount++;
+        const dir = world.rng.combat.range(0, TAU);
+        spawnMiniHurricane(
+          world,
+          p,
+          m.x,
+          m.y,
+          dir,
+          tParams?.miniCoef ?? 0.4,
+          tParams?.miniWidth ?? 40,
+          m.id,
+        );
+      }
+    }
+  }
+
+  const outOfBounds =
+    p.x < -80 ||
+    p.x > world.layout.W + 80 ||
+    p.y < world.layout.SPAWN_Y - 120 ||
+    p.y > world.layout.H + 80;
+  if (p.life <= 0 || outOfBounds) {
+    p.alive = false;
+  }
+}

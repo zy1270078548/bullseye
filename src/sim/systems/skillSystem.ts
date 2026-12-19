@@ -1,0 +1,101 @@
+import { SIM_LIMITS } from '../../config/quality';
+import { SKILL_SCHEDULE } from '../../data/balance';
+import { castSkillBehavior } from '../skills/behaviors';
+import { updateLogReserve } from '../skills/behaviors/log';
+import type { World } from '../World';
+
+/**
+ * Skill cooldown, 0.1s no-target retry (without entering CD), 3-tick stagger across skills,
+ * and delayed recast queue (`pendingCasts`) per 02 §7.
+ */
+export function updateSkillSystem(world: World, dt: number): void {
+  const skills = world.skills;
+
+  // 1. Drain delayed extra casts (multicast / burst chains)
+  const pending = world.pendingCasts;
+  for (let i = 0; i < pending.length; i++) {
+    const dc = pending[i]!;
+    if (!dc.alive) continue;
+    dc.delayLeft -= dt;
+    if (dc.delayLeft <= 1e-6) {
+      dc.alive = false;
+      const inst = world.getSkill(dc.skillId);
+      if (inst) {
+        if (castSkillBehavior(world, inst, true)) {
+          world.castAnimT = 0.3;
+          world.events.emit('cast', {
+            skillId: inst.id,
+            x: world.layout.CAST_ORIGIN_X,
+            y: world.layout.CAST_ORIGIN_Y,
+          });
+        }
+      }
+    }
+  }
+
+  // 2. Tick skill cooldowns and stagger simultaneous ready skills by 3 ticks (0.05s)
+  let castedThisStep = false;
+  const staggerSec = SKILL_SCHEDULE.staggerTicks * SIM_LIMITS.fixedStepSec;
+
+  for (let i = 0; i < skills.length; i++) {
+    const inst = skills[i]!;
+    if (inst.dirty) {
+      inst.recompute(skills, world.player.cdrPct);
+    }
+
+    // Reserve log passive trigger (independent of main skill CD)
+    if (inst.id === 'log') {
+      updateLogReserve(world, inst, dt);
+    }
+
+    // Channeled skills (e.g. Focus Laser) defer cooldown until beam ends (03 §7)
+    if (inst.channeling) continue;
+
+    if (inst.cdLeft > 0) {
+      inst.cdLeft = inst.cdLeft - dt <= 1e-6 ? 0 : inst.cdLeft - dt;
+    }
+
+    if (inst.retryTimer > 0) {
+      inst.retryTimer = inst.retryTimer - dt <= 1e-6 ? 0 : inst.retryTimer - dt;
+    }
+
+    if (inst.cdLeft > 0 || inst.retryTimer > 0) continue;
+
+    if (castedThisStep) {
+      // Stagger simultaneous casts by 3 ticks (02 §7)
+      inst.retryTimer = staggerSec;
+      continue;
+    }
+
+    const ok = castSkillBehavior(world, inst);
+    if (!ok) {
+      // No valid target: stay ready (cdLeft stays 0) and retry in 0.1s (02 §6)
+      inst.retryTimer = SKILL_SCHEDULE.noTargetRetrySec;
+      continue;
+    }
+
+    castedThisStep = true;
+    inst.castCount++;
+    if (!inst.channeling) {
+      inst.cdLeft = inst.finalCd;
+    }
+    world.castAnimT = 0.3;
+    world.events.emit('cast', {
+      skillId: inst.id,
+      x: world.layout.CAST_ORIGIN_X,
+      y: world.layout.CAST_ORIGIN_Y,
+    });
+
+    // Queue extra casts from multicast talents
+    const extras = Math.max(0, Math.round(inst.stats.extraCasts));
+    if (extras > 0) {
+      const gap = inst.stats.castGap > 0 ? inst.stats.castGap : SKILL_SCHEDULE.defaultCastGap;
+      for (let e = 1; e <= extras; e++) {
+        const dc = world.acquireDelayedCast();
+        dc.skillId = inst.id;
+        dc.delayLeft = gap * e;
+        dc.castIndex = e;
+      }
+    }
+  }
+}

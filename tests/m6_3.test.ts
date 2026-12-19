@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import { ACHIEVEMENTS, evaluateNewAchievements, formatAchievementReward } from '../src/data/achievements';
+import { REGULAR_MONSTER_IDS } from '../src/data/monsters';
+import { MemoryStorageBackend, SaveManager } from '../src/meta/save';
+import { AudioManager } from '../src/platform/audio';
+import {
+  BGM_STEPS_PER_LOOP,
+  BgmPlayer,
+  getBgmStepDurationSec,
+  getBgmStepNotes,
+} from '../src/platform/bgm';
+
+describe('M6-3 Procedural BGM, Tutorial Flags & Achievements', () => {
+  it('generates valid 8-bar (64-step) BGM patterns with faster tempo in Boss mode and clean state transitions', () => {
+    expect(BGM_STEPS_PER_LOOP).toBe(64);
+    const normalDur = getBgmStepDurationSec('normal');
+    const bossDur = getBgmStepDurationSec('boss');
+    expect(bossDur).toBeLessThan(normalDur); // Boss tempo is faster & tenser
+
+    let normalBassNotes = 0;
+    let normalMelodyNotes = 0;
+    let bossBassNotes = 0;
+    let bossMelodyNotes = 0;
+
+    for (let s = 0; s < BGM_STEPS_PER_LOOP; s++) {
+      const n = getBgmStepNotes('normal', s);
+      const b = getBgmStepNotes('boss', s);
+      if (n.bassHz > 0) normalBassNotes++;
+      if (n.melodyHz > 0) normalMelodyNotes++;
+      if (b.bassHz > 0) bossBassNotes++;
+      if (b.melodyHz > 0) bossMelodyNotes++;
+    }
+
+    expect(normalBassNotes).toBeGreaterThanOrEqual(16);
+    expect(normalMelodyNotes).toBeGreaterThanOrEqual(20);
+    expect(bossBassNotes).toBeGreaterThan(normalBassNotes); // Driving 8th-note boss ostinato
+    expect(bossMelodyNotes).toBeGreaterThanOrEqual(20);
+
+    // Wrap-around determinism
+    expect(getBgmStepNotes('normal', 0)).toEqual(getBgmStepNotes('normal', 64));
+    expect(getBgmStepNotes('boss', 7)).toEqual(getBgmStepNotes('boss', 71));
+
+    // Player mode/pause transitions without DOM AudioContext
+    const audio = new AudioManager();
+    const bgm = new BgmPlayer(audio);
+    expect(bgm.currentMode).toBe('stopped');
+    bgm.start('normal');
+    expect(bgm.currentMode).toBe('normal');
+    expect(bgm.isPaused).toBe(false);
+    bgm.setMode('boss');
+    expect(bgm.currentMode).toBe('boss');
+    bgm.pause();
+    expect(bgm.isPaused).toBe(true);
+    bgm.resume();
+    expect(bgm.isPaused).toBe(false);
+    bgm.stop();
+    expect(bgm.currentMode).toBe('stopped');
+  });
+
+  it('persists Stage 1 tutorial flags (firstPick & flyingHint) cleanly across reloads', () => {
+    const storage = new MemoryStorageBackend();
+    const save1 = new SaveManager(storage);
+    expect(save1.getTutorialFlag('firstPick')).toBe(false);
+    expect(save1.getTutorialFlag('flyingHint')).toBe(false);
+
+    save1.setTutorialFlag('firstPick', true);
+    save1.setTutorialFlag('flyingHint', true);
+    save1.flush();
+
+    const save2 = new SaveManager(storage);
+    expect(save2.getTutorialFlag('firstPick')).toBe(true);
+    expect(save2.getTutorialFlag('flyingHint')).toBe(true);
+  });
+
+  it('evaluates and awards all 12 achievements idempotently with Coin & Runestone rewards', () => {
+    expect(ACHIEVEMENTS.length).toBe(12);
+    const storage = new MemoryStorageBackend();
+    const save = new SaveManager(storage);
+
+    // Fresh save unlocks nothing
+    expect(save.checkAchievements(false)).toEqual([]);
+
+    // 1. Evolution in run
+    const evoUnlocked = save.checkAchievements(true);
+    expect(evoUnlocked.map((a) => a.id)).toEqual(['first_evo']);
+    expect(save.current.coins).toBe(250);
+    expect(save.current.runestones).toBe(1);
+    // Calling again is strictly idempotent (no double rewards!)
+    expect(save.checkAchievements(true)).toEqual([]);
+    expect(save.current.coins).toBe(250);
+
+    // 2. First clear + 3-star + kills_500
+    save.settleRun({
+      stageId: 1,
+      endless: false,
+      won: true,
+      wave: 20,
+      kills: 520,
+      stars: 3,
+      durationSec: 180,
+    });
+    const afterStage1 = save.checkAchievements(false).map((a) => a.id);
+    expect(afterStage1).toContain('first_win');
+    expect(afterStage1).toContain('three_star');
+    expect(afterStage1).toContain('kills_500');
+
+    // 3. Evaluate all remaining 8 achievements via full progress snapshot
+    const unlockedSet = new Set(save.current.progress.achievements);
+    const allRemaining = evaluateNewAchievements({
+      clearedStage: 10,
+      maxStars: 3,
+      endlessBest: 25,
+      totalKills: 3500,
+      totalWins: 12,
+      seenMonsterCount: REGULAR_MONSTER_IDS.length,
+      maxSpellbookLevel: 5,
+      ownedGemCount: 4,
+      playerPower: 65,
+      unlockedIds: unlockedSet,
+      hasEvolvedInRun: true,
+    });
+
+    const ids = allRemaining.map((a) => a.id);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'clear_5',
+        'clear_10',
+        'endless_20',
+        'kills_3000',
+        'spellbook_max',
+        'gem_collector',
+        'codex_half',
+        'power_50',
+      ]),
+    );
+    expect(ids.length + unlockedSet.size).toBe(ACHIEVEMENTS.length);
+
+    // Reward formatting check
+    expect(formatAchievementReward(ACHIEVEMENTS[0]!)).toBe('+200🪙');
+    expect(formatAchievementReward(ACHIEVEMENTS[1]!)).toBe('+300🪙 +1💎');
+  });
+});

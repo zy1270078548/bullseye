@@ -1,0 +1,168 @@
+import { getSkillDef } from '../data/skills';
+import type { RunRewardBreakdown } from '../data/upgrades';
+import type { SkillId, WorldReadonlyView } from '../sim/types';
+
+export interface ResultOverlayHandlers {
+  onNextStage: () => void;
+  onRetry: () => void;
+  onMenu: () => void;
+}
+
+function formatTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m < 10 ? '0' : ''}${m}:${r < 10 ? '0' : ''}${r}`;
+}
+
+function formatDmg(n: number): string {
+  if (n >= 10000) return `${(n / 10000).toFixed(1)}万`;
+  return String(Math.round(n));
+}
+
+export class ResultOverlay {
+  readonly el: HTMLDivElement;
+  private readonly titleSpan: HTMLSpanElement;
+  private readonly starsEl: HTMLDivElement;
+  private readonly rewardEl: HTMLDivElement;
+  private readonly statsEl: HTMLDivElement;
+  private readonly chartEl: HTMLDivElement;
+  private readonly nextBtn: HTMLButtonElement;
+
+  constructor(parent: HTMLElement, handlers: ResultOverlayHandlers) {
+    this.el = document.createElement('div');
+    this.el.className = 'overlay modal-overlay';
+    this.el.innerHTML = `
+      <div class="modal-panel">
+        <div class="ink-title"><span data-role="title">守城成功</span></div>
+        <div class="stars-row" data-role="stars"></div>
+        <div class="reward-box" data-role="reward"></div>
+        <div class="stat-grid" data-role="stats"></div>
+        <div class="dmg-chart" data-role="chart"></div>
+        <div class="modal-btns">
+          <button class="btn primary" data-action="next" style="display:none">下一关</button>
+          <button class="btn primary" data-action="retry">再来一次</button>
+          <button class="btn" data-action="menu">返回主菜单</button>
+        </div>
+      </div>
+    `;
+
+    this.titleSpan = this.el.querySelector('[data-role="title"]') as HTMLSpanElement;
+    this.starsEl = this.el.querySelector('[data-role="stars"]') as HTMLDivElement;
+    this.rewardEl = this.el.querySelector('[data-role="reward"]') as HTMLDivElement;
+    this.statsEl = this.el.querySelector('[data-role="stats"]') as HTMLDivElement;
+    this.chartEl = this.el.querySelector('[data-role="chart"]') as HTMLDivElement;
+    this.nextBtn = this.el.querySelector('[data-action="next"]') as HTMLButtonElement;
+
+    this.nextBtn.addEventListener('click', handlers.onNextStage);
+    this.el.querySelector('[data-action="retry"]')?.addEventListener('click', handlers.onRetry);
+    this.el.querySelector('[data-action="menu"]')?.addEventListener('click', handlers.onMenu);
+
+    parent.appendChild(this.el);
+  }
+
+  show(
+    world: WorldReadonlyView,
+    won: boolean,
+    stars: number,
+    endlessBestWave = 0,
+    reward?: RunRewardBreakdown,
+  ): void {
+    const isEndless = Boolean(world.stage.endless);
+    this.titleSpan.textContent = isEndless ? '无尽结算' : won ? '守城成功' : '城墙失守';
+
+    this.starsEl.innerHTML =
+      !isEndless && won
+        ? [1, 2, 3]
+            .map(
+              (i) =>
+                `<span style="color:${i <= stars ? '#ffe066' : '#bbb'};-webkit-text-stroke:2px #1a1a1a">★</span>`,
+            )
+            .join('')
+        : isEndless
+          ? `<span style="font-size:16px;font-weight:900">历史最高：第 ${Math.max(endlessBestWave, world.wave.current)} 波</span>`
+          : '';
+
+    if (reward) {
+      const notes: string[] = [];
+      if (reward.unlockedSkills.length > 0) {
+        const names = reward.unlockedSkills.map((id) => getSkillDef(id)?.name ?? id).join('、');
+        notes.push(`✨ 新解锁技能：${names}`);
+      }
+      if (reward.stage1FreeGift) {
+        notes.push('🎁 首通第 1 关赠礼：回主菜单前往「法术书」免费升 1 本至 Lv.2！');
+      }
+      if (reward.unlockedGemSlot) {
+        notes.push('💎 解锁 1 个新宝石槽！');
+      }
+      this.rewardEl.style.display = 'flex';
+      this.rewardEl.innerHTML = `
+        <div class="reward-main">
+          <span>🪙 +${reward.coins} 金币${reward.firstClearDouble ? ' <em class="first-clear-pill">首通×2</em>' : ''}</span>
+          ${reward.runestones > 0 ? `<span>💎 +${reward.runestones} 符石</span>` : ''}
+        </div>
+        ${notes.map((n) => `<div class="reward-note">${n}</div>`).join('')}
+      `;
+    } else {
+      this.rewardEl.style.display = 'none';
+    }
+
+    const hasNext = won && !isEndless && world.stage.id >= 1 && world.stage.id < 10;
+    this.nextBtn.style.display = hasNext ? 'inline-flex' : 'none';
+    if (hasNext) {
+      this.nextBtn.textContent = `挑战第 ${world.stage.id + 1} 关`;
+    }
+
+    const wallPct = world.wall.max > 0 ? Math.round((world.wall.hp / world.wall.max) * 100) : 0;
+    const waveStr = isEndless
+      ? `无尽 第${world.wave.current}波`
+      : `${world.wave.current}/${world.wave.total}`;
+
+    this.statsEl.innerHTML = `
+      <div class="stat-cell"><span>到达波次</span><strong>${waveStr}</strong></div>
+      <div class="stat-cell"><span>击杀数量</span><strong>${world.stats.kills}</strong></div>
+      <div class="stat-cell"><span>本局用时</span><strong>${formatTime(world.time)}</strong></div>
+      <div class="stat-cell"><span>等级 / 城墙</span><strong>Lv.${world.progression.level} · ${wallPct}%</strong></div>
+    `;
+
+    // Per-skill damage share bar chart (02 §12)
+    const entries: Array<{ id: SkillId; name: string; dmg: number }> = [];
+    let totalDmg = 0;
+    for (const [k, v] of Object.entries(world.stats.damageBySkill)) {
+      const dmg = v ?? 0;
+      if (dmg <= 0) continue;
+      const id = k as SkillId;
+      totalDmg += dmg;
+      entries.push({ id, name: getSkillDef(id)?.name ?? id, dmg });
+    }
+    entries.sort((a, b) => b.dmg - a.dmg);
+
+    if (entries.length === 0) {
+      this.chartEl.innerHTML = '<div class="dmg-chart-title">技能伤害占比 · 暂无伤害记录</div>';
+    } else {
+      const rows = entries
+        .map((e) => {
+          const pct = totalDmg > 0 ? Math.round((e.dmg / totalDmg) * 100) : 0;
+          return `
+            <div class="dmg-bar-row">
+              <div class="dmg-bar-head">
+                <span>${e.name}</span>
+                <span>${formatDmg(e.dmg)} (${pct}%)</span>
+              </div>
+              <div class="dmg-bar-track">
+                <div class="dmg-bar-fill" style="width:${pct}%"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+      this.chartEl.innerHTML = `<div class="dmg-chart-title">技能伤害占比</div>${rows}`;
+    }
+
+    this.el.classList.add('show');
+  }
+
+  hide(): void {
+    this.el.classList.remove('show');
+  }
+}
