@@ -29,14 +29,14 @@ export const SKILL_RANGES: Readonly<Record<SkillId, SkillRangeDef>> = {
     minRange: 300,
     shape: 'arc',
     tierLabel: '超远防线',
-    color: '#2b6cb0',
+    color: '#d946ef',
   },
   ice: {
     baseRange: 680,
     minRange: 280,
     shape: 'arc',
     tierLabel: '超远防线',
-    color: '#0b84c6',
+    color: '#38bdf8',
   },
   focus: {
     baseRange: 660,

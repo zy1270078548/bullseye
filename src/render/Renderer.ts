@@ -12,6 +12,7 @@ import { WallLayer } from './layers/wall';
 import { drawWizard } from './layers/wizard';
 import { clearIconCanvasCache, preloadSkillIcons } from './icons';
 import { THEME_PAPER } from './palette';
+import { onSpriteAssetLoaded, preloadGameSprites } from './spriteAssets';
 import { SpriteCache } from './spriteCache';
 import type { Viewport } from './viewport';
 
@@ -41,6 +42,10 @@ export class Renderer {
     this.ctx = ctx;
     this.viewport = viewport;
     preloadSkillIcons();
+    preloadGameSprites();
+    onSpriteAssetLoaded(() => {
+      this.sprites.clear();
+    });
   }
 
   get quality(): ResolvedQuality {

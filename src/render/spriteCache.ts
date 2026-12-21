@@ -1,5 +1,6 @@
 import type { MonsterId } from '../sim/types';
 import { PALETTE } from './palette';
+import { getLoadedMonsterImage, MONSTER_SPRITE_URLS } from './spriteAssets';
 
 export type SpriteVisualState = 'normal' | 'elite' | 'enraged' | 'hurt' | 'frozen' | 'burning';
 
@@ -280,7 +281,13 @@ export class SpriteCache {
       defId === 'earth_lord';
     const isWinged = defId === 'bat' || defId === 'drake';
 
-    // Virtual pixel grid size: 18-24 for mobs, 28-32 for Bosses/winged
+    // High-craft transparent pixel-art PNG sprite path (concept-art fidelity @ 60fps)
+    const pngImg = getLoadedMonsterImage(defId);
+    if (pngImg) {
+      return this.buildPngMonsterSprite(pngImg, defId, r, state, frame, withCrown, isBoss, isWinged);
+    }
+
+    // Virtual pixel grid fallback for late-game sprites or Node/Vitest environment
     const gridW = isWinged ? 28 : isBoss ? 30 : 22;
     const gridH = isBoss ? 30 : 24;
     const g = new PixelGrid(gridW, gridH, Math.floor(gridW / 2), Math.floor(gridH * 0.56));
@@ -350,6 +357,101 @@ export class SpriteCache {
       ctx.scale(this.dpr, this.dpr);
       ctx.translate(anchorX, anchorY);
       g.renderTo(ctx, unit);
+    }
+
+    return { canvas, logicalW, logicalH, anchorX, anchorY };
+  }
+
+  private buildPngMonsterSprite(
+    img: HTMLImageElement,
+    defId: MonsterId,
+    r: number,
+    state: SpriteVisualState,
+    frame: number,
+    withCrown: boolean,
+    isBoss: boolean,
+    isWinged: boolean,
+  ): CachedSprite {
+    const sizeMul = isWinged ? 3.25 : isBoss ? 2.55 : defId === 'archer' || defId === 'shaman' || defId === 'horn' ? 2.85 : 2.55;
+    const drawSize = Math.round(r * sizeMul);
+    const padX = Math.ceil(drawSize * 0.2);
+    const padTop = Math.ceil(drawSize * (withCrown ? 0.34 : 0.18));
+    const padBot = Math.ceil(drawSize * 0.14);
+
+    const logicalW = drawSize + padX * 2;
+    const logicalH = drawSize + padTop + padBot;
+    const anchorX = Math.round(logicalW * 0.5);
+    const anchorY = Math.round(padTop + drawSize * 0.52);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.ceil(logicalW * this.dpr));
+    canvas.height = Math.max(1, Math.ceil(logicalH * this.dpr));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return { canvas, logicalW, logicalH, anchorX, anchorY };
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.scale(this.dpr, this.dpr);
+    ctx.translate(anchorX, anchorY);
+
+    // Subtle 3-frame pixel squash/stretch baked cleanly per animation frame
+    const sx = frame === 2 ? 1.05 : frame === 1 ? 0.96 : 1.0;
+    const sy = frame === 2 ? 0.95 : frame === 1 ? 1.05 : 1.0;
+    const dy = frame === 1 ? -1.5 : 0;
+
+    // Optional outer glow for elite / burning / enraged
+    if (state === 'elite') {
+      ctx.shadowColor = PALETTE.gold;
+      ctx.shadowBlur = 10;
+    } else if (state === 'burning') {
+      ctx.shadowColor = PALETTE.fire;
+      ctx.shadowBlur = 9;
+    } else if (state === 'enraged') {
+      ctx.shadowColor = PALETTE.hurt;
+      ctx.shadowBlur = 10;
+    }
+
+    ctx.save();
+    ctx.translate(0, dy);
+    ctx.scale(sx, sy);
+    ctx.drawImage(img, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+    ctx.restore();
+
+    ctx.shadowBlur = 0;
+
+    // Hurt / Frozen status tint clipped strictly to sprite silhouette
+    if (state === 'hurt' || state === 'frozen') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = state === 'hurt' ? 'rgba(255, 185, 175, 0.72)' : 'rgba(56, 189, 248, 0.52)';
+      ctx.fillRect(-anchorX, -anchorY, logicalW, logicalH);
+      ctx.restore();
+    }
+
+    // Crisp pixel ice crystal shards overlay when frozen
+    if (state === 'frozen') {
+      const s = Math.max(3, Math.round(r * 0.14));
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(-drawSize * 0.3, -drawSize * 0.28, s, s * 2);
+      ctx.fillRect(drawSize * 0.2, -drawSize * 0.24, s, s * 1.6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-drawSize * 0.3, -drawSize * 0.32, s, s * 0.6);
+    }
+
+    // Crisp golden pixel crown above elites (and bosses without built-in crown)
+    if (withCrown && defId !== 'demon_slime') {
+      const cw = Math.max(12, Math.round(drawSize * 0.32));
+      const ch = Math.max(7, Math.round(cw * 0.52));
+      const cy = Math.round(-drawSize * 0.5 - ch * 0.55);
+      ctx.fillStyle = OUTLINE_DARK;
+      ctx.fillRect(-cw * 0.5 - 2, cy - 2, cw + 4, ch + 4);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-cw * 0.5, cy + Math.round(ch * 0.35), cw, Math.round(ch * 0.65));
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-cw * 0.5, cy, Math.round(cw * 0.22), Math.round(ch * 0.5));
+      ctx.fillRect(-Math.round(cw * 0.14), cy - 2, Math.round(cw * 0.28), Math.round(ch * 0.65));
+      ctx.fillRect(Math.round(cw * 0.28), cy, Math.round(cw * 0.22), Math.round(ch * 0.5));
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-2, cy + Math.round(ch * 0.48), 4, 3);
     }
 
     return { canvas, logicalW, logicalH, anchorX, anchorY };
@@ -679,6 +781,10 @@ let portraitSprites: SpriteCache | null = null;
  * Generates and caches a crisp pixel-art PNG data URL for StageSelect and Codex UI portraits.
  */
 export function getMonsterPortraitUrl(defId: MonsterId, isBoss = false): string {
+  // Prefer direct bundled pixel-art PNG asset for instant crisp UI portraits
+  const pngUrl = MONSTER_SPRITE_URLS[defId];
+  if (pngUrl) return pngUrl;
+
   const key = `${defId}:${isBoss ? 1 : 0}`;
   const hit = portraitCache.get(key);
   if (hit) return hit;

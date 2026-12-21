@@ -278,32 +278,56 @@ export class FxLayer {
   }
 
   drawTopEffects(ctx: CanvasRenderingContext2D): void {
-    // Luminous explosion & shockwave rings
+    // Luminous explosion & shockwave rings (concept-art concentric additive glow + heat ring)
     for (let i = 0; i < this.rings.length; i++) {
       const r = this.rings[i]!;
       const k = clamp(r.age / r.dur, 0, 1);
-      const curR = r.maxR * (0.35 + 0.65 * Math.sqrt(k));
+      const curR = r.maxR * (0.3 + 0.7 * Math.sqrt(k));
       ctx.save();
-      ctx.globalAlpha = (1 - k) * 0.88;
-      if (r.fillGlow && k < 0.5) {
-        ctx.fillStyle = r.color;
-        ctx.globalAlpha = (0.5 - k) * 0.45;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = (1 - k) * 0.9;
+      if (r.fillGlow && k < 0.55) {
+        const g = ctx.createRadialGradient(r.x, r.y, 2, r.x, r.y, curR);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.35, r.color);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.globalAlpha = (0.55 - k) * 0.78;
         ctx.beginPath();
-        ctx.arc(r.x, r.y, curR * 0.88, 0, TAU);
+        ctx.arc(r.x, r.y, curR, 0, TAU);
         ctx.fill();
-        ctx.globalAlpha = (1 - k) * 0.88;
+        ctx.globalAlpha = (1 - k) * 0.9;
       }
+      // Outer bloom ring
       ctx.strokeStyle = r.color;
-      ctx.lineWidth = 5 * (1 - k * 0.5);
+      ctx.lineWidth = 7 * (1 - k * 0.45);
       ctx.beginPath();
       ctx.arc(r.x, r.y, curR, 0, TAU);
       ctx.stroke();
 
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2 * (1 - k * 0.6);
+      // Inner crisp hot ring
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2.4 * (1 - k * 0.55);
       ctx.beginPath();
-      ctx.arc(r.x, r.y, curR, 0, TAU);
+      ctx.arc(r.x, r.y, curR * 0.78, 0, TAU);
       ctx.stroke();
+
+      // Cardinal spark ticks like concept art fireball blast ring
+      if (k < 0.75) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        for (let s = 0; s < 6; s++) {
+          const ang = (s / 6) * TAU + r.x * 0.03;
+          const x0 = r.x + Math.cos(ang) * (curR * 0.92);
+          const y0 = r.y + Math.sin(ang) * (curR * 0.92);
+          const x1 = r.x + Math.cos(ang) * (curR * 1.18);
+          const y1 = r.y + Math.sin(ang) * (curR * 1.18);
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     }
 
@@ -556,20 +580,21 @@ export class FxLayer {
     alpha: number,
     scale = 1,
   ): void {
-    const segs = 6;
+    const segs = 8;
     const dx = x2 - x1;
     const dy = y2 - y1;
     const len = Math.hypot(dx, dy);
     if (len < 1) return;
     const nx = -dy / len;
     const ny = dx / len;
-    const jitter = Math.min(20, len * 0.13) * scale;
+    const jitter = Math.min(24, len * 0.14) * scale;
 
     const ptsX: number[] = [x1];
     const ptsY: number[] = [y1];
     for (let i = 1; i < segs; i++) {
       const t = i / segs;
-      const off = ((i & 1) === 0 ? 1 : -1) * jitter * (0.5 + 0.5 * Math.sin(x1 + y2 + i * 3.1));
+      const wave = Math.sin(x1 * 0.13 + y2 * 0.17 + i * 2.9);
+      const off = ((i & 1) === 0 ? 1 : -1) * jitter * (0.45 + 0.55 * Math.abs(wave));
       ptsX.push(Math.round(x1 + dx * t + nx * off));
       ptsY.push(Math.round(y1 + dy * t + ny * off));
     }
@@ -577,27 +602,71 @@ export class FxLayer {
     ptsY.push(y2);
 
     ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = clamp(alpha, 0, 1);
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'miter';
 
-    // Electric violet outer aura (vivid on dark stone)
-    ctx.strokeStyle = 'rgba(168, 85, 247, 0.65)';
-    ctx.lineWidth = 11 * scale;
+    const strokeMain = (color: string, width: number) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(ptsX[0]!, ptsY[0]!);
+      for (let i = 1; i < ptsX.length; i++) ctx.lineTo(ptsX[i]!, ptsY[i]!);
+      ctx.stroke();
+    };
+
+    // Concept-art layered electric violet bloom + white core
+    strokeMain('rgba(168, 85, 247, 0.45)', 15 * scale);
+    strokeMain('rgba(192, 132, 252, 0.85)', 7 * scale);
+    strokeMain('#f5d0fe', 3.5 * scale);
+    strokeMain('#ffffff', 1.8 * scale);
+
+    // 2-3 crackling forked sub-branches off main lightning spine
+    if (len > 48) {
+      for (const bi of [2, 5]) {
+        const bx = ptsX[bi]!;
+        const by = ptsY[bi]!;
+        const side = bi === 2 ? 1 : -1;
+        const bLen = Math.min(54, len * 0.24) * scale;
+        const mx = Math.round(bx + (dx / len) * bLen * 0.55 + nx * side * bLen * 0.48);
+        const my = Math.round(by + (dy / len) * bLen * 0.55 + ny * side * bLen * 0.48);
+        const ex = Math.round(mx + (dx / len) * bLen * 0.45 + nx * side * bLen * 0.35);
+        const ey = Math.round(my + (dy / len) * bLen * 0.45 + ny * side * bLen * 0.35);
+
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.72)';
+        ctx.lineWidth = 3.2 * scale;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4 * scale;
+        ctx.stroke();
+      }
+    }
+
+    // Radiant violet-white impact starburst at strike point (x2, y2)
+    const starR = Math.round(16 * scale);
+    ctx.fillStyle = 'rgba(192, 132, 252, 0.55)';
     ctx.beginPath();
-    ctx.moveTo(ptsX[0]!, ptsY[0]!);
-    for (let i = 1; i < ptsX.length; i++) ctx.lineTo(ptsX[i]!, ptsY[i]!);
-    ctx.stroke();
-
-    // Bright lavender-cyan core
-    ctx.strokeStyle = '#d8b4fe';
-    ctx.lineWidth = 5 * scale;
-    ctx.stroke();
-
-    // Razor white inner bolt
-    ctx.strokeStyle = '#ffffff';
+    ctx.arc(x2, y2, starR, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = '#f5d0fe';
     ctx.lineWidth = 2.4 * scale;
-    ctx.stroke();
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU + (x2 * 0.05);
+      const rLen = starR * (k % 2 === 0 ? 1.45 : 0.95);
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(Math.round(x2 + Math.cos(a) * rLen), Math.round(y2 + Math.sin(a) * rLen));
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(x2 - 4 * scale), Math.round(y2 - 4 * scale), Math.round(8 * scale), Math.round(8 * scale));
+
     ctx.restore();
   }
 
@@ -680,7 +749,7 @@ export class FxLayer {
       case 'light':
         return PALETTE.gold;
       case 'arcane':
-        return '#38bdf8';
+        return '#e879f9';
       default:
         return '#e2e8f0';
     }

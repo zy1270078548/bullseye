@@ -1,6 +1,7 @@
 import { clamp, TAU } from '../../core/math';
 import type { Area, WorldReadonlyView } from '../../sim/types';
 import { PALETTE } from '../palette';
+import { getLoadedVfxImage } from '../spriteAssets';
 import type { FxLayer } from './fx';
 
 /**
@@ -214,44 +215,79 @@ function drawTornadoFunnel(
 ): void {
   const fade = Math.min(1, a.age / 0.25) * Math.min(1, (a.duration - a.age) / 0.3);
   const isFire = hasFlameTornado || a.element === 'fire';
+  const img = getLoadedVfxImage('tornado');
+
   ctx.save();
   ctx.translate(Math.round(a.x), Math.round(a.y));
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.94;
-  ctx.lineCap = 'butt';
+  ctx.globalAlpha = clamp(fade, 0, 1) * 0.96;
 
+  if (img && !isFire) {
+    // Concept-art pixel swirling cyan tornado sprite with dynamic sway & breathing
+    const size = Math.round(a.r * (a.evolved ? 2.8 : 2.5));
+    const swayX = Math.sin(time * 9 + a.id) * 4;
+    const scaleX = (Math.sin(time * 14 + a.id) >= 0 ? 1 : -1) * (1 + Math.sin(time * 11 + a.id) * 0.06);
+    const scaleY = 1 + Math.cos(time * 9 + a.id) * 0.05;
+
+    ctx.save();
+    ctx.translate(Math.round(swayX), -Math.round(size * 0.34));
+    ctx.scale(scaleX, scaleY);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -size * 0.5, -size * 0.5, size, size);
+    if (a.evolved) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.35;
+      ctx.drawImage(img, -size * 0.55, -size * 0.55, size * 1.1, size * 1.1);
+    }
+    ctx.restore();
+
+    // Orbiting luminous pixel wind flecks
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 5; k++) {
+      const ang = time * 8.5 + k * 1.3 + a.id;
+      const dy = -14 - k * 11;
+      const dx = Math.cos(ang) * (a.r * 0.72 + k * 4);
+      ctx.fillStyle = k % 2 === 0 ? '#e0f2fe' : '#2dd4bf';
+      ctx.fillRect(Math.round(dx - 2), Math.round(dy - 2), 4, 4);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Flame Tornado fusion (or pre-decode fallback): fiery orange-gold pixel vortex + fireball embers!
+  ctx.lineCap = 'butt';
   const outerCol = isFire ? '#ea580c' : a.evolved ? '#0284c7' : '#0891b2';
   const midCol = isFire ? '#fb923c' : a.evolved ? '#38bdf8' : '#22d3ee';
   const hiCol = isFire ? '#fde047' : '#e0f2fe';
 
+  ctx.globalCompositeOperation = 'lighter';
   const rings = 6;
   for (let i = 0; i < rings; i++) {
     const frac = i / (rings - 1);
-    const ry = 10 - frac * 58 * (a.r / 46);
-    const rx = a.r * (0.32 + frac * 0.88);
+    const ry = 10 - frac * 62 * (a.r / 46);
+    const rx = a.r * (0.34 + frac * 0.9);
     const wob = Math.round(Math.sin(time * 13 + i * 1.4 + a.id) * 6);
 
     ctx.strokeStyle = outerCol;
-    ctx.lineWidth = 6.5 - frac * 1.5;
+    ctx.lineWidth = 7.5 - frac * 1.5;
     ctx.beginPath();
     ctx.ellipse(wob, ry, rx, rx * 0.28, 0, 0, TAU);
     ctx.stroke();
 
     ctx.strokeStyle = midCol;
-    ctx.lineWidth = 3.5 - frac * 0.6;
+    ctx.lineWidth = 4 - frac * 0.6;
     ctx.stroke();
 
     ctx.strokeStyle = hiCol;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.ellipse(wob, ry - 1, rx * 0.85, rx * 0.22, 0, Math.PI * 1.1, Math.PI * 1.9);
     ctx.stroke();
   }
 
-  // Orbiting pixel wind/ember debris around funnel
-  for (let k = 0; k < 5; k++) {
-    const ang = time * 8 + k * 1.3 + a.id;
+  for (let k = 0; k < 6; k++) {
+    const ang = time * 8 + k * 1.1 + a.id;
     const dy = -12 - k * 10;
-    const dx = Math.cos(ang) * (a.r * 0.7 + k * 4);
+    const dx = Math.cos(ang) * (a.r * 0.72 + k * 4);
     ctx.fillStyle = k % 2 === 0 ? hiCol : midCol;
     ctx.fillRect(Math.round(dx - 2), Math.round(dy - 2), 4, 4);
   }
