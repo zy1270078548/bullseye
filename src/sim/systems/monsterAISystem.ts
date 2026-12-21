@@ -99,9 +99,12 @@ export function updateMonsterAISystem(world: World, dt: number): void {
       }
     }
 
-    // Boss P2 transition (<= 50% HP per 04 §4)
+    // Boss P2 transition (<= 50% HP, or 65% under boss_frenzy / Ascension 6+)
     const bossDef = m.rank === 'boss' ? getBossDef(m.defId) : undefined;
-    if (bossDef && m.bossPhase === 1 && m.hp <= m.maxHp * 0.5) {
+    const p2Ratio = world.hasStageModifier('boss_frenzy')
+      ? Math.max(0.65, world.ascensionMods.bossEnrageThreshold)
+      : world.ascensionMods.bossEnrageThreshold;
+    if (bossDef && m.bossPhase === 1 && m.hp <= m.maxHp * p2Ratio) {
       m.bossPhase = 2;
       m.enraged = true;
       if (bossDef.p2SpeedMul && bossDef.p2SpeedMul !== 1) {

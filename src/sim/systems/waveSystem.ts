@@ -129,7 +129,11 @@ function buildBudgetGroups(
     unlocked.push({ id: 'slime', weight: 10, unlockWave: 1 });
   }
 
-  const weights = unlocked.map((e) => e.weight);
+  const airRaid = world.hasStageModifier('air_raid');
+  const weights = unlocked.map((e) => {
+    if (airRaid && getMonsterDef(e.id).flying) return e.weight * 2;
+    return e.weight;
+  });
   const counts = new Map<MonsterId, number>();
   let remaining = budget;
   let guard = 0;
@@ -164,7 +168,13 @@ function buildBudgetGroups(
   // Auto-inject elites on Waves 5, 10, 15 (and every 5th non-Boss wave in endless) (02 §9.2 / 04 §3)
   if (includeAutoElite) {
     const mod10 = waveNum % 10;
-    const eliteCount = mod10 === 0 ? 2 : mod10 === 5 ? 1 : 0;
+    const baseElites = mod10 === 0 ? 2 : mod10 === 5 ? 1 : 0;
+    const extraElites =
+      baseElites > 0
+        ? (world.hasStageModifier('twin_elites') ? 1 : 0) +
+          world.ascensionMods.extraElitePerMilestone
+        : 0;
+    const eliteCount = baseElites + extraElites;
     if (eliteCount > 0) {
       const groundPool: MonsterPoolEntry[] = [];
       for (let i = 0; i < unlocked.length; i++) {
@@ -208,7 +218,10 @@ export function startWave(world: World, waveNum: number, skipWaveRegen = false):
   wave.current = waveNum;
   wave.total = isEndless ? 0 : stage.waves;
   wave.elapsed = 0;
-  wave.duration = isBossWave ? Number.POSITIVE_INFINITY : WAVE_BALANCE.defaultWaveDurationSec;
+  const normalDuration = world.hasStageModifier('vanguard_rush')
+    ? 24
+    : (world.ascensionMods.waveDurationSec ?? WAVE_BALANCE.defaultWaveDurationSec);
+  wave.duration = isBossWave ? Number.POSITIVE_INFINITY : normalDuration;
   wave.clearDelayLeft = 0;
   wave.bossSpawned = false;
   wave.bossExpected = 0;

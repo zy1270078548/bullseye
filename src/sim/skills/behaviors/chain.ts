@@ -291,8 +291,9 @@ export function triggerBaseChainFromTarget(
   world: World,
   startTarget: Monster,
   depth: number,
+  coefMul = 1,
 ): void {
-  const baseCoef = CHAIN_SKILL.base.coef ?? 1.5;
+  const baseCoef = (CHAIN_SKILL.base.coef ?? 1.5) * coefMul;
   const maxBounces = CHAIN_SKILL.base.bounces ?? 4;
   const bounceRange = CHAIN_SKILL.base.bounceRange ?? 170;
   const paraDur = CHAIN_SKILL.base.paralyze ?? 0.3;

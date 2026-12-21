@@ -48,7 +48,7 @@ export class MenuScreen {
         </div>
         <div class="menu-tips">
           <div>· 战局结算获金币与符石，升级法术书解锁高阶词条与流派进化</div>
-          <div>· 13 种技能 · 13 种怪 · 7 精英词缀 · 6 大 Boss · 10 关 + 无尽</div>
+          <div>· 13 技能 · 6 元素融合 · 28 符文宝石 · 30 关 · 10 阶苦难 + 无尽</div>
         </div>
         <div class="menu-footer">同人学习作品 · 仅供学习 · 不商用 · 离线可玩</div>
       </div>

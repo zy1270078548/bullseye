@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { xpNeedForLevel } from '../src/data/balance';
 import { generateFallbackDesc, generateTalentDesc } from '../src/data/descTemplates';
+import { FUSIONS } from '../src/data/fusions';
 import { ALL_SKILLS } from '../src/data/skills';
 import { FIREBALL_SKILL } from '../src/data/skills/fireball';
 import { ICE_SKILL } from '../src/data/skills/ice';
@@ -216,6 +217,7 @@ describe('M1-5 offerGenerator rules', () => {
         for (let k = 0; k < max; k++) inst.addTalent(t.id);
       }
     }
+    for (const f of FUSIONS) wFull.fusions.add(f.id);
     wFull.recomputeAllSkills();
 
     const fbOffers = generateOffers(wFull);

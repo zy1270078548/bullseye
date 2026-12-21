@@ -130,8 +130,8 @@ export class Renderer {
     drawGroundAreasLayer(this.ctx, world, renderTime);
     this.monsters.drawAirShadows(this.ctx, alpha);
 
-    // 4. Stone battlement wall + wall HP bar
-    this.wall.draw(this.ctx, layout, world.wall.hp, world.wall.max, world.wall.hitT);
+    // 4. Stone battlement wall + wall HP & shield bar
+    this.wall.draw(this.ctx, layout, world.wall.hp, world.wall.max, world.wall.hitT, world.wall.shield);
 
     // 5. Ground monsters (y-sorted, offscreen sprite cache)
     this.monsters.drawGround(this.ctx, this.sprites, renderTime, alpha);

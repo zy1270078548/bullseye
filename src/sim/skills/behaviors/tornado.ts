@@ -5,6 +5,7 @@ import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
+import { handleFlameTornadoTick } from '../../systems/fusionSystem';
 import { applyHardCC, applyPull } from '../../systems/statusSystem';
 import { findDensestPoint, isTargetable } from '../targeting';
 
@@ -190,6 +191,9 @@ export function updateTornadoArea(world: World, a: Area, dt: number): void {
       fireTornadoLightning(world, a);
     }
   }
+
+  // Flame Tornado fusion (tornado + fireball): periodic fire explosion + burn
+  handleFlameTornadoTick(world, a, dt);
 
   // Expiration: converge burst + evo_super split
   if (a.age >= a.duration) {

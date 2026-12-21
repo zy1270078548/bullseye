@@ -1,19 +1,28 @@
 import { clamp, lerp } from '../../core/math';
 import type { EnemyProjectileKind } from '../types';
 import type { World } from '../World';
+import { handleGemsOnWallHit } from './gemSystem';
 import { isHardCCed } from './statusSystem';
 
 function damageWall(world: World, rawDmg: number): void {
   const dmg = world.godMode ? 0 : Math.max(0, Math.round(rawDmg));
+  let hpLost = dmg;
   if (dmg > 0) {
-    world.wall.hp = Math.max(0, world.wall.hp - dmg);
-    world.stats.damageTaken += dmg;
+    if (world.wall.shield > 0) {
+      const absorbed = Math.min(world.wall.shield, dmg);
+      world.wall.shield -= absorbed;
+      hpLost = dmg - absorbed;
+    }
+    if (hpLost > 0) {
+      world.wall.hp = Math.max(0, world.wall.hp - hpLost);
+      world.stats.damageTaken += hpLost;
+    }
   }
   world.wall.hitT = 0.22;
 
   const ratio = world.wall.max > 0 ? world.wall.hp / world.wall.max : 0;
   world.events.emit('wallHit', {
-    damage: dmg,
+    damage: hpLost,
     hp: world.wall.hp,
     maxHp: world.wall.max,
     ratio,
@@ -22,6 +31,8 @@ function damageWall(world: World, rawDmg: number): void {
   if (world.wall.hp <= 0) {
     world.state = 'lost';
     world.events.emit('runEnd', { won: false, wave: world.wave.current, stars: 0 });
+  } else if (dmg > 0) {
+    handleGemsOnWallHit(world);
   }
 }
 
@@ -53,6 +64,10 @@ export function spawnEnemyProjectile(
  * and enemy projectile impact on the wall (02 §8).
  */
 export function updateWallSystem(world: World, dt: number): void {
+  if (world.wallThornsCd > 0) {
+    world.wallThornsCd = Math.max(0, world.wallThornsCd - dt);
+  }
+
   // 1. Advance flying enemy projectiles toward wall
   const eProjs = world.enemyProjectiles;
   for (let i = 0; i < eProjs.length; i++) {

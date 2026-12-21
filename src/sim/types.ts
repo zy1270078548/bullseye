@@ -44,7 +44,52 @@ export type GemId =
   | 'volt_cloak'
   | 'ember'
   | 'winter'
-  | 'multicast_gem';
+  | 'multicast_gem'
+  | 'fire_starter'
+  | 'thunder_starter'
+  | 'log_starter'
+  | 'opening_draft'
+  | 'lucky_reroll'
+  | 'executioner'
+  | 'giant_slayer'
+  | 'finisher'
+  | 'shield_breaker'
+  | 'air_hunter'
+  | 'wall_aegis'
+  | 'wall_thorns'
+  | 'emergency_nova'
+  | 'kill_haste'
+  | 'crit_surge'
+  | 'cooldown_core'
+  | 'scholar_eye'
+  | 'crate_magnet';
+
+export type GemRarity = 'common' | 'rare' | 'epic' | 'legendary';
+
+export interface GemLoadoutEntry {
+  id: GemId;
+  rarity: GemRarity;
+}
+
+export type StageModifierId =
+  | 'air_raid'
+  | 'iron_wall'
+  | 'swift_march'
+  | 'twin_elites'
+  | 'shielded_horde'
+  | 'regen_mist'
+  | 'glass_cannon'
+  | 'arcane_surge'
+  | 'vanguard_rush'
+  | 'boss_frenzy';
+
+export type FusionId =
+  | 'flame_tornado'
+  | 'superconduct'
+  | 'blazing_log'
+  | 'prism_gale'
+  | 'frost_thunder'
+  | 'cluster_meteor';
 
 export type IconId = SkillId | 'repair' | 'fortify' | 'star';
 
@@ -319,6 +364,8 @@ export interface BossDef {
 
 export interface StageDef {
   id: number;
+  chapter: number;
+  chapterName: string;
   name: string;
   shortName: string;
   theme: StageTheme;
@@ -331,6 +378,7 @@ export interface StageDef {
   bossHpMul: number;
   boss2Id?: MonsterId;
   boss2HpMul?: number;
+  modifiers?: readonly StageModifierId[];
   unlockNote?: string;
   monsterPool: readonly MonsterPoolEntry[];
   waveOverrides?: Readonly<Record<number, WaveOverrideSpec>>;
@@ -642,6 +690,18 @@ export type Offer =
       crossSkillIcon?: IconId;
     }
   | {
+      kind: 'fusion';
+      fusionId: FusionId;
+      skills: readonly [SkillId, SkillId];
+      icon: IconId;
+      title: string;
+      ribbon: string;
+      tag: string;
+      desc: string;
+      isEvolution: true;
+      crossSkillIcon: IconId;
+    }
+  | {
       kind: 'fallback';
       fallbackId: FallbackCardId;
       icon: IconId;
@@ -696,18 +756,20 @@ export interface RunSnapshotSkill {
 export interface RunSnapshot {
   version: 1;
   stage: number;
+  ascension?: number;
   endless: boolean;
   wave: number;
   time: number;
   seed: number;
   seedState: [number, number, number];
-  wall: { hp: number; max: number; regenPerWave: number };
+  wall: { hp: number; max: number; shield?: number; regenPerWave: number };
   level: number;
   xp: number;
   rerolls: number;
   pendingPicks: number;
   globalAmpPct: number;
   skills: RunSnapshotSkill[];
+  fusions?: FusionId[];
   offerSeenWithoutPick: Record<string, number>;
   evoGuaranteedShown: string[];
   meta?: WorldMetaLoadout;
@@ -821,6 +883,18 @@ export interface SimEvents {
     y: number;
     amount: number;
   };
+  crateOpened: {
+    x: number;
+    y: number;
+    rewardId: string;
+    name: string;
+    icon: string;
+    desc: string;
+  };
+  fusionUnlocked: {
+    fusionId: FusionId;
+    name: string;
+  };
   runEnd: {
     won: boolean;
     wave: number;
@@ -834,11 +908,13 @@ export interface WorldMetaLoadout {
   spellbook?: Partial<Record<SkillId, number>>;
   talents?: Partial<Record<MetaTalentId, number>>;
   gems?: readonly GemId[];
+  gemEntries?: readonly GemLoadoutEntry[];
 }
 
 export interface WorldOptions {
   seed?: number;
   stageId?: number;
+  ascension?: number;
   endless?: boolean;
   layout?: Layout;
   devUnlockAll?: boolean;
@@ -859,13 +935,16 @@ export interface WorldReadonlyView {
   readonly state: WorldStateKind;
   readonly layout: Layout;
   readonly stageId: number;
+  readonly ascension: number;
   readonly stage: StageDef;
   readonly monsters: readonly Monster[];
   readonly projectiles: readonly Projectile[];
   readonly enemyProjectiles: readonly EnemyProjectile[];
   readonly areas: readonly Area[];
   readonly skills: readonly SkillInstanceView[];
-  readonly wall: Readonly<{ hp: number; max: number; regenPerWave: number; hitT: number }>;
+  readonly fusions: ReadonlySet<FusionId>;
+  readonly wall: Readonly<{ hp: number; max: number; shield: number; regenPerWave: number; hitT: number }>;
+  readonly overdriveT: number;
   readonly player: Readonly<{
     atk: number;
     critRate: number;

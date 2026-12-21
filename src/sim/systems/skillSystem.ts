@@ -1,5 +1,6 @@
 import { SIM_LIMITS } from '../../config/quality';
 import { SKILL_SCHEDULE } from '../../data/balance';
+import { CRATE_CONSTANTS } from '../../data/crates';
 import { castSkillBehavior } from '../skills/behaviors';
 import { updateLogReserve } from '../skills/behaviors/log';
 import type { World } from '../World';
@@ -10,6 +11,13 @@ import type { World } from '../World';
  */
 export function updateSkillSystem(world: World, dt: number): void {
   const skills = world.skills;
+
+  // Tick crate arcane overdrive buff (accelerates cooldown recovery)
+  let cdDt = dt;
+  if (world.overdriveT > 0) {
+    world.overdriveT = world.overdriveT - dt <= 1e-6 ? 0 : world.overdriveT - dt;
+    cdDt = dt * CRATE_CONSTANTS.overdriveCdSpeedMul;
+  }
 
   // 1. Drain delayed extra casts (multicast / burst chains)
   const pending = world.pendingCasts;
@@ -40,7 +48,7 @@ export function updateSkillSystem(world: World, dt: number): void {
   for (let i = 0; i < skills.length; i++) {
     const inst = skills[i]!;
     if (inst.dirty) {
-      inst.recompute(skills, world.player.cdrPct);
+      world.recomputeAllSkills();
     }
 
     // Reserve log passive trigger (independent of main skill CD)
@@ -52,7 +60,7 @@ export function updateSkillSystem(world: World, dt: number): void {
     if (inst.channeling) continue;
 
     if (inst.cdLeft > 0) {
-      inst.cdLeft = inst.cdLeft - dt <= 1e-6 ? 0 : inst.cdLeft - dt;
+      inst.cdLeft = inst.cdLeft - cdDt <= 1e-6 ? 0 : inst.cdLeft - cdDt;
     }
 
     if (inst.retryTimer > 0) {

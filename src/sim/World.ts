@@ -4,20 +4,30 @@ import { hashMix } from '../core/math';
 import { compactAlive, ObjectPool } from '../core/pool';
 import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
+import { computeAscensionModifiers, MAX_ASCENSION, type AscensionModifiers } from '../data/ascension';
 import {
   DEV_UNLOCK_ALL,
   PLAYER_BASE,
   WAVE_BALANCE,
   xpNeedForLevel,
 } from '../data/balance';
-import { getMetaTalentDef, getSpellbookDmgBonus } from '../data/upgrades';
+import { getFusionDef } from '../data/fusions';
+import {
+  getGemDef,
+  getGemTierValue,
+  getGemTierValue2,
+  getMetaTalentDef,
+  getSpellbookDmgBonus,
+} from '../data/upgrades';
 import { getStageDef } from '../data/stages';
 import { SkillInstance } from './skills/SkillInstance';
 import type {
   Area,
   DelayedCast,
   EnemyProjectile,
+  FusionId,
   GemId,
+  GemRarity,
   Monster,
   Offer,
   Projectile,
@@ -26,6 +36,7 @@ import type {
   SkillDef,
   SkillId,
   StageDef,
+  StageModifierId,
   WaveRuntime,
   WorldMetaLoadout,
   WorldOptions,
@@ -420,6 +431,8 @@ export class World implements WorldReadonlyView {
   readonly seed: number;
   readonly layout: Layout;
   readonly stageId: number;
+  readonly ascension: number;
+  readonly ascensionMods: AscensionModifiers;
   readonly stage: StageDef;
   readonly rng: WorldRngStreams;
   readonly events = new EventBus<SimEvents>();
@@ -453,6 +466,7 @@ export class World implements WorldReadonlyView {
   readonly wall = {
     hp: PLAYER_BASE.wallHp as number,
     max: PLAYER_BASE.wallHp as number,
+    shield: 0,
     regenPerWave: 0,
     hitT: 0,
   };
@@ -492,8 +506,14 @@ export class World implements WorldReadonlyView {
   readonly unlockedSkills = new Set<SkillId>(['missile', 'fireball', 'ice', 'thunder', 'log']);
   readonly spellbookLevel = new Map<SkillId, number>();
   readonly equippedGems = new Set<GemId>();
+  readonly equippedGemRarities = new Map<GemId, GemRarity>();
+  readonly fusions = new Set<FusionId>();
   readonly metaLoadout: WorldMetaLoadout | undefined;
   iceHitCounter = 0;
+  killHasteCounter = 0;
+  wallThornsCd = 0;
+  emergencyNovaUsed = false;
+  overdriveT = 0;
 
   castAnimT = 0;
   godMode = false;
@@ -507,11 +527,16 @@ export class World implements WorldReadonlyView {
     this.layout = options.layout ?? computeLayout(540, 960);
     this.stageId = options.endless ? 0 : (options.stageId ?? 1);
     this.stage = getStageDef(this.stageId);
+    this.ascension = this.stage.endless
+      ? 0
+      : Math.max(0, Math.min(MAX_ASCENSION, Math.floor(options.ascension ?? 0)));
+    this.ascensionMods = computeAscensionModifiers(this.ascension);
     this.devUnlockAll = options.devUnlockAll ?? DEV_UNLOCK_ALL;
     this.metaLoadout = options.meta;
     this.hooks = hooks;
 
     this.applyMetaLoadout(options.meta);
+    this.applyStageAndAscensionRules();
 
     const rootRng = new Rng(this.seed);
     this.rng = {
@@ -520,11 +545,14 @@ export class World implements WorldReadonlyView {
       offer: rootRng.fork('offer'),
     };
 
+    const baseDuration = this.hasStageModifier('vanguard_rush')
+      ? 24
+      : (this.ascensionMods.waveDurationSec ?? WAVE_BALANCE.defaultWaveDurationSec);
     this.wave = {
       current: 0,
       total: this.stage.waves,
       elapsed: 0,
-      duration: WAVE_BALANCE.defaultWaveDurationSec,
+      duration: baseDuration,
       clearDelayLeft: 0,
       bannerText: '',
       bannerSub: '',
@@ -591,16 +619,104 @@ export class World implements WorldReadonlyView {
       this.player.xpGainPct = xpLv * getMetaTalentDef('xpGain').perLevel;
     }
 
-    // 3. Equipped gems (06 §4)
-    if (meta.gems) {
-      for (let i = 0; i < meta.gems.length; i++) {
-        this.equippedGems.add(meta.gems[i]!);
+    // 3. Equipped gems (06 §4 + Phase C-1 rarities)
+    if (meta.gemEntries && meta.gemEntries.length > 0) {
+      for (let i = 0; i < meta.gemEntries.length; i++) {
+        const entry = meta.gemEntries[i]!;
+        this.equippedGems.add(entry.id);
+        this.equippedGemRarities.set(entry.id, entry.rarity);
       }
+    } else if (meta.gems) {
+      for (let i = 0; i < meta.gems.length; i++) {
+        const gid = meta.gems[i]!;
+        this.equippedGems.add(gid);
+        this.equippedGemRarities.set(gid, 'rare');
+      }
+    }
+
+    // 4. Passive start-of-run gem modifiers
+    if (this.hasGem('opening_draft')) {
+      this.progression.pendingPicks += Math.round(this.getGemValue('opening_draft', 1));
+    }
+    if (this.hasGem('lucky_reroll')) {
+      this.progression.rerolls += Math.round(this.getGemValue('lucky_reroll', 1));
+    }
+    if (this.hasGem('crit_surge')) {
+      this.player.critRate += this.getGemValue('crit_surge', 0.06);
+      this.player.critDmg += this.getGemValue2('crit_surge', 0.25);
+    }
+    if (this.hasGem('cooldown_core')) {
+      this.player.cdrPct = Math.min(
+        PLAYER_BASE.maxGlobalCdr,
+        this.player.cdrPct + this.getGemValue('cooldown_core', 0.06),
+      );
+    }
+    if (this.hasGem('scholar_eye')) {
+      this.player.xpGainPct += this.getGemValue('scholar_eye', 0.18);
+    }
+  }
+
+  hasStageModifier(id: StageModifierId): boolean {
+    const mods = this.stage.modifiers;
+    if (!mods) return false;
+    for (let i = 0; i < mods.length; i++) {
+      if (mods[i] === id) return true;
+    }
+    return false;
+  }
+
+  private applyStageAndAscensionRules(): void {
+    let wallMul = this.ascensionMods.wallHpMul;
+    if (this.hasStageModifier('glass_cannon')) {
+      wallMul *= 0.75;
+      this.player.globalDmgPct += 0.25;
+    }
+    if (wallMul !== 1) {
+      this.wall.max = Math.max(100, Math.round(this.wall.max * wallMul));
+      this.wall.hp = this.wall.max;
+    }
+    if (this.hasStageModifier('arcane_surge')) {
+      this.player.cdrPct = Math.min(PLAYER_BASE.maxGlobalCdr, this.player.cdrPct + 0.15);
+    }
+    if (this.hasGem('wall_aegis')) {
+      this.wall.shield += Math.round(this.wall.max * this.getGemValue('wall_aegis', 0.22));
     }
   }
 
   hasGem(id: GemId): boolean {
     return this.equippedGems.has(id);
+  }
+
+  getGemRarity(id: GemId): GemRarity | null {
+    return this.equippedGemRarities.get(id) ?? null;
+  }
+
+  getGemValue(id: GemId, fallback = 0): number {
+    const rarity = this.equippedGemRarities.get(id);
+    if (!rarity) return fallback;
+    const def = getGemDef(id);
+    if (!def) return fallback;
+    return getGemTierValue(def, rarity);
+  }
+
+  getGemValue2(id: GemId, fallback = 0): number {
+    const rarity = this.equippedGemRarities.get(id);
+    if (!rarity) return fallback;
+    const def = getGemDef(id);
+    if (!def) return fallback;
+    return getGemTierValue2(def, rarity);
+  }
+
+  hasFusion(id: FusionId): boolean {
+    return this.fusions.has(id);
+  }
+
+  unlockFusion(id: FusionId): boolean {
+    if (this.fusions.has(id)) return false;
+    this.fusions.add(id);
+    const def = getFusionDef(id);
+    this.events.emit('fusionUnlocked', { fusionId: id, name: def?.name ?? id });
+    return true;
   }
 
   setHooks(hooks: WorldSystemHooks): void {
@@ -691,10 +807,27 @@ export class World implements WorldReadonlyView {
 
   recomputeAllSkills(): void {
     const hasMulticastGem = this.hasGem('multicast_gem');
+    const multicastPenalty = hasMulticastGem ? this.getGemValue('multicast_gem', 0.15) : 0.15;
     for (let i = 0; i < this.skills.length; i++) {
       const s = this.skills[i]!;
       const bookLv = this.spellbookLevel.get(s.id) ?? 1;
-      s.recompute(this.skills, this.player.cdrPct, getSpellbookDmgBonus(bookLv), hasMulticastGem);
+      let starterBonus = 0;
+      if (s.id === 'ice' && this.hasGem('ice_starter')) {
+        starterBonus = this.getGemValue('ice_starter', 0);
+      } else if (s.id === 'fireball' && this.hasGem('fire_starter')) {
+        starterBonus = this.getGemValue('fire_starter', 0);
+      } else if (s.id === 'thunder' && this.hasGem('thunder_starter')) {
+        starterBonus = this.getGemValue('thunder_starter', 0);
+      } else if (s.id === 'log' && this.hasGem('log_starter')) {
+        starterBonus = this.getGemValue('log_starter', 0);
+      }
+      s.recompute(
+        this.skills,
+        this.player.cdrPct,
+        getSpellbookDmgBonus(bookLv) + starterBonus,
+        hasMulticastGem,
+        multicastPenalty,
+      );
     }
   }
 

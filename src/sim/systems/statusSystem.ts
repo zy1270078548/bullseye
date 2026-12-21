@@ -68,10 +68,10 @@ export function applyHardCC(
   const table = STATUS_BALANCE.hardCcDrTable;
   const idx = Math.min(target.hardCcDrCount, table.length - 1);
   const drMul = table[idx]!;
-  // Winter Gem (寒冬): raises Elite hard-CC scale from 0.5 -> 0.7 (06 §4)
+  // Winter Gem (寒冬): raises Elite hard-CC scale from 0.5 -> rarity tier (default 0.7) (06 §4)
   const effectiveCcScale =
     target.rank === 'elite' && target.ccScale > 0 && world.hasGem('winter')
-      ? Math.max(target.ccScale, 0.7)
+      ? Math.max(target.ccScale, world.getGemValue('winter', 0.7))
       : target.ccScale;
   const effDur = baseDur * effectiveCcScale * drMul;
 

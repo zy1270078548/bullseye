@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { ALL_SKILLS, getSkillDef } from '../src/data/skills';
+import { MAX_CAMPAIGN_STAGE } from '../src/data/stages';
 import {
   GEMS,
   getMetaTalentDef,
@@ -79,6 +80,7 @@ interface CliOpts {
   seeds: number;
   policy: Policy;
   meta: MetaMode;
+  ascension: number;
   metaSim: boolean;
   metaMaxStage: number;
   format: OutputFormat;
@@ -86,16 +88,20 @@ interface CliOpts {
 }
 
 function parseStageRange(raw: string): number[] {
-  if (raw === 'all') return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  if (raw === 'all') {
+    const list: number[] = [];
+    for (let s = 1; s <= MAX_CAMPAIGN_STAGE; s++) list.push(s);
+    return list;
+  }
   if (raw.includes('-')) {
     const [aStr, bStr] = raw.split('-');
-    const a = Math.max(1, Math.min(10, Number(aStr) || 1));
-    const b = Math.max(a, Math.min(10, Number(bStr) || a));
+    const a = Math.max(1, Math.min(MAX_CAMPAIGN_STAGE, Number(aStr) || 1));
+    const b = Math.max(a, Math.min(MAX_CAMPAIGN_STAGE, Number(bStr) || a));
     const list: number[] = [];
     for (let s = a; s <= b; s++) list.push(s);
     return list;
   }
-  return [Math.max(0, Math.min(10, Number(raw) || 1))];
+  return [Math.max(0, Math.min(MAX_CAMPAIGN_STAGE, Number(raw) || 1))];
 }
 
 function parseArgs(argv: string[]): CliOpts {
@@ -103,6 +109,7 @@ function parseArgs(argv: string[]): CliOpts {
   let seeds = 100;
   let policy: Policy = 'greedy';
   let meta: MetaMode = 'stage';
+  let ascension = 0;
   let metaSim = false;
   let metaMaxStage = 10;
   let format: OutputFormat = 'text';
@@ -114,12 +121,14 @@ function parseArgs(argv: string[]): CliOpts {
     else if (a === '--seeds' && argv[i + 1]) seeds = Math.max(1, Number(argv[++i]) || 100);
     else if (a === '--policy' && argv[i + 1]) policy = argv[++i]! as Policy;
     else if (a === '--meta' && argv[i + 1]) meta = argv[++i]! as MetaMode;
+    else if (a === '--ascension' && argv[i + 1]) ascension = Math.max(0, Math.min(10, Number(argv[++i]) || 0));
     else if (a === '--meta-sim') metaSim = true;
-    else if (a === '--max-stage' && argv[i + 1]) metaMaxStage = Math.max(1, Math.min(10, Number(argv[++i]) || 10));
+    else if (a === '--max-stage' && argv[i + 1])
+      metaMaxStage = Math.max(1, Math.min(MAX_CAMPAIGN_STAGE, Number(argv[++i]) || 10));
     else if (a === '--format' && argv[i + 1]) format = argv[++i]! as OutputFormat;
     else if (a === '--out' && argv[i + 1]) outPath = argv[++i]!;
   }
-  return { stages, seeds, policy, meta, metaSim, metaMaxStage, format, outPath };
+  return { stages, seeds, policy, meta, ascension, metaSim, metaMaxStage, format, outPath };
 }
 
 /**
@@ -140,7 +149,13 @@ function buildMetaForStage(stage: number, mode: MetaMode, policy: Policy): World
     for (const t of META_TALENTS) talents[t.id] = t.maxLevel;
     const preset = policy.startsWith('build:') ? BUILD_PRESETS[policy.slice(6)] : undefined;
     gems = preset ? [...preset.gems] : ['first_strike', 'last_stand', 'multicast_gem'];
-    return { spellbook, talents, gems };
+    const rarity = stage >= 20 ? 'legendary' : stage >= 11 ? 'epic' : 'rare';
+    return {
+      spellbook,
+      talents,
+      gems,
+      gemEntries: gems.map((id) => ({ id, rarity })),
+    };
   }
 
   // mode === 'stage': realistic progression for attempting `stage` (having cleared stage-1)
@@ -161,8 +176,8 @@ function buildMetaForStage(stage: number, mode: MetaMode, policy: Policy): World
     spellbook[s] = preset?.skills.includes(s) ? Math.min(5, bookLv + 1) : bookLv;
   }
 
-  // Talent scaling proportional to stage (Stage 1 -> Lv0, Stage 5 -> ~Lv8, Stage 10 -> ~Lv19)
-  const prog = Math.max(0, stage - 1) / 9;
+  // Talent scaling proportional to stage (Stage 1 -> Lv0, Stage 5 -> ~Lv8, Stage 10+ -> max)
+  const prog = Math.min(1, Math.max(0, stage - 1) / 9);
   talents.atk = Math.round(prog * 20);
   talents.wallHp = Math.round(prog * 18);
   talents.critRate = Math.round(prog * 15);
@@ -188,6 +203,7 @@ function buildMetaForStage(stage: number, mode: MetaMode, policy: Policy): World
 
 function scoreOffer(o: Offer, policy: Policy, preset?: BuildPreset): number {
   if (o.kind === 'fallback') return 1;
+  if (o.kind === 'fusion') return 180;
   if (o.kind === 'learn') {
     if (preset) return preset.skills.includes(o.skillId) ? 110 : -35;
     return 48;
@@ -250,6 +266,7 @@ function runSingleBatch(
   seeds: number,
   policy: Policy,
   metaMode: MetaMode,
+  ascension = 0,
 ): SimSummary {
   const t0 = performance.now();
   const meta = buildMetaForStage(stage, metaMode, policy);
@@ -278,6 +295,7 @@ function runSingleBatch(
     const w = createBattleWorld({
       seed: s * 9973 + stage * 131,
       stageId: stage,
+      ascension,
       devUnlockAll: false,
       meta,
     });
@@ -635,7 +653,7 @@ function main(): void {
 
   for (const stage of opts.stages) {
     for (const pol of policies) {
-      results.push(runSingleBatch(stage, opts.seeds, pol, opts.meta));
+      results.push(runSingleBatch(stage, opts.seeds, pol, opts.meta, opts.ascension));
     }
   }
 

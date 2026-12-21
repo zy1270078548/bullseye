@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getBossDef } from '../src/data/bosses';
 import { MONSTERS, REGULAR_MONSTER_IDS } from '../src/data/monsters';
-import { CAMPAIGN_STAGES, ENDLESS_STAGE, getStageDef } from '../src/data/stages';
+import { CAMPAIGN_STAGES, CHAPTERS, ENDLESS_STAGE, getStageDef, MAX_CAMPAIGN_STAGE } from '../src/data/stages';
 import { createBattleWorld } from '../src/sim/createBattleWorld';
 import { applyDamage } from '../src/sim/systems/damageSystem';
 import { affixCountForStage, spawnMonster } from '../src/sim/systems/spawnSystem';
@@ -13,10 +13,11 @@ function stepSec(w: ReturnType<typeof createBattleWorld>, sec: number): void {
 }
 
 describe('M3-4 Ten Stages, Dual Boss Stages & Endless Mode', () => {
-  it('defines all 10 campaign stages with strictly scaling multipliers, themes, dual Bosses, and Boss tips', () => {
-    expect(CAMPAIGN_STAGES.length).toBe(10);
+  it('defines all 30 campaign stages across 5 chapters with strictly scaling multipliers, themes, dual Bosses, and Boss tips', () => {
+    expect(CAMPAIGN_STAGES.length).toBe(MAX_CAMPAIGN_STAGE);
+    expect(CHAPTERS.length).toBe(5);
 
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < MAX_CAMPAIGN_STAGE; i++) {
       const st = CAMPAIGN_STAGES[i]!;
       expect(st.id).toBe(i + 1);
       expect(st.waves).toBe(20);

@@ -106,17 +106,62 @@ export function applyDamage(world: World, target: Monster, ev: DamageEvent): Dam
   const skillAmp = ev.skillAmp ?? 1;
   let gemGlobalBonus = 0;
   if (world.hasGem('first_strike') && world.wave.current >= 1 && world.wave.current <= 5) {
-    gemGlobalBonus += 0.3;
+    gemGlobalBonus += world.getGemValue('first_strike', 0.3);
   }
   const isBossWave = world.stage.endless
     ? world.wave.current > 0 && world.wave.current % 10 === 0
     : world.wave.current >= world.stage.waves;
   if (world.hasGem('last_stand') && isBossWave) {
-    gemGlobalBonus += 0.25;
+    gemGlobalBonus += world.getGemValue('last_stand', 0.25);
   }
   const globalAmp = 1 + world.player.globalDmgPct + gemGlobalBonus;
   const isEmberBurn = world.hasGem('ember') && ev.isDot && ev.source.endsWith('.burn');
-  const cond = (ev.condMul ?? 1) * (isEmberBurn ? 1.5 : 1);
+  let gemCondMul = 1;
+  if (world.equippedGems.size > 0) {
+    if (
+      world.hasGem('giant_slayer') &&
+      target.maxHp > 0 &&
+      target.hp / target.maxHp >= 0.7
+    ) {
+      gemCondMul *= 1 + world.getGemValue('giant_slayer', 0.22);
+    }
+    if (
+      world.hasGem('finisher') &&
+      target.maxHp > 0 &&
+      target.hp / target.maxHp <= 0.3
+    ) {
+      gemCondMul *= 1 + world.getGemValue('finisher', 0.3);
+    }
+    if (world.hasGem('shield_breaker') && target.shield > 0) {
+      gemCondMul *= 1 + world.getGemValue('shield_breaker', 0.6);
+    }
+    if (world.hasGem('air_hunter') && target.flying) {
+      gemCondMul *= 1 + world.getGemValue('air_hunter', 0.3);
+    }
+  }
+  let fusionCondMul = 1;
+  if (world.fusions.size > 0) {
+    if (
+      world.hasFusion('superconduct') &&
+      ev.skillId === 'thunder' &&
+      ev.isPrimary &&
+      (target.freezeT > 0 || target.slowT > 0)
+    ) {
+      fusionCondMul *= 1.8;
+    }
+    if (world.hasFusion('prism_gale') && ev.skillId === 'hurricane' && ev.isPrimary) {
+      fusionCondMul *= 1.5;
+    }
+    if (
+      world.hasFusion('frost_thunder') &&
+      ev.skillId === 'chain' &&
+      (target.freezeT > 0 || target.slowT > 0)
+    ) {
+      fusionCondMul *= 1.6;
+    }
+  }
+  const emberMul = isEmberBurn ? 1 + world.getGemValue('ember', 0.5) : 1;
+  const cond = (ev.condMul ?? 1) * emberMul * gemCondMul * fusionCondMul;
   const vuln = 1 + computeTotalVuln(target);
   const canCrit = !ev.isDot || isEmberBurn;
   const isCrit = canCrit && world.rng.combat.chance(world.player.critRate);
@@ -139,6 +184,21 @@ export function applyDamage(world: World, target: Monster, ev: DamageEvent): Dam
   }
   target.hp -= hpLost;
 
+  // Executioner gem (处决者): crits have a chance to instantly execute non-Boss enemies
+  let executed = false;
+  if (
+    !ev.isDot &&
+    isCrit &&
+    target.rank !== 'boss' &&
+    target.hp > 0 &&
+    world.hasGem('executioner') &&
+    world.rng.combat.chance(world.getGemValue('executioner', 0.025))
+  ) {
+    target.shield = 0;
+    target.hp = 0;
+    executed = true;
+  }
+
   // Hit visual flash & squash (not triggered by DoT)
   if (!ev.isDot) {
     target.flashT = 0.1;
@@ -149,7 +209,7 @@ export function applyDamage(world: World, target: Monster, ev: DamageEvent): Dam
   world.stats.damageBySkill[ev.skillId] =
     (world.stats.damageBySkill[ev.skillId] ?? 0) + final;
 
-  const isBig = !ev.isDot && final >= target.maxHp * JUICE_TIMING.bigDamageHpRatio;
+  const isBig = executed || (!ev.isDot && final >= target.maxHp * JUICE_TIMING.bigDamageHpRatio);
   world.events.emit('hit', {
     targetId: target.id,
     x: target.x,

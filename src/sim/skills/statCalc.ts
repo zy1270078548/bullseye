@@ -100,6 +100,7 @@ export function computeSkillStats(
   outFlags?: Set<string>,
   spellbookDmgBonus = 0,
   hasMulticastGem = false,
+  multicastPenalty = 0.15,
 ): StatCalcOutput {
   const stats = outStats ?? createZeroStats();
   const defaults = createZeroStats();
@@ -172,10 +173,10 @@ export function computeSkillStats(
   const finalCd = Math.max(PLAYER_BASE.minSkillCd, stats.cd * (1 - clampedGlobalCdr));
 
   let skillAmp = Math.max(0.1, 1 + dmgPctSum + spellbookDmgBonus);
-  // Multicast Gem (06 §4): skills with extraCasts gain +1 extra cast at -15% damage
+  // Multicast Gem (06 §4 + Phase C-1): skills with extraCasts gain +1 extra cast at rarity-scaled penalty
   if (hasMulticastGem && stats.extraCasts > 0) {
     stats.extraCasts += 1;
-    skillAmp = Math.max(0.1, skillAmp * 0.85);
+    skillAmp = Math.max(0.1, skillAmp * (1 - multicastPenalty));
   }
 
   return {

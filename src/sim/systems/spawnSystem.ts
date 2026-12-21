@@ -77,10 +77,12 @@ export function spawnMonster(
   m.phase = world.rng.spawn.range(0, TAU);
   m.age = 0;
 
-  // HP scaling: Stage multiplier * wave growth (Boss uses bossHpMul; Endless uses 1.12^(w/5) per 02 §9.3)
+  // HP scaling: Stage multiplier * wave growth * modifier/ascension scaling
   const waveGrowth = stage.endless
     ? Math.pow(1.12, waveNum / 5)
     : 1 + WAVE_BALANCE.hpGrowthPerWave * (waveNum - 1);
+  const modHpMul =
+    (world.hasStageModifier('arcane_surge') ? 1.15 : 1) * world.ascensionMods.hpMul;
 
   let maxHp: number;
   if (opts.hpOverride !== undefined) {
@@ -88,16 +90,20 @@ export function spawnMonster(
   } else if (isBoss) {
     const bMul = opts.bossHpMul ?? stage.bossHpMul;
     const endlessBossGrowth = stage.endless ? waveGrowth : 1;
-    maxHp = Math.round(def.hp * stage.hpMul * endlessBossGrowth * bMul);
+    maxHp = Math.round(
+      def.hp * stage.hpMul * endlessBossGrowth * bMul * modHpMul * world.ascensionMods.bossHpMul,
+    );
   } else {
     const eliteMul = isElite ? WAVE_BALANCE.eliteHpMul : 1;
-    maxHp = Math.round(def.hp * stage.hpMul * waveGrowth * eliteMul);
+    maxHp = Math.round(def.hp * stage.hpMul * waveGrowth * eliteMul * modHpMul);
   }
   m.maxHp = Math.max(1, maxHp);
   m.hp = m.maxHp;
 
-  m.baseSpeed = def.speed;
-  const dmgMul = stage.dmgMul * (isElite ? WAVE_BALANCE.eliteDmgMul : 1);
+  const speedMod =
+    (world.hasStageModifier('swift_march') ? 1.18 : 1) * world.ascensionMods.speedMul;
+  m.baseSpeed = def.speed * speedMod;
+  const dmgMul = stage.dmgMul * world.ascensionMods.dmgMul * (isElite ? WAVE_BALANCE.eliteDmgMul : 1);
   m.wallDmg = Math.max(1, Math.round(def.wallDmg * dmgMul));
   m.xp = isElite
     ? Math.round(def.xp * WAVE_BALANCE.eliteXpMul + WAVE_BALANCE.eliteXpBonus)
@@ -105,6 +111,19 @@ export function spawnMonster(
 
   m.resist = def.resist ? { ...def.resist } : {};
   m.projectileReduction = def.projectileReduction ?? 0;
+  if (!isBoss && world.hasStageModifier('iron_wall')) {
+    m.projectileReduction = Math.min(0.85, m.projectileReduction + 0.15);
+  }
+  if (!isBoss && world.hasStageModifier('regen_mist')) {
+    m.regenPctPerSec += 0.008;
+  }
+  const entryShieldPct =
+    (world.hasStageModifier('shielded_horde') ? 0.15 : 0) + world.ascensionMods.entryShieldPct;
+  if (entryShieldPct > 0) {
+    const sh = Math.max(1, Math.round(m.maxHp * entryShieldPct));
+    m.maxShield += sh;
+    m.shield += sh;
+  }
   m.immuneMask = buildImmuneMask(def.immune);
   m.interceptProjectile = def.id === 'earth_lord';
   m.ccScale =
@@ -150,7 +169,11 @@ export function spawnMonster(
     if (opts.affixes && opts.affixes.length > 0) {
       for (let i = 0; i < opts.affixes.length; i++) affixList.push(opts.affixes[i]!);
     } else {
-      const targetCount = affixCountForStage(stage.id, waveNum, Boolean(stage.endless));
+      const targetCount = Math.min(
+        ELITE_AFFIX_POOL.length,
+        affixCountForStage(stage.id, waveNum, Boolean(stage.endless)) +
+          world.ascensionMods.extraAffixes,
+      );
       const candidates = [...ELITE_AFFIX_POOL];
       world.rng.spawn.shuffle(candidates);
       for (let i = 0; i < targetCount && i < candidates.length; i++) {

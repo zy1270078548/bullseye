@@ -124,6 +124,26 @@ export class FxLayer {
       world.events.on('levelUp', () => {
         this.levelUpFlashT = 0.65;
       }),
+      world.events.on('crateOpened', (ev) => {
+        this.levelUpFlashT = 0.55;
+        this.addShake(5);
+        this.rings.push({
+          alive: true,
+          x: ev.x,
+          y: ev.y,
+          maxR: 70,
+          age: 0,
+          dur: 0.35,
+          color: PALETTE.gold,
+          fillInk: false,
+        });
+        this.spawnLabel(ev.x, ev.y - 24, `${ev.icon} ${ev.name}`, PALETTE.gold, 22, null);
+      }),
+      world.events.on('fusionUnlocked', (ev) => {
+        this.levelUpFlashT = 0.8;
+        this.addShake(7);
+        this.spawnLabel(270, this.wallYRef - 240, `✨ 元素融合 · ${ev.name}！`, PALETTE.gold, 26, null);
+      }),
       world.events.on('bossIntro', (ev) => {
         this.addShake(10);
         this.bossIntroT = 1.25;

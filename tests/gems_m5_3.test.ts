@@ -19,7 +19,7 @@ function makeGemWorld(gems: GemId[], bare = true) {
 
 describe('M5-3 Gem System & All 10 Gem Effects (03 §15 & 06 §4)', () => {
   it('enforces gem slot unlocks (1 -> 2 at Stage 5 -> 3 at Stage 6) and Runestone unlock/equip', () => {
-    expect(GEMS.length).toBe(10);
+    expect(GEMS.length).toBe(28);
     expect(getGemSlotCount(0)).toBe(1);
     expect(getGemSlotCount(4)).toBe(1);
     expect(getGemSlotCount(5)).toBe(2);
@@ -88,21 +88,27 @@ describe('M5-3 Gem System & All 10 Gem Effects (03 §15 & 06 §4)', () => {
   });
 
   it('fortress heals 5% max wall HP when killing an Elite', () => {
-    const w = makeGemWorld(['fortress']);
-    w.wall.max = 2000;
-    w.wall.hp = 1000;
-    const el = spawnMonster(w, 'slime', 270, 400, { elite: true, affixes: ['swift'] });
-    applyDamage(w, el, {
-      skillId: 'meteor',
-      source: 'test',
-      element: 'physical',
-      delivery: 'instant',
-      canHitAir: true,
-      isDot: false,
-      isPrimary: true,
-      coef: 500,
-    });
-    expect(w.wall.hp).toBe(1100);
+    const wWith = makeGemWorld(['fortress']);
+    const wWithout = makeGemWorld([]);
+    wWith.wall.max = 2000;
+    wWith.wall.hp = 1000;
+    wWithout.wall.max = 2000;
+    wWithout.wall.hp = 1000;
+
+    for (const w of [wWith, wWithout]) {
+      const el = spawnMonster(w, 'slime', 270, 400, { elite: true, affixes: ['swift'] });
+      applyDamage(w, el, {
+        skillId: 'meteor',
+        source: 'test',
+        element: 'physical',
+        delivery: 'instant',
+        canHitAir: true,
+        isDot: false,
+        isPrimary: true,
+        coef: 500,
+      });
+    }
+    expect(wWith.wall.hp - wWithout.wall.hp).toBe(100);
   });
 
   it('ice_starter replaces starter Arcane Missile with Ice Shard', () => {

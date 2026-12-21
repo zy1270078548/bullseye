@@ -1,11 +1,16 @@
 import { SKILL_SCHEDULE } from '../data/balance';
+import { FIREBALL_SKILL } from '../data/skills/fireball';
 import { ICE_SKILL } from '../data/skills/ice';
+import { LOG_SKILL } from '../data/skills/log';
 import { MISSILE_SKILL } from '../data/skills/missile';
+import { THUNDER_SKILL } from '../data/skills/thunder';
 import { applyOffer, generateOffers } from './offers/offerGenerator';
 import { handleChainSympathyOnHit } from './skills/behaviors/chain';
 import { handleFireballSpreadOnKill } from './skills/behaviors/fireball';
 import { handleNovaCrystalOnKill } from './skills/behaviors/nova';
 import { updateAreaSystem } from './systems/areaSystem';
+import { handleCrateOnEliteKill } from './systems/crateSystem';
+import { handleFusionsOnHit } from './systems/fusionSystem';
 import { handleGemsOnHit, handleGemsOnKill } from './systems/gemSystem';
 import {
   handleBossOnDamageHit,
@@ -50,6 +55,7 @@ export function createBattleWorld(
       handleChainSympathyOnHit(w, target, ev);
       handleBossOnDamageHit(w, target, ev, res);
       handleGemsOnHit(w, target, ev, res);
+      handleFusionsOnHit(w, target, ev, res);
     },
     onMonsterKilled: (w, dead, ev) => {
       const depth = ev.depth ?? 0;
@@ -57,12 +63,21 @@ export function createBattleWorld(
       handleNovaCrystalOnKill(w, dead, depth);
       handleMonsterTraitsOnKill(w, dead, ev);
       handleGemsOnKill(w, dead);
+      handleCrateOnEliteKill(w, dead);
     },
     ...extraHooks,
   });
 
   if (!options.bare) {
-    const starter = world.hasGem('ice_starter') ? ICE_SKILL : MISSILE_SKILL;
+    const starter = world.hasGem('ice_starter')
+      ? ICE_SKILL
+      : world.hasGem('fire_starter')
+        ? FIREBALL_SKILL
+        : world.hasGem('thunder_starter')
+          ? THUNDER_SKILL
+          : world.hasGem('log_starter')
+            ? LOG_SKILL
+            : MISSILE_SKILL;
     world.learnSkill(starter, SKILL_SCHEDULE.starterInitialCd);
   }
 

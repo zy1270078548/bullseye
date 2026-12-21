@@ -5,6 +5,7 @@ import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
+import { handleClusterMeteorOnImpact } from '../../systems/fusionSystem';
 import { applyBurn, applyHardCC } from '../../systems/statusSystem';
 import { findDensestPoint, isTargetable } from '../targeting';
 
@@ -139,6 +140,11 @@ export function resolveMeteorImpact(world: World, a: Area): void {
     if (res.hit && m.alive && a.stunDur > 0) {
       applyHardCC(world, m, 'stun', a.stunDur);
     }
+  }
+
+  // Cluster Meteor fusion (meteor + grenade): scatter 4 cluster blasts on primary meteor landing
+  if (!isMini) {
+    handleClusterMeteorOnImpact(world, a);
   }
 
   // Burning Meteor: leave 4s fire_zone (r * 0.8, every 0.5s 0.3 coef fire + ignite)

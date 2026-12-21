@@ -1,6 +1,6 @@
 import { QUALITY_CONFIG } from '../config/quality';
 import { formatAchievementReward } from '../data/achievements';
-import { getStageDef } from '../data/stages';
+import { getStageDef, MAX_CAMPAIGN_STAGE } from '../data/stages';
 import { DebugPanel, isDebugEnabled } from '../debug/DebugPanel';
 import { SaveManager } from '../meta/save';
 import { AudioManager } from '../platform/audio';
@@ -69,6 +69,7 @@ export class App {
   private scene: AppScene = 'menu';
   private battle: BattleController | null = null;
   private currentStageId = 1;
+  private currentAscension = 0;
   private buildPanelOpen = false;
   private worldUnsubs: Array<() => void> = [];
 
@@ -104,7 +105,7 @@ export class App {
       onQuickStart: () => {
         this.audio.unlock();
         this.audio.play('select');
-        this.requestStartNewBattle(this.currentStageId);
+        this.requestStartNewBattle(this.currentStageId, this.currentAscension);
       },
       onOpenStages: () => {
         this.audio.unlock();
@@ -147,10 +148,11 @@ export class App {
     });
 
     this.stageSelect = new StageSelect(uiRoot, this.save, {
-      onStartStage: (stageId) => {
+      onStartStage: (stageId, ascension) => {
         this.audio.unlock();
         this.audio.play('select');
-        this.requestStartNewBattle(stageId);
+        this.currentAscension = stageId === 0 ? 0 : ascension;
+        this.requestStartNewBattle(stageId, this.currentAscension);
       },
       onOpenCodex: () => {
         this.audio.play('select');
@@ -297,7 +299,7 @@ export class App {
       onRestart: () => {
         this.audio.play('select');
         this.save.clearRunSnapshot();
-        this.startBattle(this.currentStageId);
+        this.startBattle(this.currentStageId, this.currentAscension);
       },
       onMenu: () => {
         this.audio.play('select');
@@ -315,13 +317,15 @@ export class App {
       onNextStage: () => {
         this.audio.play('select');
         const played = this.battle?.world.stage.id ?? Math.max(1, this.currentStageId - 1);
-        const next = Math.min(10, played + 1);
-        this.startBattle(next);
+        const next = Math.min(MAX_CAMPAIGN_STAGE, played + 1);
+        this.currentAscension = 0;
+        this.startBattle(next, 0);
       },
       onRetry: () => {
         this.audio.play('select');
         const played = this.battle?.world.stage.id ?? this.currentStageId;
-        this.startBattle(played);
+        const asc = this.battle?.world.ascension ?? this.currentAscension;
+        this.startBattle(played, asc);
       },
       onMenu: () => {
         this.audio.play('select');
@@ -484,14 +488,14 @@ export class App {
     this.pauseOverlay.hide();
     this.buildPanel.hide();
     this.resultOverlay.hide();
-    this.stageSelect.show(this.currentStageId);
+    this.stageSelect.show(this.currentStageId, this.currentAscension);
     void this.lifecycle.setWakeLock(false);
   }
 
-  private requestStartNewBattle(stageId: number): void {
+  private requestStartNewBattle(stageId: number, ascension = 0): void {
     const snap = this.save.getRunSnapshot();
     if (!snap) {
-      this.startBattle(stageId);
+      this.startBattle(stageId, ascension);
       return;
     }
     const snapStage = getStageDef(snap.endless ? 0 : snap.stage);
@@ -501,23 +505,24 @@ export class App {
       '覆盖并开始',
       () => {
         this.save.clearRunSnapshot();
-        this.startBattle(stageId);
+        this.startBattle(stageId, ascension);
       },
     );
   }
 
   private getRecommendedHomeStage(): number {
-    return Math.min(10, Math.max(1, this.save.current.progress.clearedStage + 1));
+    return Math.min(MAX_CAMPAIGN_STAGE, Math.max(1, this.save.current.progress.clearedStage + 1));
   }
 
   private resumeFromSnapshot(): void {
     const snap = this.save.getRunSnapshot();
     if (!snap) {
-      this.startBattle(this.currentStageId);
+      this.startBattle(this.currentStageId, this.currentAscension);
       return;
     }
     this.teardownBattle();
     this.currentStageId = snap.endless ? 0 : snap.stage;
+    this.currentAscension = snap.endless ? 0 : (snap.ascension ?? 0);
     this.viewport.lockLayout(false);
     this.viewport.update();
     this.viewport.lockLayout(true);
@@ -529,9 +534,10 @@ export class App {
     this.saveCurrentRunSnapshot();
   }
 
-  startBattle(stageId: number): void {
+  startBattle(stageId: number, ascension = 0): void {
     this.teardownBattle();
     this.currentStageId = stageId;
+    this.currentAscension = stageId === 0 ? 0 : ascension;
     this.viewport.lockLayout(false);
     this.viewport.update();
     this.viewport.lockLayout(true);
@@ -540,16 +546,19 @@ export class App {
     const layout = this.viewport.current.layout;
     const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     const cur = this.save.current;
+    const gemEntries = this.save.getActiveGemEntries();
     const world = createBattleWorld({
       seed,
       stageId,
+      ascension: this.currentAscension,
       endless: stageId === 0,
       layout,
       devUnlockAll: this.save.devUnlockOverride,
       meta: {
         spellbook: { ...cur.spellbook },
         talents: { ...cur.talents },
-        gems: [...cur.gems.equipped],
+        gems: gemEntries.map((e) => e.id),
+        gemEntries,
       },
     });
     this.attachBattleWorld(world);
@@ -612,6 +621,26 @@ export class App {
         this.audio.play('levelup');
         this.haptics.levelUp();
       }),
+      world.events.on('crateOpened', (ev) => {
+        this.audio.play('levelup');
+        this.haptics.levelUp();
+        this.toastBanner.push({
+          kind: 'achievement',
+          title: `${ev.icon} 战地补给箱 · ${ev.name}`,
+          body: ev.desc,
+          durationMs: 3200,
+        });
+      }),
+      world.events.on('fusionUnlocked', (ev) => {
+        this.audio.play('levelup');
+        this.haptics.bossIntro();
+        this.toastBanner.push({
+          kind: 'achievement',
+          title: `✨ 元素融合觉醒：${ev.name}`,
+          body: '双技能融合大招已激活！',
+          durationMs: 3500,
+        });
+      }),
       world.events.on('bossIntro', (ev) => {
         this.audio.play('boss');
         this.haptics.bossIntro();
@@ -654,11 +683,13 @@ export class App {
           kills: world.stats.kills,
           stars: ev.stars,
           durationSec: world.time,
+          ascension: world.ascension,
         });
 
         // Automatically advance home screen CTA to the next campaign stage upon victory
-        if (ev.won && !world.stage.endless && world.stage.id >= 1 && world.stage.id < 10) {
+        if (ev.won && !world.stage.endless && world.stage.id >= 1 && world.stage.id < MAX_CAMPAIGN_STAGE) {
           this.currentStageId = world.stage.id + 1;
+          this.currentAscension = 0;
         }
 
         this.evaluateAndNotifyAchievements(world.skills.some((s) => s.evolved));

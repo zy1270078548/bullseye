@@ -1,6 +1,6 @@
 import type { Layout } from '../../config/layout';
 import { clamp } from '../../core/math';
-import { drawHeart, drawRune, FONT_STACK, roundedRect } from '../doodle';
+import { drawHeart, drawRune, drawShieldIcon, FONT_STACK, roundedRect } from '../doodle';
 import { PALETTE } from '../palette';
 
 /**
@@ -30,6 +30,7 @@ export class WallLayer {
     hp: number,
     maxHp: number,
     wallHitT = 0,
+    shield = 0,
   ): void {
     const ratio = maxHp > 0 ? clamp(hp / maxHp, 0, 1) : 0;
     const tier = ratio < 0.28 ? 2 : ratio < 0.55 ? 1 : 0;
@@ -48,7 +49,7 @@ export class WallLayer {
     ctx.drawImage(this.tiers[tier], 0, layout.WALL_Y - 2 + shakeY);
 
     // Wall HP bar sits cleanly along top edge of wall
-    this.drawHpBar(ctx, layout, hp, maxHp, ratio, shakeY);
+    this.drawHpBar(ctx, layout, hp, maxHp, ratio, shakeY, shield);
   }
 
   private buildTier(w: number, h: number, tier: 0 | 1 | 2): HTMLCanvasElement {
@@ -114,6 +115,7 @@ export class WallLayer {
     maxHp: number,
     ratio: number,
     shakeY: number,
+    shield: number,
   ): void {
     const barW = 220;
     const barH = 14;
@@ -134,6 +136,14 @@ export class WallLayer {
       ctx.fill();
     }
 
+    if (shield > 0 && maxHp > 0) {
+      const shRatio = clamp(shield / maxHp, 0, 1);
+      ctx.fillStyle = 'rgba(108,210,255,0.92)';
+      roundedRect(ctx, x + 2, y + 2, Math.max(4, (barW - 4) * shRatio), barH - 4, 5);
+      ctx.fill();
+      drawShieldIcon(ctx, x - 34, y + barH * 0.5, 8.5);
+    }
+
     drawHeart(ctx, x - 16, y + barH * 0.5, 8.5, PALETTE.hurt);
 
     ctx.font = `900 12px ${FONT_STACK}`;
@@ -142,7 +152,8 @@ export class WallLayer {
     ctx.lineWidth = 3.2;
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineJoin = 'round';
-    const text = `${Math.ceil(hp)} / ${Math.ceil(maxHp)}`;
+    const shTxt = shield > 0 ? ` +🛡${Math.ceil(shield)}` : '';
+    const text = `${Math.ceil(hp)} / ${Math.ceil(maxHp)}${shTxt}`;
     ctx.strokeText(text, x + barW * 0.5, y + barH * 0.5 + 0.5);
     ctx.fillStyle = PALETTE.white;
     ctx.fillText(text, x + barW * 0.5, y + barH * 0.5 + 0.5);

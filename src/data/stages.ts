@@ -1,4 +1,22 @@
-import type { MonsterPoolEntry, StageDef } from '../sim/types';
+import type { MonsterPoolEntry, StageDef, StageModifierId } from '../sim/types';
+import type { StageTheme } from './balance';
+
+export const MAX_CAMPAIGN_STAGE = 30;
+
+export interface ChapterInfo {
+  id: number;
+  name: string;
+  stageStart: number;
+  stageEnd: number;
+}
+
+export const CHAPTERS: readonly ChapterInfo[] = [
+  { id: 1, name: '第1章 · 翠绿边疆', stageStart: 1, stageEnd: 6 },
+  { id: 2, name: '第2章 · 苍穹迷林', stageStart: 7, stageEnd: 12 },
+  { id: 3, name: '第3章 · 霜火炼狱', stageStart: 13, stageEnd: 18 },
+  { id: 4, name: '第4章 · 苍穹神殿', stageStart: 19, stageEnd: 24 },
+  { id: 5, name: '第5章 · 深渊王座', stageStart: 25, stageEnd: 30 },
+];
 
 const FULL_MONSTER_POOL: readonly MonsterPoolEntry[] = [
   { id: 'slime', weight: 22, unlockWave: 1 },
@@ -27,14 +45,33 @@ export const RECOMMENDED_POWER: Readonly<Record<number, number>> = {
   8: 56,
   9: 64,
   10: 72,
+  11: 78,
+  12: 84,
+  13: 90,
+  14: 96,
+  15: 102,
+  16: 108,
+  17: 114,
+  18: 120,
+  19: 126,
+  20: 132,
+  21: 138,
+  22: 144,
+  23: 150,
+  24: 156,
+  25: 162,
+  26: 168,
+  27: 174,
+  28: 180,
+  29: 186,
+  30: 195,
   0: 55,
 };
 
-/**
- * All 10 campaign stages matching 04 §5 + Stage 1 handwritten pacing (04 §5.3).
- */
 export const STAGE_1: StageDef = {
   id: 1,
+  chapter: 1,
+  chapterName: '第1章 · 翠绿边疆',
   name: '第1关 · 翠绿草原',
   shortName: '第1关',
   theme: 'grass',
@@ -102,6 +139,8 @@ export const STAGE_1: StageDef = {
 
 export const STAGE_2: StageDef = {
   id: 2,
+  chapter: 1,
+  chapterName: '第1章 · 翠绿边疆',
   name: '第2关 · 黄沙遗迹',
   shortName: '第2关',
   theme: 'sand',
@@ -124,6 +163,8 @@ export const STAGE_2: StageDef = {
 
 export const STAGE_3: StageDef = {
   id: 3,
+  chapter: 1,
+  chapterName: '第1章 · 翠绿边疆',
   name: '第3关 · 幽暗森林',
   shortName: '第3关',
   theme: 'forest',
@@ -148,6 +189,8 @@ export const STAGE_3: StageDef = {
 
 export const STAGE_4: StageDef = {
   id: 4,
+  chapter: 1,
+  chapterName: '第1章 · 翠绿边疆',
   name: '第4关 · 雾雨沼泽',
   shortName: '第4关',
   theme: 'swamp',
@@ -174,6 +217,8 @@ export const STAGE_4: StageDef = {
 
 export const STAGE_5: StageDef = {
   id: 5,
+  chapter: 1,
+  chapterName: '第1章 · 翠绿边疆',
   name: '第5关 · 极寒雪原',
   shortName: '第5关',
   theme: 'snow',
@@ -183,6 +228,7 @@ export const STAGE_5: StageDef = {
   budgetMul: 1.28,
   bossId: 'ice_knight',
   bossHpMul: 0.3,
+  modifiers: ['air_raid'],
   unlockNote: '通关解锁：宝石槽 2',
   monsterPool: [
     { id: 'slime', weight: 22, unlockWave: 1 },
@@ -202,6 +248,8 @@ export const STAGE_5: StageDef = {
 
 export const STAGE_6: StageDef = {
   id: 6,
+  chapter: 1,
+  chapterName: '第1章 · 翠绿边疆',
   name: '第6关 · 熔岩山脉',
   shortName: '第6关',
   theme: 'lava',
@@ -211,7 +259,8 @@ export const STAGE_6: StageDef = {
   budgetMul: 1.34,
   bossId: 'earth_lord',
   bossHpMul: 0.26,
-  unlockNote: '通关解锁：宝石槽 3',
+  modifiers: ['iron_wall'],
+  unlockNote: '通关解锁：宝石槽 3 · 第2章',
   monsterPool: [
     { id: 'slime', weight: 20, unlockWave: 1 },
     { id: 'big', weight: 14, unlockWave: 1 },
@@ -231,6 +280,8 @@ export const STAGE_6: StageDef = {
 
 export const STAGE_7: StageDef = {
   id: 7,
+  chapter: 2,
+  chapterName: '第2章 · 苍穹迷林',
   name: '第7关 · 天空神殿',
   shortName: '第7关',
   theme: 'sky',
@@ -242,11 +293,14 @@ export const STAGE_7: StageDef = {
   bossHpMul: 0.5,
   boss2Id: 'demon_slime',
   boss2HpMul: 0.38,
+  modifiers: ['twin_elites'],
   monsterPool: FULL_MONSTER_POOL,
 };
 
 export const STAGE_8: StageDef = {
   id: 8,
+  chapter: 2,
+  chapterName: '第2章 · 苍穹迷林',
   name: '第8关 · 风暴峡谷',
   shortName: '第8关',
   theme: 'storm',
@@ -256,11 +310,14 @@ export const STAGE_8: StageDef = {
   budgetMul: 1.45,
   bossId: 'storm_lord',
   bossHpMul: 0.55,
+  modifiers: ['swift_march'],
   monsterPool: FULL_MONSTER_POOL,
 };
 
 export const STAGE_9: StageDef = {
   id: 9,
+  chapter: 2,
+  chapterName: '第2章 · 苍穹迷林',
   name: '第9关 · 冰水深渊',
   shortName: '第9关',
   theme: 'abyss',
@@ -272,12 +329,15 @@ export const STAGE_9: StageDef = {
   bossHpMul: 0.42,
   boss2Id: 'ice_knight',
   boss2HpMul: 0.36,
+  modifiers: ['regen_mist'],
   monsterPool: FULL_MONSTER_POOL,
 };
 
 export const STAGE_10: StageDef = {
   id: 10,
-  name: '第10关 · 深渊王座',
+  chapter: 2,
+  chapterName: '第2章 · 苍穹迷林',
+  name: '第10关 · 暗影前哨',
   shortName: '第10关',
   theme: 'throne',
   waves: 20,
@@ -288,12 +348,358 @@ export const STAGE_10: StageDef = {
   bossHpMul: 0.28,
   boss2Id: 'slime_king',
   boss2HpMul: 0.4,
+  modifiers: ['boss_frenzy'],
   unlockNote: '通关解锁：无尽模式',
   monsterPool: FULL_MONSTER_POOL,
 };
 
+interface ExtendedStageBlueprint {
+  id: number;
+  chapter: number;
+  chapterName: string;
+  title: string;
+  theme: StageTheme;
+  hpMul: number;
+  dmgMul: number;
+  budgetMul: number;
+  bossId: StageDef['bossId'];
+  bossHpMul: number;
+  boss2Id?: StageDef['boss2Id'];
+  boss2HpMul?: number;
+  modifiers: readonly StageModifierId[];
+  unlockNote?: string;
+}
+
+const EXTENDED_BLUEPRINTS: readonly ExtendedStageBlueprint[] = [
+  // Chapter 2 finale (11-12)
+  {
+    id: 11,
+    chapter: 2,
+    chapterName: '第2章 · 苍穹迷林',
+    title: '林海伏击',
+    theme: 'forest',
+    hpMul: 4.8,
+    dmgMul: 2.3,
+    budgetMul: 1.58,
+    bossId: 'storm_lord',
+    bossHpMul: 0.56,
+    modifiers: ['air_raid', 'arcane_surge'],
+  },
+  {
+    id: 12,
+    chapter: 2,
+    chapterName: '第2章 · 苍穹迷林',
+    title: '迷林双王',
+    theme: 'swamp',
+    hpMul: 5.1,
+    dmgMul: 2.4,
+    budgetMul: 1.6,
+    bossId: 'demon_slime',
+    bossHpMul: 0.42,
+    boss2Id: 'water_lord',
+    boss2HpMul: 0.42,
+    modifiers: ['twin_elites', 'regen_mist'],
+    unlockNote: '通关解锁：第3章 · 霜火炼狱',
+  },
+
+  // Chapter 3 · 霜火炼狱 (13-18)
+  {
+    id: 13,
+    chapter: 3,
+    chapterName: '第3章 · 霜火炼狱',
+    title: '冻土前线',
+    theme: 'snow',
+    hpMul: 5.35,
+    dmgMul: 2.48,
+    budgetMul: 1.62,
+    bossId: 'ice_knight',
+    bossHpMul: 0.34,
+    modifiers: ['shielded_horde'],
+  },
+  {
+    id: 14,
+    chapter: 3,
+    chapterName: '第3章 · 霜火炼狱',
+    title: '焦土隘口',
+    theme: 'lava',
+    hpMul: 5.6,
+    dmgMul: 2.56,
+    budgetMul: 1.64,
+    bossId: 'earth_lord',
+    bossHpMul: 0.3,
+    modifiers: ['iron_wall', 'glass_cannon'],
+  },
+  {
+    id: 15,
+    chapter: 3,
+    chapterName: '第3章 · 霜火炼狱',
+    title: '冰火交锋',
+    theme: 'snow',
+    hpMul: 5.85,
+    dmgMul: 2.64,
+    budgetMul: 1.66,
+    bossId: 'ice_knight',
+    bossHpMul: 0.32,
+    boss2Id: 'demon_slime',
+    boss2HpMul: 0.36,
+    modifiers: ['air_raid', 'swift_march'],
+  },
+  {
+    id: 16,
+    chapter: 3,
+    chapterName: '第3章 · 霜火炼狱',
+    title: '赤炎裂谷',
+    theme: 'lava',
+    hpMul: 6.1,
+    dmgMul: 2.72,
+    budgetMul: 1.68,
+    bossId: 'slime_king',
+    bossHpMul: 0.54,
+    boss2Id: 'storm_lord',
+    boss2HpMul: 0.46,
+    modifiers: ['vanguard_rush', 'arcane_surge'],
+  },
+  {
+    id: 17,
+    chapter: 3,
+    chapterName: '第3章 · 霜火炼狱',
+    title: '永冻要塞',
+    theme: 'abyss',
+    hpMul: 6.35,
+    dmgMul: 2.8,
+    budgetMul: 1.7,
+    bossId: 'water_lord',
+    bossHpMul: 0.46,
+    boss2Id: 'ice_knight',
+    boss2HpMul: 0.36,
+    modifiers: ['shielded_horde', 'regen_mist'],
+  },
+  {
+    id: 18,
+    chapter: 3,
+    chapterName: '第3章 · 霜火炼狱',
+    title: '炼狱炉心',
+    theme: 'lava',
+    hpMul: 6.6,
+    dmgMul: 2.88,
+    budgetMul: 1.72,
+    bossId: 'earth_lord',
+    bossHpMul: 0.32,
+    boss2Id: 'demon_slime',
+    boss2HpMul: 0.38,
+    modifiers: ['twin_elites', 'boss_frenzy'],
+    unlockNote: '通关解锁：第4章 · 苍穹神殿',
+  },
+
+  // Chapter 4 · 苍穹神殿 (19-24)
+  {
+    id: 19,
+    chapter: 4,
+    chapterName: '第4章 · 苍穹神殿',
+    title: '云端长廊',
+    theme: 'sky',
+    hpMul: 6.85,
+    dmgMul: 2.95,
+    budgetMul: 1.74,
+    bossId: 'storm_lord',
+    bossHpMul: 0.56,
+    modifiers: ['air_raid', 'vanguard_rush'],
+  },
+  {
+    id: 20,
+    chapter: 4,
+    chapterName: '第4章 · 苍穹神殿',
+    title: '雷霆祭坛',
+    theme: 'storm',
+    hpMul: 7.0,
+    dmgMul: 3.0,
+    budgetMul: 1.75,
+    bossId: 'water_lord',
+    bossHpMul: 0.48,
+    boss2Id: 'storm_lord',
+    boss2HpMul: 0.48,
+    modifiers: ['swift_march', 'arcane_surge'],
+  },
+  {
+    id: 21,
+    chapter: 4,
+    chapterName: '第4章 · 苍穹神殿',
+    title: '圣殿守卫',
+    theme: 'sky',
+    hpMul: 7.12,
+    dmgMul: 3.06,
+    budgetMul: 1.76,
+    bossId: 'ice_knight',
+    bossHpMul: 0.36,
+    boss2Id: 'slime_king',
+    boss2HpMul: 0.48,
+    modifiers: ['iron_wall', 'twin_elites'],
+  },
+  {
+    id: 22,
+    chapter: 4,
+    chapterName: '第4章 · 苍穹神殿',
+    title: '疾风尖塔',
+    theme: 'storm',
+    hpMul: 7.25,
+    dmgMul: 3.12,
+    budgetMul: 1.77,
+    bossId: 'demon_slime',
+    bossHpMul: 0.44,
+    boss2Id: 'ice_knight',
+    boss2HpMul: 0.36,
+    modifiers: ['twin_elites', 'glass_cannon'],
+  },
+  {
+    id: 23,
+    chapter: 4,
+    chapterName: '第4章 · 苍穹神殿',
+    title: '苍穹圣坛',
+    theme: 'sky',
+    hpMul: 7.38,
+    dmgMul: 3.18,
+    budgetMul: 1.78,
+    bossId: 'earth_lord',
+    bossHpMul: 0.32,
+    boss2Id: 'water_lord',
+    boss2HpMul: 0.44,
+    modifiers: ['regen_mist', 'boss_frenzy'],
+  },
+  {
+    id: 24,
+    chapter: 4,
+    chapterName: '第4章 · 苍穹神殿',
+    title: '天界终审',
+    theme: 'storm',
+    hpMul: 7.52,
+    dmgMul: 3.24,
+    budgetMul: 1.79,
+    bossId: 'storm_lord',
+    bossHpMul: 0.54,
+    boss2Id: 'earth_lord',
+    boss2HpMul: 0.32,
+    modifiers: ['air_raid', 'shielded_horde'],
+    unlockNote: '通关解锁：第5章 · 深渊王座',
+  },
+
+  // Chapter 5 · 深渊王座 (25-30)
+  {
+    id: 25,
+    chapter: 5,
+    chapterName: '第5章 · 深渊王座',
+    title: '深渊回廊',
+    theme: 'abyss',
+    hpMul: 7.65,
+    dmgMul: 3.3,
+    budgetMul: 1.8,
+    bossId: 'demon_slime',
+    bossHpMul: 0.46,
+    boss2Id: 'slime_king',
+    boss2HpMul: 0.5,
+    modifiers: ['vanguard_rush', 'twin_elites'],
+  },
+  {
+    id: 26,
+    chapter: 5,
+    chapterName: '第5章 · 深渊王座',
+    title: '寒渊裂隙',
+    theme: 'abyss',
+    hpMul: 7.78,
+    dmgMul: 3.36,
+    budgetMul: 1.82,
+    bossId: 'ice_knight',
+    bossHpMul: 0.38,
+    boss2Id: 'storm_lord',
+    boss2HpMul: 0.5,
+    modifiers: ['air_raid', 'boss_frenzy'],
+  },
+  {
+    id: 27,
+    chapter: 5,
+    chapterName: '第5章 · 深渊王座',
+    title: '暗潮涌动',
+    theme: 'throne',
+    hpMul: 7.92,
+    dmgMul: 3.42,
+    budgetMul: 1.84,
+    bossId: 'water_lord',
+    bossHpMul: 0.48,
+    boss2Id: 'demon_slime',
+    boss2HpMul: 0.42,
+    modifiers: ['regen_mist', 'swift_march'],
+  },
+  {
+    id: 28,
+    chapter: 5,
+    chapterName: '第5章 · 深渊王座',
+    title: '黑曜堡垒',
+    theme: 'throne',
+    hpMul: 8.05,
+    dmgMul: 3.48,
+    budgetMul: 1.86,
+    bossId: 'earth_lord',
+    bossHpMul: 0.34,
+    boss2Id: 'ice_knight',
+    boss2HpMul: 0.38,
+    modifiers: ['iron_wall', 'vanguard_rush'],
+  },
+  {
+    id: 29,
+    chapter: 5,
+    chapterName: '第5章 · 深渊王座',
+    title: '王座前殿',
+    theme: 'throne',
+    hpMul: 8.18,
+    dmgMul: 3.55,
+    budgetMul: 1.88,
+    bossId: 'storm_lord',
+    bossHpMul: 0.56,
+    boss2Id: 'water_lord',
+    boss2HpMul: 0.48,
+    modifiers: ['twin_elites', 'arcane_surge'],
+  },
+  {
+    id: 30,
+    chapter: 5,
+    chapterName: '第5章 · 深渊王座',
+    title: '终末王座',
+    theme: 'throne',
+    hpMul: 8.32,
+    dmgMul: 3.65,
+    budgetMul: 1.9,
+    bossId: 'earth_lord',
+    bossHpMul: 0.34,
+    boss2Id: 'ice_knight',
+    boss2HpMul: 0.38,
+    modifiers: ['boss_frenzy', 'twin_elites'],
+    unlockNote: '主线终章 · 荣耀通关！',
+  },
+];
+
+const EXTENDED_STAGES: readonly StageDef[] = EXTENDED_BLUEPRINTS.map((b) => ({
+  id: b.id,
+  chapter: b.chapter,
+  chapterName: b.chapterName,
+  name: `第${b.id}关 · ${b.title}`,
+  shortName: `第${b.id}关`,
+  theme: b.theme,
+  waves: 20,
+  hpMul: b.hpMul,
+  dmgMul: b.dmgMul,
+  budgetMul: b.budgetMul,
+  bossId: b.bossId,
+  bossHpMul: b.bossHpMul,
+  boss2Id: b.boss2Id,
+  boss2HpMul: b.boss2HpMul,
+  modifiers: b.modifiers,
+  unlockNote: b.unlockNote,
+  monsterPool: FULL_MONSTER_POOL,
+}));
+
 export const ENDLESS_STAGE: StageDef = {
   id: 0,
+  chapter: 0,
+  chapterName: '无尽模式',
   name: '无尽模式 · 永夜防线',
   shortName: '无尽',
   theme: 'storm',
@@ -319,6 +725,7 @@ export const CAMPAIGN_STAGES: readonly StageDef[] = [
   STAGE_8,
   STAGE_9,
   STAGE_10,
+  ...EXTENDED_STAGES,
 ];
 
 export const STAGES: readonly StageDef[] = [...CAMPAIGN_STAGES, ENDLESS_STAGE];

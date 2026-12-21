@@ -1,5 +1,6 @@
 import { OFFER_BALANCE, PLAYER_BASE, SKILL_SCHEDULE } from '../../data/balance';
 import { generateFallbackDesc, generateTalentDesc } from '../../data/descTemplates';
+import { FUSIONS } from '../../data/fusions';
 import { ALL_SKILLS, getSkillDef } from '../../data/skills';
 import { FALLBACK_TALENTS, getFallbackTalent } from '../../data/talentsGlobal';
 import type {
@@ -87,6 +88,7 @@ function getCrossSkillIcon(req?: Requires): IconId | undefined {
 export function offerHistoryKey(offer: Offer): string {
   if (offer.kind === 'learn') return `learn:${offer.skillId}`;
   if (offer.kind === 'talent') return `${offer.skillId}:${offer.talentId}`;
+  if (offer.kind === 'fusion') return `fusion:${offer.fusionId}`;
   return `fallback:${offer.fallbackId}`;
 }
 
@@ -217,6 +219,37 @@ export function generateOffers(world: World): Offer[] {
     }
   }
 
+  // 3. Dual-Skill Element Fusions (Phase A-2): guaranteed first time both skills meet minTalentsEach
+  for (let fIdx = 0; fIdx < FUSIONS.length; fIdx++) {
+    const f = FUSIONS[fIdx]!;
+    if (world.hasFusion(f.id)) continue;
+    const sA = world.getSkill(f.skills[0]);
+    const sB = world.getSkill(f.skills[1]);
+    if (!sA || !sB) continue;
+    if (sA.totalTalents < f.minTalentsEach || sB.totalTalents < f.minTalentsEach) continue;
+    const key = `fusion:${f.id}`;
+    const isNewEvoGuarantee = !world.evoGuaranteedShown.has(key);
+    candidates.push({
+      key,
+      skillId: null,
+      weight: W.evolution,
+      isOwnedTalent: true,
+      isNewEvoGuarantee,
+      offer: {
+        kind: 'fusion',
+        fusionId: f.id,
+        skills: f.skills,
+        icon: f.skills[0],
+        crossSkillIcon: f.skills[1],
+        title: f.name,
+        ribbon: `${sA.def.name} × ${sB.def.name}`,
+        tag: '元素融合',
+        desc: f.desc,
+        isEvolution: true,
+      },
+    });
+  }
+
   const chosen: Candidate[] = [];
   const skillCounts = new Map<SkillId, number>();
 
@@ -333,6 +366,11 @@ export function applyOffer(world: World, chosenOffer: Offer): void {
 
   if (chosenOffer.kind === 'talent') {
     world.addSkillTalent(chosenOffer.skillId, chosenOffer.talentId);
+    return;
+  }
+
+  if (chosenOffer.kind === 'fusion') {
+    world.unlockFusion(chosenOffer.fusionId);
     return;
   }
 

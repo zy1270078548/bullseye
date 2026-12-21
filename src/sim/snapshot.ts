@@ -34,6 +34,7 @@ export function exportRunSnapshot(world: World, savedAt = 0): RunSnapshot {
   return {
     version: 1,
     stage: world.stage.id,
+    ascension: world.ascension,
     endless: Boolean(world.stage.endless),
     wave: Math.max(1, world.wave.current),
     time: world.time,
@@ -46,6 +47,7 @@ export function exportRunSnapshot(world: World, savedAt = 0): RunSnapshot {
     wall: {
       hp: world.wall.hp,
       max: world.wall.max,
+      shield: world.wall.shield,
       regenPerWave: world.wall.regenPerWave,
     },
     level: world.progression.level,
@@ -54,6 +56,7 @@ export function exportRunSnapshot(world: World, savedAt = 0): RunSnapshot {
     pendingPicks: world.progression.pendingPicks,
     globalAmpPct: world.player.globalDmgPct,
     skills,
+    fusions: Array.from(world.fusions),
     offerSeenWithoutPick,
     evoGuaranteedShown: Array.from(world.evoGuaranteedShown),
     meta: world.metaLoadout,
@@ -80,6 +83,7 @@ export function restoreWorldFromSnapshot(
   const world = createBattleWorld({
     seed: snap.seed,
     stageId: snap.stage,
+    ascension: snap.ascension ?? 0,
     endless: snap.endless,
     layout,
     devUnlockAll,
@@ -90,6 +94,7 @@ export function restoreWorldFromSnapshot(
   world.time = Math.max(0, snap.time);
   world.wall.max = Math.max(1, snap.wall.max);
   world.wall.hp = Math.min(world.wall.max, Math.max(1, snap.wall.hp));
+  world.wall.shield = Math.max(0, snap.wall.shield ?? 0);
   world.wall.regenPerWave = snap.wall.regenPerWave ?? 0;
   world.player.globalDmgPct = snap.globalAmpPct ?? 0;
 
@@ -126,6 +131,11 @@ export function restoreWorldFromSnapshot(
       for (let c = 0; c < count; c++) {
         inst.addTalent(tid);
       }
+    }
+  }
+  if (snap.fusions) {
+    for (let i = 0; i < snap.fusions.length; i++) {
+      world.fusions.add(snap.fusions[i]!);
     }
   }
   world.recomputeAllSkills();

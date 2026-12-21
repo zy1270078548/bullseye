@@ -3,28 +3,51 @@ import {
   evaluateNewAchievements,
   type AchievementDef,
 } from '../data/achievements';
+import { MAX_ASCENSION } from '../data/ascension';
 import { DEV_UNLOCK_ALL } from '../data/balance';
+import { ALL_SKILLS } from '../data/skills';
+import { MAX_CAMPAIGN_STAGE } from '../data/stages';
 import {
   computeRunRewards,
+  GEM_CRAFT_COUNT,
+  GEM_RARITY_INDEX,
+  GEM_RARITY_META,
   getGemDef,
   getGemSlotCount,
   getMetaTalentDef,
+  getNextGemRarity,
   getSpellbookUpgradeCost,
   INITIAL_UNLOCKED_SKILLS,
   META_TALENTS,
+  rollRunGemDrops,
   SPELLBOOK_MAX_LEVEL,
   STAGE_UNLOCK_SKILLS,
   type RunRewardBreakdown,
 } from '../data/upgrades';
-import { ALL_SKILLS } from '../data/skills';
-import type { GemId, MetaTalentId, MonsterId, RunSnapshot, SkillId } from '../sim/types';
+import type {
+  GemId,
+  GemLoadoutEntry,
+  GemRarity,
+  MetaTalentId,
+  MonsterId,
+  RunSnapshot,
+  SkillId,
+} from '../sim/types';
 
 export const SAVE_STORAGE_KEY = 'bullseye.save';
 export const SAVE_BACKUP_KEY = 'bullseye.save.bak';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+
+export interface GemBagItem {
+  id: GemId;
+  rarity: GemRarity;
+  count: number;
+}
+
+export type GemPresetIndex = 0 | 1 | 2;
 
 export interface SaveData {
-  version: 1;
+  version: 2;
   createdAt: number;
   updatedAt: number;
   coins: number;
@@ -32,6 +55,8 @@ export interface SaveData {
   progress: {
     clearedStage: number;
     stars: Record<number, 0 | 1 | 2 | 3>;
+    maxAscensionUnlocked: number;
+    bestAscension: Record<number, number>;
     endlessBest: number;
     seenMonsters: MonsterId[];
     tutorialFlags: Record<string, boolean>;
@@ -42,6 +67,9 @@ export interface SaveData {
   gems: {
     owned: GemId[];
     equipped: GemId[];
+    bag: GemBagItem[];
+    presets: [GemLoadoutEntry[], GemLoadoutEntry[], GemLoadoutEntry[]];
+    activePreset: GemPresetIndex;
   };
   settings: GameSettings;
   runSnapshot?: RunSnapshot;
@@ -55,25 +83,58 @@ export interface SaveData {
 
 export type SaveMigrationFn = (raw: Record<string, unknown>) => Record<string, unknown>;
 
+function isGemRarity(v: unknown): v is GemRarity {
+  return v === 'common' || v === 'rare' || v === 'epic' || v === 'legendary';
+}
+
 /**
- * Versioned migration registry (06 §5): upgrades older save versions step-by-step to SAVE_VERSION.
+ * Versioned migration registry (06 §5 + Phase B/C v1 -> v2):
+ * Upgrades older save versions step-by-step to SAVE_VERSION without data loss.
  */
 export const SAVE_MIGRATIONS: Record<number, SaveMigrationFn> = {
   0: (old) => {
-    const base = createFreshSave(typeof old.createdAt === 'number' ? old.createdAt : Date.now());
     const oldProg = (old.progress ?? {}) as Record<string, unknown>;
     return {
-      ...base,
       ...old,
       version: 1,
       progress: {
-        ...base.progress,
         ...oldProg,
         achievements: Array.isArray(oldProg.achievements) ? oldProg.achievements : [],
         tutorialFlags:
           oldProg.tutorialFlags && typeof oldProg.tutorialFlags === 'object'
             ? (oldProg.tutorialFlags as Record<string, boolean>)
             : {},
+      },
+    };
+  },
+  1: (old) => {
+    const oldProg = (old.progress ?? {}) as Record<string, unknown>;
+    const cleared = typeof oldProg.clearedStage === 'number' ? Math.floor(oldProg.clearedStage) : 0;
+    const oldGems = (old.gems ?? {}) as Record<string, unknown>;
+    const ownedIds = Array.isArray(oldGems.owned)
+      ? oldGems.owned.filter((g): g is GemId => typeof g === 'string' && Boolean(getGemDef(g as GemId)))
+      : [];
+    const equippedIds = Array.isArray(oldGems.equipped)
+      ? oldGems.equipped.filter((g): g is GemId => typeof g === 'string' && ownedIds.includes(g as GemId))
+      : [];
+
+    const bag: GemBagItem[] = ownedIds.map((id) => ({ id, rarity: 'rare', count: 1 }));
+    const preset0: GemLoadoutEntry[] = equippedIds.map((id) => ({ id, rarity: 'rare' }));
+
+    return {
+      ...old,
+      version: 2,
+      progress: {
+        ...oldProg,
+        maxAscensionUnlocked: cleared >= 1 ? 1 : 0,
+        bestAscension: {},
+      },
+      gems: {
+        owned: ownedIds,
+        equipped: equippedIds,
+        bag,
+        presets: [preset0, [], []],
+        activePreset: 0,
       },
     };
   },
@@ -92,7 +153,7 @@ export function createFreshSave(nowMs = Date.now()): SaveData {
   }
 
   return {
-    version: 1,
+    version: 2,
     createdAt: nowMs,
     updatedAt: nowMs,
     coins: 0,
@@ -100,6 +161,8 @@ export function createFreshSave(nowMs = Date.now()): SaveData {
     progress: {
       clearedStage: 0,
       stars: {},
+      maxAscensionUnlocked: 0,
+      bestAscension: {},
       endlessBest: 0,
       seenMonsters: [],
       tutorialFlags: {},
@@ -110,6 +173,9 @@ export function createFreshSave(nowMs = Date.now()): SaveData {
     gems: {
       owned: [],
       equipped: [],
+      bag: [],
+      presets: [[], [], []],
+      activePreset: 0,
     },
     settings: { ...DEFAULT_SETTINGS },
     stats: {
@@ -126,12 +192,52 @@ function clampInt(v: unknown, min: number, max: number, fallback: number): numbe
   return Math.max(min, Math.min(max, Math.floor(v)));
 }
 
+function syncGemViews(save: SaveData, maxSlots: number): void {
+  // Rebuild unique owned GemIds from bag (count > 0)
+  const bagCounts = new Map<string, number>();
+  const ownedSet = new Set<GemId>();
+  const cleanedBag: GemBagItem[] = [];
+
+  for (let i = 0; i < save.gems.bag.length; i++) {
+    const item = save.gems.bag[i]!;
+    if (!getGemDef(item.id) || !isGemRarity(item.rarity) || item.count <= 0) continue;
+    const key = `${item.id}:${item.rarity}`;
+    bagCounts.set(key, (bagCounts.get(key) ?? 0) + item.count);
+  }
+
+  for (const [key, count] of bagCounts.entries()) {
+    const [id, rarity] = key.split(':') as [GemId, GemRarity];
+    cleanedBag.push({ id, rarity, count });
+    ownedSet.add(id);
+  }
+  save.gems.bag = cleanedBag;
+  save.gems.owned = Array.from(ownedSet);
+
+  // Sanitize all 3 presets against bag + slot cap + 1 per GemId
+  for (let p = 0; p < 3; p++) {
+    const rawPreset = save.gems.presets[p] ?? [];
+    const seen = new Set<GemId>();
+    const cleaned: GemLoadoutEntry[] = [];
+    for (let i = 0; i < rawPreset.length; i++) {
+      const entry = rawPreset[i]!;
+      if (cleaned.length >= maxSlots) break;
+      if (seen.has(entry.id)) continue;
+      if ((bagCounts.get(`${entry.id}:${entry.rarity}`) ?? 0) <= 0) continue;
+      seen.add(entry.id);
+      cleaned.push({ id: entry.id, rarity: entry.rarity });
+    }
+    save.gems.presets[p] = cleaned;
+  }
+
+  const active = save.gems.presets[save.gems.activePreset] ?? [];
+  save.gems.equipped = active.map((e) => e.id);
+}
+
 function sanitizeSaveData(raw: unknown): SaveData | null {
   if (!raw || typeof raw !== 'object') return null;
   let obj = raw as Record<string, unknown>;
   let ver = typeof obj.version === 'number' ? Math.floor(obj.version) : 0;
 
-  // Apply step-by-step migrations if needed
   let guard = 0;
   while (ver < SAVE_VERSION && guard < 10) {
     guard++;
@@ -150,13 +256,27 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
   // Progress
   if (obj.progress && typeof obj.progress === 'object') {
     const p = obj.progress as Record<string, unknown>;
-    fresh.progress.clearedStage = clampInt(p.clearedStage, 0, 10, 0);
+    fresh.progress.clearedStage = clampInt(p.clearedStage, 0, MAX_CAMPAIGN_STAGE, 0);
     fresh.progress.endlessBest = clampInt(p.endlessBest, 0, 10000, 0);
+    fresh.progress.maxAscensionUnlocked = clampInt(
+      p.maxAscensionUnlocked,
+      fresh.progress.clearedStage >= 1 ? 1 : 0,
+      MAX_ASCENSION,
+      fresh.progress.clearedStage >= 1 ? 1 : 0,
+    );
     if (p.stars && typeof p.stars === 'object') {
       for (const [k, v] of Object.entries(p.stars as Record<string, unknown>)) {
         const sid = Number(k);
-        if (sid >= 1 && sid <= 10) {
+        if (sid >= 1 && sid <= MAX_CAMPAIGN_STAGE) {
           fresh.progress.stars[sid] = clampInt(v, 0, 3, 0) as 0 | 1 | 2 | 3;
+        }
+      }
+    }
+    if (p.bestAscension && typeof p.bestAscension === 'object') {
+      for (const [k, v] of Object.entries(p.bestAscension as Record<string, unknown>)) {
+        const sid = Number(k);
+        if (sid >= 1 && sid <= MAX_CAMPAIGN_STAGE) {
+          fresh.progress.bestAscension[sid] = clampInt(v, 0, MAX_ASCENSION, 0);
         }
       }
     }
@@ -184,7 +304,6 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
       fresh.spellbook[sid] = clampInt(sb[sid], minLv, SPELLBOOK_MAX_LEVEL, minLv);
     }
   }
-  // Ensure skills unlocked by clearedStage are at least Lv1
   for (let st = 1; st <= fresh.progress.clearedStage; st++) {
     const unlocks = STAGE_UNLOCK_SKILLS[st];
     if (!unlocks) continue;
@@ -203,33 +322,58 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
     }
   }
 
-  // Gems
+  // Gems (bag + 3 presets)
+  const maxSlots = getGemSlotCount(fresh.progress.clearedStage);
   if (obj.gems && typeof obj.gems === 'object') {
     const gm = obj.gems as Record<string, unknown>;
-    if (Array.isArray(gm.owned)) {
-      const seen = new Set<GemId>();
+    if (Array.isArray(gm.bag)) {
+      for (const rawItem of gm.bag) {
+        if (!rawItem || typeof rawItem !== 'object') continue;
+        const rec = rawItem as Record<string, unknown>;
+        const id = rec.id as GemId;
+        const rarity = rec.rarity;
+        const count = clampInt(rec.count, 0, 9999, 0);
+        if (typeof id === 'string' && getGemDef(id) && isGemRarity(rarity) && count > 0) {
+          fresh.gems.bag.push({ id, rarity, count });
+        }
+      }
+    } else if (Array.isArray(gm.owned)) {
+      // Fallback if bag missing
       for (const g of gm.owned) {
-        if (typeof g === 'string' && getGemDef(g as GemId) && !seen.has(g as GemId)) {
-          seen.add(g as GemId);
-          fresh.gems.owned.push(g as GemId);
+        if (typeof g === 'string' && getGemDef(g as GemId)) {
+          fresh.gems.bag.push({ id: g as GemId, rarity: 'rare', count: 1 });
         }
       }
     }
-    const maxSlots = getGemSlotCount(fresh.progress.clearedStage);
-    if (Array.isArray(gm.equipped)) {
-      const seen = new Set<GemId>();
+
+    const ap = clampInt(gm.activePreset, 0, 2, 0) as GemPresetIndex;
+    fresh.gems.activePreset = ap;
+
+    if (Array.isArray(gm.presets)) {
+      for (let p = 0; p < 3; p++) {
+        const rawP = gm.presets[p];
+        if (!Array.isArray(rawP)) continue;
+        const entries: GemLoadoutEntry[] = [];
+        for (const rawE of rawP) {
+          if (!rawE || typeof rawE !== 'object') continue;
+          const rec = rawE as Record<string, unknown>;
+          if (typeof rec.id === 'string' && getGemDef(rec.id as GemId) && isGemRarity(rec.rarity)) {
+            entries.push({ id: rec.id as GemId, rarity: rec.rarity });
+          }
+        }
+        fresh.gems.presets[p] = entries;
+      }
+    } else if (Array.isArray(gm.equipped)) {
+      const entries: GemLoadoutEntry[] = [];
       for (const g of gm.equipped) {
-        if (
-          typeof g === 'string' &&
-          fresh.gems.owned.includes(g as GemId) &&
-          !seen.has(g as GemId) &&
-          fresh.gems.equipped.length < maxSlots
-        ) {
-          seen.add(g as GemId);
-          fresh.gems.equipped.push(g as GemId);
+        if (typeof g === 'string' && getGemDef(g as GemId)) {
+          entries.push({ id: g as GemId, rarity: 'rare' });
         }
       }
+      fresh.gems.presets[0] = entries;
     }
+
+    syncGemViews(fresh, maxSlots);
   }
 
   // Settings
@@ -324,12 +468,10 @@ function decodeUtf8Base64(b64: string): string {
 }
 
 /**
- * Unified persistent SaveManager (06 §5):
+ * Unified persistent SaveManager v2 (06 §5 + Phase B/C):
  * - Stores in `bullseye.save` with pre-write backup `bullseye.save.bak`
- * - 500ms debounced persistence + immediate flush for critical lifecycle/purchase events
- * - Automatic backup recovery on corruption & step-by-step version migrations
- * - Base64 export / import for iOS/cross-device backup
- * - Authoritative meta progression methods (Spellbook, Talents, Gems, Rewards, Achievements)
+ * - Supports 30 stages, Ascension 0..10 progression, 28 Gems across 4 rarities,
+ *   3-to-1 rarity crafting, and 3 Loadout Presets.
  */
 export class SaveManager {
   private readonly backend: StorageBackend;
@@ -374,7 +516,6 @@ export class SaveManager {
     const primary = this.parseStored(primaryRaw);
     if (primary) return primary;
 
-    // Primary corrupted or missing -> try backup
     const bakRaw = this.backend.getItem(SAVE_BACKUP_KEY);
     const backup = this.parseStored(bakRaw);
     if (backup) {
@@ -386,7 +527,6 @@ export class SaveManager {
       this.resetDueToCorruption = true;
     }
 
-    // Attempt one-time import from M3/M4 legacy keys if present
     const fresh = createFreshSave();
     this.importLegacyM4Keys(fresh);
     return fresh;
@@ -408,11 +548,14 @@ export class SaveManager {
           if (d.stageStars) {
             for (const [k, v] of Object.entries(d.stageStars)) {
               const sid = Number(k);
-              if (sid >= 1 && sid <= 10 && v > 0) {
+              if (sid >= 1 && sid <= MAX_CAMPAIGN_STAGE && v > 0) {
                 target.progress.stars[sid] = Math.min(3, Math.floor(v)) as 0 | 1 | 2 | 3;
                 if (sid > target.progress.clearedStage) target.progress.clearedStage = sid;
               }
             }
+          }
+          if (target.progress.clearedStage >= 1) {
+            target.progress.maxAscensionUnlocked = Math.max(1, target.progress.maxAscensionUnlocked);
           }
           if (typeof d.endlessBestWave === 'number') {
             target.progress.endlessBest = Math.max(0, Math.floor(d.endlessBestWave));
@@ -434,7 +577,6 @@ export class SaveManager {
     }
   }
 
-  /** Schedules a 500ms debounced save (06 §5). */
   scheduleSave(): void {
     this.data.updatedAt = Date.now();
     if (typeof window === 'undefined') {
@@ -450,7 +592,6 @@ export class SaveManager {
     }, 500);
   }
 
-  /** Immediately writes `.bak` backup then primary save JSON. */
   flush(): void {
     if (this.debounceTimer !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.debounceTimer);
@@ -484,7 +625,6 @@ export class SaveManager {
       if (!sanitized) {
         return { ok: false, error: '存档格式无效或版本不受支持' };
       }
-      // Back up current save before overwriting
       const prev = this.backend.getItem(SAVE_STORAGE_KEY);
       if (prev) this.backend.setItem(SAVE_BACKUP_KEY, prev);
       this.data = sanitized;
@@ -510,11 +650,24 @@ export class SaveManager {
     let sum = 0;
     for (const lv of Object.values(this.data.spellbook)) sum += lv;
     for (const lv of Object.values(this.data.talents)) sum += lv;
+    const active = this.data.gems.presets[this.data.gems.activePreset] ?? [];
+    for (let i = 0; i < active.length; i++) {
+      sum += GEM_RARITY_META[active[i]!.rarity].powerBonus;
+    }
     return sum;
   }
 
   getStageStars(stageId: number): number {
     return this.data.progress.stars[stageId] ?? 0;
+  }
+
+  getMaxAscensionUnlocked(): number {
+    if (this.devUnlockOverride) return MAX_ASCENSION;
+    return this.data.progress.maxAscensionUnlocked;
+  }
+
+  getStageBestAscension(stageId: number): number {
+    return this.data.progress.bestAscension[stageId] ?? 0;
   }
 
   getEndlessBestWave(): number {
@@ -525,7 +678,7 @@ export class SaveManager {
     if (this.devUnlockOverride) return true;
     if (stageId === 1) return true;
     if (stageId === 0) return this.data.progress.clearedStage >= 10;
-    return stageId <= this.data.progress.clearedStage + 1;
+    return stageId >= 1 && stageId <= MAX_CAMPAIGN_STAGE && stageId <= this.data.progress.clearedStage + 1;
   }
 
   isMonsterSeen(id: MonsterId): boolean {
@@ -637,7 +790,7 @@ export class SaveManager {
     }
   }
 
-  // ---- Run End Settlement (06 §1 & §2) ----
+  // ---- Run End Settlement (06 §1 & §2 + Phase B/C) ----
 
   settleRun(params: {
     stageId: number;
@@ -647,9 +800,13 @@ export class SaveManager {
     kills: number;
     stars: number;
     durationSec: number;
+    ascension?: number;
+    rand?: () => number;
   }): RunRewardBreakdown {
     const prevCleared = this.data.progress.clearedStage;
     const prevStars = params.endless ? 0 : (this.data.progress.stars[params.stageId] ?? 0);
+    const asc = params.endless ? 0 : Math.max(0, Math.min(MAX_ASCENSION, Math.floor(params.ascension ?? 0)));
+    const prevBestAsc = params.endless ? 0 : (this.data.progress.bestAscension[params.stageId] ?? 0);
 
     const reward = computeRunRewards({
       stageId: params.stageId,
@@ -660,6 +817,8 @@ export class SaveManager {
       stars: params.stars,
       prevClearedStage: prevCleared,
       prevBestStars: prevStars,
+      ascension: asc,
+      prevBestAscension: prevBestAsc,
     });
 
     this.data.coins += reward.coins;
@@ -675,7 +834,7 @@ export class SaveManager {
       }
     } else if (params.won) {
       if (params.stageId > this.data.progress.clearedStage) {
-        this.data.progress.clearedStage = params.stageId;
+        this.data.progress.clearedStage = Math.min(MAX_CAMPAIGN_STAGE, params.stageId);
       }
       if (params.stars > prevStars) {
         this.data.progress.stars[params.stageId] = Math.min(3, Math.max(1, params.stars)) as
@@ -683,6 +842,15 @@ export class SaveManager {
           | 1
           | 2
           | 3;
+      }
+      if (this.data.progress.clearedStage >= 1 && this.data.progress.maxAscensionUnlocked < 1) {
+        this.data.progress.maxAscensionUnlocked = 1;
+      }
+      if (asc > prevBestAsc) {
+        this.data.progress.bestAscension[params.stageId] = asc;
+      }
+      if (asc >= this.data.progress.maxAscensionUnlocked && asc < MAX_ASCENSION) {
+        this.data.progress.maxAscensionUnlocked = asc + 1;
       }
       for (const sid of reward.unlockedSkills) {
         if (this.data.spellbook[sid] < 1) {
@@ -693,6 +861,22 @@ export class SaveManager {
         this.data.progress.tutorialFlags.stage1FreeSpellbookGift = true;
       }
     }
+
+    // Roll post-run Gem drops (Phase C-2)
+    const drops = rollRunGemDrops({
+      stageId: params.stageId,
+      endless: params.endless,
+      won: params.won,
+      wave: params.wave,
+      stars: params.stars,
+      ascension: asc,
+      clearedStageAfter: this.data.progress.clearedStage,
+      rand: params.rand ?? (() => Math.random()),
+    });
+    for (let i = 0; i < drops.length; i++) {
+      this.addGemToBag(drops[i]!.id, drops[i]!.rarity, 1, false);
+    }
+    reward.gemDrops = drops;
 
     delete this.data.runSnapshot;
     this.flush();
@@ -709,7 +893,6 @@ export class SaveManager {
     const lv = this.data.spellbook[skillId] ?? 0;
     if (lv < 1 || lv >= SPELLBOOK_MAX_LEVEL) return false;
 
-    // Stage 1 clear gift: free upgrade of any Lv1 spellbook to Lv2!
     if (lv === 1 && this.hasFreeStage1SpellbookGift()) {
       this.data.spellbook[skillId] = 2;
       this.data.progress.tutorialFlags.stage1FreeSpellbookGift = false;
@@ -739,7 +922,7 @@ export class SaveManager {
     return true;
   }
 
-  // ---- Gems (06 §4) ----
+  // ---- Gems, Bag, 3-to-1 Crafting & 3 Loadout Presets (06 §4 + Phase C) ----
 
   getGemSlots(): number {
     if (this.devUnlockOverride) return 3;
@@ -753,6 +936,130 @@ export class SaveManager {
     return this.data.progress.clearedStage >= def.unlockStage;
   }
 
+  getActivePresetIndex(): GemPresetIndex {
+    return this.data.gems.activePreset;
+  }
+
+  setActivePreset(idx: GemPresetIndex): void {
+    this.data.gems.activePreset = idx;
+    syncGemViews(this.data, this.getGemSlots());
+    this.flush();
+  }
+
+  getActiveGemEntries(): GemLoadoutEntry[] {
+    const preset = this.data.gems.presets[this.data.gems.activePreset] ?? [];
+    return preset.map((e) => ({ id: e.id, rarity: e.rarity }));
+  }
+
+  getGemBagCount(id: GemId, rarity: GemRarity): number {
+    for (let i = 0; i < this.data.gems.bag.length; i++) {
+      const item = this.data.gems.bag[i]!;
+      if (item.id === id && item.rarity === rarity) return item.count;
+    }
+    return 0;
+  }
+
+  getHighestOwnedRarity(id: GemId): GemRarity | null {
+    let best: GemRarity | null = null;
+    for (let i = 0; i < this.data.gems.bag.length; i++) {
+      const item = this.data.gems.bag[i]!;
+      if (item.id === id && item.count > 0) {
+        if (!best || GEM_RARITY_INDEX[item.rarity] > GEM_RARITY_INDEX[best]) {
+          best = item.rarity;
+        }
+      }
+    }
+    return best;
+  }
+
+  addGemToBag(id: GemId, rarity: GemRarity, count = 1, shouldFlush = true): void {
+    if (!getGemDef(id) || count <= 0) return;
+    let found = false;
+    for (let i = 0; i < this.data.gems.bag.length; i++) {
+      const item = this.data.gems.bag[i]!;
+      if (item.id === id && item.rarity === rarity) {
+        item.count += count;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      this.data.gems.bag.push({ id, rarity, count });
+    }
+    syncGemViews(this.data, this.getGemSlots());
+    if (shouldFlush) this.flush();
+  }
+
+  canFuseGem(id: GemId, rarity: GemRarity): boolean {
+    return getNextGemRarity(rarity) !== null && this.getGemBagCount(id, rarity) >= GEM_CRAFT_COUNT;
+  }
+
+  /**
+   * Fuses 3 identical gems of `rarity` into 1 gem of the next higher rarity (Phase C-2).
+   * Automatically promotes any preset slot referencing the old rarity if none remain.
+   */
+  fuseGem(id: GemId, rarity: GemRarity, shouldFlush = true): GemRarity | null {
+    const next = getNextGemRarity(rarity);
+    if (!next) return null;
+    const item = this.data.gems.bag.find((b) => b.id === id && b.rarity === rarity);
+    if (!item || item.count < GEM_CRAFT_COUNT) return null;
+
+    item.count -= GEM_CRAFT_COUNT;
+    const remainingOld = item.count;
+    const nextItem = this.data.gems.bag.find((b) => b.id === id && b.rarity === next);
+    if (nextItem) {
+      nextItem.count += 1;
+    } else {
+      this.data.gems.bag.push({ id, rarity: next, count: 1 });
+    }
+
+    if (remainingOld <= 0) {
+      for (let p = 0; p < 3; p++) {
+        const preset = this.data.gems.presets[p]!;
+        for (let i = 0; i < preset.length; i++) {
+          if (preset[i]!.id === id && preset[i]!.rarity === rarity) {
+            preset[i]!.rarity = next;
+          }
+        }
+      }
+    }
+
+    syncGemViews(this.data, this.getGemSlots());
+    if (shouldFlush) this.flush();
+    return next;
+  }
+
+  /**
+   * Batch-fuses every stack of >= 3 gems from Common -> Rare -> Epic -> Legendary.
+   * Returns the total number of 3-to-1 upgrades performed.
+   */
+  fuseAllLowGems(): number {
+    let totalFusions = 0;
+    const tiers: readonly GemRarity[] = ['common', 'rare', 'epic'];
+    for (let t = 0; t < tiers.length; t++) {
+      const rarity = tiers[t]!;
+      let progressed = true;
+      while (progressed) {
+        progressed = false;
+        for (let i = 0; i < this.data.gems.bag.length; i++) {
+          const item = this.data.gems.bag[i]!;
+          if (item.rarity === rarity && item.count >= GEM_CRAFT_COUNT) {
+            if (this.fuseGem(item.id, rarity, false)) {
+              totalFusions++;
+              progressed = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+    if (totalFusions > 0) this.flush();
+    return totalFusions;
+  }
+
+  /**
+   * Direct Runestone craft: unlocks a Rare copy of `gemId` (5 Runestones), auto-equipping if a slot is free.
+   */
   unlockGem(gemId: GemId): boolean {
     const def = getGemDef(gemId);
     if (!def) return false;
@@ -760,28 +1067,48 @@ export class SaveManager {
     if (!this.isGemUnlockable(gemId)) return false;
     if (this.data.runestones < def.costRunestones) return false;
     this.data.runestones -= def.costRunestones;
-    this.data.gems.owned.push(gemId);
-    // Auto-equip if a free slot is available
-    if (this.data.gems.equipped.length < this.getGemSlots()) {
-      this.data.gems.equipped.push(gemId);
+    this.addGemToBag(gemId, 'rare', 1, false);
+
+    const active = this.data.gems.presets[this.data.gems.activePreset]!;
+    if (active.length < this.getGemSlots() && !active.some((e) => e.id === gemId)) {
+      active.push({ id: gemId, rarity: 'rare' });
     }
+    syncGemViews(this.data, this.getGemSlots());
     this.flush();
     return true;
   }
 
-  toggleEquipGem(gemId: GemId): boolean {
-    if (!this.data.gems.owned.includes(gemId)) return false;
-    const idx = this.data.gems.equipped.indexOf(gemId);
+  toggleEquipGem(gemId: GemId, rarity?: GemRarity): boolean {
+    const active = this.data.gems.presets[this.data.gems.activePreset]!;
+    const idx = active.findIndex((e) => e.id === gemId);
+
     if (idx !== -1) {
-      this.data.gems.equipped.splice(idx, 1);
+      if (rarity && active[idx]!.rarity !== rarity) {
+        if (this.getGemBagCount(gemId, rarity) <= 0) return false;
+        active[idx]!.rarity = rarity;
+      } else {
+        active.splice(idx, 1);
+      }
+      syncGemViews(this.data, this.getGemSlots());
       this.flush();
       return true;
     }
+
+    const chosenRarity = rarity ?? this.getHighestOwnedRarity(gemId);
+    if (!chosenRarity || this.getGemBagCount(gemId, chosenRarity) <= 0) return false;
+
     const maxSlots = this.getGemSlots();
-    if (this.data.gems.equipped.length >= maxSlots) return false;
-    this.data.gems.equipped.push(gemId);
+    if (active.length >= maxSlots) return false;
+    active.push({ id: gemId, rarity: chosenRarity });
+    syncGemViews(this.data, maxSlots);
     this.flush();
     return true;
+  }
+
+  getEquippedGemRarity(gemId: GemId): GemRarity | null {
+    const active = this.data.gems.presets[this.data.gems.activePreset] ?? [];
+    const found = active.find((e) => e.id === gemId);
+    return found ? found.rarity : null;
   }
 
   // ---- Debug helpers (06 §6) ----
@@ -797,6 +1124,7 @@ export class SaveManager {
     for (let i = 0; i < ALL_SKILLS.length; i++) {
       this.data.spellbook[ALL_SKILLS[i]!.id] = SPELLBOOK_MAX_LEVEL;
     }
+    this.data.progress.maxAscensionUnlocked = MAX_ASCENSION;
     this.flush();
   }
 }

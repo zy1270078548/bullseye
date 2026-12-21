@@ -5,6 +5,7 @@ import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
+import { handleFrostThunderOnNovaHit } from '../../systems/fusionSystem';
 import { applyHardCC, applySlow, applyVuln } from '../../systems/statusSystem';
 import { findNearestTarget, hasValidTargetForKind } from '../targeting';
 
@@ -71,6 +72,7 @@ export function updateNovaRing(world: World, a: Area): void {
     }
   }
 
+  let frostThunderCount = 0;
   for (let i = 0; i < snap.length; i++) {
     const m = snap[i]!;
     if (!m.alive) continue;
@@ -107,6 +109,9 @@ export function updateNovaRing(world: World, a: Area): void {
         if (applied > 0 && (a.flags & AFLAG_NOVA_EVO_ZERO) !== 0) {
           applyVuln(m, 'nova.evoZero', zeroVuln, applied);
         }
+      }
+      if (handleFrostThunderOnNovaHit(world, m, a, frostThunderCount)) {
+        frostThunderCount++;
       }
     }
   }

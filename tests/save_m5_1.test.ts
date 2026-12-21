@@ -12,7 +12,7 @@ describe('M5-1 Full Save System (Migration, Backup Recovery, Base64 Export/Impor
     const sm = new SaveManager(backend);
     const s = sm.current;
 
-    expect(s.version).toBe(1);
+    expect(s.version).toBe(2);
     expect(s.coins).toBe(0);
     expect(s.runestones).toBe(0);
     expect(s.spellbook.missile).toBe(1);
@@ -65,13 +65,49 @@ describe('M5-1 Full Save System (Migration, Backup Recovery, Base64 Export/Impor
     );
 
     const sm = new SaveManager(backend);
-    expect(sm.current.version).toBe(1);
+    expect(sm.current.version).toBe(2);
     expect(sm.current.coins).toBe(1234);
     expect(sm.current.runestones).toBe(7);
     expect(sm.current.progress.clearedStage).toBe(2);
+    expect(sm.current.progress.maxAscensionUnlocked).toBe(1);
     // Stage 1 & 2 cleared automatically unlocks nova/grenade/chain/tornado to >= Lv1
     expect(sm.current.spellbook.nova).toBeGreaterThanOrEqual(1);
     expect(sm.current.spellbook.chain).toBeGreaterThanOrEqual(1);
+  });
+
+  it('migrates version 1 saves to version 2 converting owned/equipped gems into Rare bag items & preset 0', () => {
+    const backend = new MemoryStorageBackend();
+    backend.setItem(
+      SAVE_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        coins: 888,
+        runestones: 12,
+        progress: {
+          clearedStage: 6,
+          stars: { 1: 3, 6: 2 },
+          endlessBest: 0,
+          seenMonsters: ['slime'],
+          tutorialFlags: {},
+          achievements: [],
+        },
+        gems: {
+          owned: ['first_strike', 'last_stand'],
+          equipped: ['first_strike', 'last_stand'],
+        },
+      }),
+    );
+
+    const sm = new SaveManager(backend);
+    expect(sm.current.version).toBe(2);
+    expect(sm.current.coins).toBe(888);
+    expect(sm.current.progress.maxAscensionUnlocked).toBe(1);
+    expect(sm.getGemBagCount('first_strike', 'rare')).toBe(1);
+    expect(sm.getGemBagCount('last_stand', 'rare')).toBe(1);
+    expect(sm.getActiveGemEntries()).toEqual([
+      { id: 'first_strike', rarity: 'rare' },
+      { id: 'last_stand', rarity: 'rare' },
+    ]);
   });
 
   it('exports and imports Base64 save strings cleanly and rejects invalid strings', () => {

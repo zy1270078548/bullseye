@@ -1,3 +1,4 @@
+import { getFusionDef } from '../data/fusions';
 import { getTalentDef } from '../data/skills';
 import { getCachedIconDataUrl } from '../render/icons';
 import type { WorldReadonlyView } from '../sim/types';
@@ -28,6 +29,20 @@ export class BuildPanel {
 
   show(world: WorldReadonlyView): void {
     this.listEl.innerHTML = '';
+
+    if (world.fusions.size > 0) {
+      const fItem = document.createElement('div');
+      fItem.className = 'build-detail-item';
+      let fHtml = '<strong>✨ 已激活元素融合</strong><div class="build-skill-row">';
+      for (const fid of world.fusions) {
+        const def = getFusionDef(fid);
+        fHtml += `<span class="build-chip evo">${def?.name ?? fid}</span>`;
+      }
+      fHtml += '</div>';
+      fItem.innerHTML = fHtml;
+      this.listEl.appendChild(fItem);
+    }
+
     for (let i = 0; i < world.skills.length; i++) {
       const s = world.skills[i]!;
       const item = document.createElement('div');

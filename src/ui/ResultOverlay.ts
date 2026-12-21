@@ -1,5 +1,10 @@
 import { getSkillDef } from '../data/skills';
-import type { RunRewardBreakdown } from '../data/upgrades';
+import { MAX_CAMPAIGN_STAGE } from '../data/stages';
+import {
+  GEM_RARITY_META,
+  getGemDef,
+  type RunRewardBreakdown,
+} from '../data/upgrades';
 import type { SkillId, WorldReadonlyView } from '../sim/types';
 
 export interface ResultOverlayHandlers {
@@ -73,7 +78,12 @@ export class ResultOverlay {
     reward?: RunRewardBreakdown,
   ): void {
     const isEndless = Boolean(world.stage.endless);
-    this.titleSpan.textContent = isEndless ? '无尽结算' : won ? '守城成功' : '城墙失守';
+    const ascSuffix = !isEndless && world.ascension > 0 ? ` · 苦难${world.ascension}` : '';
+    this.titleSpan.textContent = isEndless
+      ? '无尽结算'
+      : won
+        ? `守城成功${ascSuffix}`
+        : `城墙失守${ascSuffix}`;
 
     this.starsEl.innerHTML =
       !isEndless && won
@@ -99,6 +109,16 @@ export class ResultOverlay {
       if (reward.unlockedGemSlot) {
         notes.push('💎 解锁 1 个新宝石槽！');
       }
+      if (reward.gemDrops && reward.gemDrops.length > 0) {
+        const dropText = reward.gemDrops
+          .map((d) => {
+            const gName = getGemDef(d.id)?.name ?? d.id;
+            const rMeta = GEM_RARITY_META[d.rarity];
+            return `[${rMeta.label}]${gName}`;
+          })
+          .join('、');
+        notes.push(`🎁 掉落宝石：${dropText}`);
+      }
       this.rewardEl.style.display = 'flex';
       this.rewardEl.innerHTML = `
         <div class="reward-main">
@@ -111,7 +131,7 @@ export class ResultOverlay {
       this.rewardEl.style.display = 'none';
     }
 
-    const hasNext = won && !isEndless && world.stage.id >= 1 && world.stage.id < 10;
+    const hasNext = won && !isEndless && world.stage.id >= 1 && world.stage.id < MAX_CAMPAIGN_STAGE;
     this.nextBtn.style.display = hasNext ? 'inline-flex' : 'none';
     const retryBtn = this.el.querySelector('[data-action="retry"]') as HTMLButtonElement | null;
     if (retryBtn) {
