@@ -7,7 +7,7 @@ import type { Monster, Projectile } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { applyHardCC, applyKnockback, applyPull, applySlow } from '../../systems/statusSystem';
-import { findDensestColumnX } from '../targeting';
+import { isTargetable } from '../targeting';
 import { spawnTornadoAt } from './tornado';
 
 export const PFLAG_HURRICANE_GATHER = 1 << 17;
@@ -19,14 +19,91 @@ export const PFLAG_HURRICANE_ASSAULT = 1 << 22;
 export const PFLAG_HURRICANE_EVO_GALE = 1 << 23;
 export const PFLAG_HURRICANE_GATHER_DONE = 1 << 24;
 
+/**
+ * Finds the piercing ray direction from (ox, oy) that skewers the maximum weighted enemies
+ * within `maxRange` (ties prefer targets closer to the wall). Fixes both off-center near-wall
+ * misses and multi-target alignment along the piercing path.
+ */
+function findBestHurricaneRayAngle(
+  world: World,
+  ox: number,
+  oy: number,
+  hitR: number,
+  maxRange: number,
+): number | null {
+  const cands = world.scratchMonstersA;
+  cands.length = 0;
+  const list = world.monsters;
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i]!;
+    if (isTargetable(world, m, true, maxRange)) {
+      cands.push(m);
+    }
+  }
+  const n = cands.length;
+  if (n === 0) return null;
+
+  const sampleCap = Math.min(n, 32);
+  let bestScore = -1;
+  let bestPerpErr = Infinity;
+  let bestY = -1e9;
+  let bestDir = -Math.PI * 0.5;
+
+  for (let i = 0; i < sampleCap; i++) {
+    const c = cands[i]!;
+    const cx = c.defId === 'bat' ? c.baseX : c.x;
+    const dx = cx - ox;
+    const dy = c.y - oy;
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-3) continue;
+    const ux = dx / len;
+    const uy = dy / len;
+
+    let score = 0;
+    let perpSum = 0;
+    let sumX = 0;
+    let sumY = 0;
+    for (let j = 0; j < n; j++) {
+      const m = cands[j]!;
+      const mxPos = m.defId === 'bat' ? m.baseX : m.x;
+      const mx = mxPos - ox;
+      const my = m.y - oy;
+      const proj = mx * ux + my * uy;
+      if (proj < 0) continue;
+      const perp = Math.abs(mx * -uy + my * ux);
+      if (perp <= hitR + m.r) {
+        const w = m.rank === 'boss' ? 5 : m.rank === 'elite' ? 3 : 1;
+        score += w;
+        perpSum += perp;
+        sumX += mxPos * w;
+        sumY += m.y * w;
+      }
+    }
+
+    if (
+      score > bestScore ||
+      (score === bestScore && perpSum < bestPerpErr - 1) ||
+      (score === bestScore && Math.abs(perpSum - bestPerpErr) <= 1 && c.y > bestY)
+    ) {
+      bestScore = score;
+      bestPerpErr = perpSum;
+      bestY = c.y;
+      const tx = score > 0 ? sumX / score : cx;
+      const ty = score > 0 ? sumY / score : c.y;
+      bestDir = angle(ox, oy, tx, ty);
+    }
+  }
+
+  return bestDir;
+}
+
 export function castHurricane(world: World, inst: SkillInstance): boolean {
   const s = inst.stats;
-  const colX = findDensestColumnX(world, true, s.width, SKILL_RANGES.hurricane.baseRange);
-  if (colX === null) return false;
-
   const ox = world.layout.CAST_ORIGIN_X;
   const oy = world.layout.CAST_ORIGIN_Y;
-  const dir = angle(ox, oy, colX, world.layout.SPAWN_Y + 120);
+  const hitR = Math.max(46, s.width * 0.68);
+  const dir = findBestHurricaneRayAngle(world, ox, oy, hitR, SKILL_RANGES.hurricane.baseRange);
+  if (dir === null) return false;
 
   const p = world.acquireProjectile();
   p.kind = 'hurricane';
@@ -47,7 +124,7 @@ export function castHurricane(world: World, inst: SkillInstance): boolean {
   p.vx = Math.cos(dir) * s.speed;
   p.vy = Math.sin(dir) * s.speed;
   p.width = s.width;
-  p.r = s.width * 0.5;
+  p.r = Math.max(46, s.width * 0.68);
   p.life = 4.0;
   p.maxLife = 4.0;
 
@@ -103,7 +180,7 @@ export function spawnMiniHurricane(
   p.vx = Math.cos(dir) * p.speed;
   p.vy = Math.sin(dir) * p.speed;
   p.width = width;
-  p.r = width * 0.5;
+  p.r = Math.max(26, width * 0.65);
   p.life = 1.6;
   p.maxLife = 1.6;
   p.coef = coef;
@@ -135,11 +212,19 @@ export function updateHurricaneProjectile(world: World, p: Projectile, dt: numbe
     }
   }
 
+  // Snapshot query results BEFORE applyDamage so nested onHit/fusion queries never overwrite scratchMonstersA!
   const hits = world.monsterGrid.queryCircle(p.x, p.y, p.r, world.scratchMonstersA, true);
-  const eliteMul = getTalentDef('hurricane', 'assault')?.params?.eliteMul ?? 2;
-
+  const hitSnap: Monster[] = [];
   for (let i = 0; i < hits.length; i++) {
     const m = hits[i]!;
+    if (m.alive && !p.hitIds.has(m.id)) {
+      hitSnap.push(m);
+    }
+  }
+  const eliteMul = getTalentDef('hurricane', 'assault')?.params?.eliteMul ?? 2;
+
+  for (let i = 0; i < hitSnap.length; i++) {
+    const m = hitSnap[i]!;
     if (!m.alive || p.hitIds.has(m.id)) continue;
     p.hitIds.add(m.id);
 

@@ -205,6 +205,14 @@ describe('M2-3 Hurricane (all 10 talents)', () => {
     expect(m1.hp).toBe(5000 - 120);
     expect(m2.hp).toBe(5000 - 120);
     expect(m1.y).toBeLessThan(560);
+
+    // Regression: off-center near-wall cluster on far-left lane (x=90, y=620) must be aimed directly and hit!
+    const wSide = createSkillWorld(HURRICANE_SKILL);
+    const leftNear = addDummy(wSide, 90, 620, 5000, false);
+    wSide.step(1 / 60);
+    wSide.skills[0]!.cdLeft = 99;
+    stepSec(wSide, 1.2);
+    expect(leftNear.hp).toBe(5000 - 120);
   });
 
   it('multicast, gather (mini tornado), pierce, vacuum, collapse (stun), turbulence (cap 6), drag, assault, amp, evo_gale', () => {

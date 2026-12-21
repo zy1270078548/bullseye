@@ -1,5 +1,6 @@
 import { clamp, TAU } from '../../core/math';
 import type { Area, WorldReadonlyView } from '../../sim/types';
+import { AFLAG_TORNADO_IS_MINI } from '../../sim/skills/behaviors/tornado';
 import { PALETTE } from '../palette';
 import { getLoadedVfxImage } from '../spriteAssets';
 
@@ -246,23 +247,23 @@ function drawLightningOrb(ctx: CanvasRenderingContext2D, a: Area, time: number):
   ctx.translate(Math.round(a.x), Math.round(a.y));
   ctx.globalCompositeOperation = 'lighter';
 
-  const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 22 * pulse);
+  const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 26 * pulse);
   g.addColorStop(0, '#ffffff');
   g.addColorStop(0.35, '#e879f9');
   g.addColorStop(0.7, 'rgba(168, 85, 247, 0.5)');
   g.addColorStop(1, 'rgba(168, 85, 247, 0)');
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(0, 0, 22 * pulse, 0, TAU);
+  ctx.arc(0, 0, 26 * pulse, 0, TAU);
   ctx.fill();
 
   // Crackling orbiting mini-arcs
   ctx.strokeStyle = '#f5d0fe';
-  ctx.lineWidth = 1.8;
+  ctx.lineWidth = 2;
   for (let i = 0; i < 3; i++) {
     const ang = time * 5.5 + (i * TAU) / 3;
     ctx.beginPath();
-    ctx.arc(0, 0, 13 * pulse, ang, ang + 0.9);
+    ctx.arc(0, 0, 16 * pulse, ang, ang + 0.9);
     ctx.stroke();
   }
   ctx.restore();
@@ -410,30 +411,33 @@ function drawTornadoFunnel(
   ctx.globalAlpha = clamp(fade, 0, 1) * 0.98;
 
   if (img) {
-    // Bold vertical cylinder sizing anchored firmly on the ground swirling collar
-    const size = Math.round(clamp(a.r * (isFire || isEvo ? 3.25 : 2.95), 124, 236));
-    const swayX = Math.round(Math.sin(time * 7.5 + a.id) * 3.5);
-    const lean = Math.sin(time * 6.5 + a.id * 1.3) * 0.045;
+    // Towering ~2x vertical cylinder sizing anchored firmly on the ground swirling collar
+    const isMini = (a.flags & AFLAG_TORNADO_IS_MINI) !== 0;
+    const size = isMini
+      ? Math.round(clamp(a.r * 4.4, 118, 185))
+      : Math.round(clamp(a.r * (isFire || isEvo ? 5.8 : 5.2), 235, 360));
+    const swayX = Math.round(Math.sin(time * 7.5 + a.id) * 4.5);
+    const lean = Math.sin(time * 6.5 + a.id * 1.3) * 0.04;
     // Normal uses 2 dedicated animated frames; Evo & Fire use brisk horizontal flip for lively spin
     const flipX = isFire || isEvo ? (Math.floor(time * 11 + a.id) % 2 === 0 ? 1 : -1) : 1;
-    const scaleX = flipX * (1 + Math.sin(time * 10 + a.id) * 0.045);
-    const scaleY = 1 + Math.cos(time * 8.5 + a.id) * 0.04;
-    const anchorY = Math.round(size * 0.86);
+    const scaleX = flipX * (1 + Math.sin(time * 10 + a.id) * 0.04);
+    const scaleY = 1 + Math.cos(time * 8.5 + a.id) * 0.035;
+    const anchorY = Math.round(size * 0.87);
 
     // Subtle ground vortex dust/glow ring beneath pillar collar
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = isFire ? '#fb923c' : isEvo ? '#38bdf8' : '#2dd4bf';
-    ctx.globalAlpha = clamp(fade, 0, 1) * 0.42;
-    ctx.lineWidth = 2.4;
+    ctx.globalAlpha = clamp(fade, 0, 1) * 0.44;
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
     const gAng = time * 10 + a.id;
-    ctx.ellipse(0, 6, a.r * 0.98, a.r * 0.3, 0, gAng, gAng + Math.PI * 1.45);
+    ctx.ellipse(0, 8, size * 0.36, size * 0.11, 0, gAng, gAng + Math.PI * 1.45);
     ctx.stroke();
     ctx.restore();
 
     ctx.save();
-    ctx.translate(swayX, 8);
+    ctx.translate(swayX, 10);
     ctx.rotate(lean);
     ctx.scale(scaleX, scaleY);
     ctx.imageSmoothingEnabled = false;
@@ -442,20 +446,20 @@ function drawTornadoFunnel(
     if (isFire || isEvo) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.28 + 0.1 * Math.sin(time * 16 + a.id);
-      const glowSz = Math.round(size * 1.06);
+      const glowSz = Math.round(size * 1.05);
       ctx.drawImage(img, -Math.round(glowSz * 0.5), -Math.round(anchorY * 1.03), glowSz, glowSz);
     }
     ctx.restore();
 
-    // Crisp orbiting pixel wind/lightning/ember flecks spiraling up the exterior
+    // Crisp orbiting pixel wind/lightning/ember flecks spiraling up the taller exterior
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (let k = 0; k < 6; k++) {
-      const rise = ((time * 1.05 + k * 0.165 + a.id * 0.19) % 1 + 1) % 1;
-      const ang = time * 9.5 + k * 1.2 + a.id;
-      const dx = swayX + Math.cos(ang) * (a.r * 0.72 + rise * 10);
-      const dy = 2 - rise * (size * 0.8);
-      const sz = k % 2 === 0 ? 4 : 3;
+    for (let k = 0; k < 7; k++) {
+      const rise = ((time * 1.05 + k * 0.143 + a.id * 0.19) % 1 + 1) % 1;
+      const ang = time * 9.5 + k * 1.15 + a.id;
+      const dx = swayX + Math.cos(ang) * (size * 0.28 + rise * 14);
+      const dy = 2 - rise * (size * 0.82);
+      const sz = k % 2 === 0 ? 5 : 3;
       ctx.fillStyle = isFire
         ? k % 2 === 0
           ? '#fde047'
@@ -539,7 +543,7 @@ function drawFallingMeteor(ctx: CanvasRenderingContext2D, a: Area): void {
   if (mImg) {
     ctx.save();
     // Source meteor sprite naturally plunges diagonally downward-left — aligns 1:1 with (dx=-140, dy=+320)!
-    const size = Math.round(mr * (a.evolved ? 4.4 : 3.7));
+    const size = Math.round(mr * (a.evolved ? 5.0 : 4.3));
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(mImg, mx - Math.round(size * 0.35), my - Math.round(size * 0.65), size, size);
     ctx.restore();

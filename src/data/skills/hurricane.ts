@@ -9,7 +9,7 @@ export const HURRICANE_SKILL: SkillDef = {
   canHitAir: true,
   targeting: 'column',
   unlockStage: 4,
-  desc: '发射无限穿透的新月风刃（非弹道可对空），贯穿并击退敌人',
+  desc: '发射无限穿透的小型龙卷风（非弹道可对空），贯穿并击退敌人',
   base: {
     cd: 1.7,
     coef: 1.2,

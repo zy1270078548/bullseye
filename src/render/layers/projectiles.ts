@@ -117,8 +117,8 @@ export function drawProjectilesLayer(
 function drawMissile(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y: number): void {
   const isEvo = p.evolved;
   const isSplit = p.kind === 'missile_split';
-  const len = isSplit ? 12 : isEvo ? 19 : 15;
-  const halfW = isSplit ? 4 : isEvo ? 6.5 : 5;
+  const len = isSplit ? 14 : isEvo ? 22 : 18;
+  const halfW = isSplit ? 4.5 : isEvo ? 7.5 : 6;
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
@@ -190,7 +190,7 @@ function drawFireball(
   y: number,
   time: number,
 ): void {
-  const r = Math.max(8, p.r) * (p.evolved ? 1.18 : 1.0);
+  const r = Math.max(10, p.r * 1.18) * (p.evolved ? 1.18 : 1.0);
   const flk1 = Math.sin(time * 28 + p.id * 1.7) * 3.2;
   const flk2 = Math.cos(time * 22 + p.id * 2.3) * 2.4;
 
@@ -364,8 +364,10 @@ function drawRollingLog(
   time: number,
   hasBlazingLog: boolean,
 ): void {
-  const halfW = Math.round(p.width * 0.5);
-  const halfH = Math.round(p.thickness * 0.5);
+  const drawW = Math.round(p.width * 1.14);
+  const drawH = Math.round(p.thickness * 1.38);
+  const halfW = Math.round(drawW * 0.5);
+  const halfH = Math.round(drawH * 0.5);
   const onFire = (p.flags & PFLAG_LOG_IGNITE) !== 0 || hasBlazingLog;
 
   ctx.save();
@@ -373,43 +375,43 @@ function drawRollingLog(
 
   // Ground shadow
   ctx.fillStyle = 'rgba(4, 6, 12, 0.45)';
-  ctx.fillRect(-halfW + 2, halfH + 2, p.width - 4, Math.max(5, Math.round(halfH * 0.5)));
+  ctx.fillRect(-halfW + 2, halfH + 2, drawW - 4, Math.max(6, Math.round(halfH * 0.52)));
 
-  // Pixel timber body
+  // Chunkier pixel timber body
   ctx.fillStyle = PALETTE.ink;
-  ctx.fillRect(-halfW - 2, -halfH - 2, p.width + 4, p.thickness + 4);
+  ctx.fillRect(-halfW - 2, -halfH - 2, drawW + 4, drawH + 4);
   ctx.fillStyle = onFire ? '#9a3412' : '#78350f';
-  ctx.fillRect(-halfW, -halfH, p.width, p.thickness);
+  ctx.fillRect(-halfW, -halfH, drawW, drawH);
   ctx.fillStyle = onFire ? '#c2410c' : '#92400e';
-  ctx.fillRect(-halfW + 2, -halfH + 2, p.width - 4, Math.max(4, p.thickness - 6));
+  ctx.fillRect(-halfW + 2, -halfH + 2, drawW - 4, Math.max(5, drawH - 7));
   ctx.fillStyle = onFire ? '#fb923c' : '#b45309';
-  ctx.fillRect(-halfW + 4, -halfH + 2, p.width - 8, 3);
+  ctx.fillRect(-halfW + 4, -halfH + 2, drawW - 8, 4);
 
-  const scrollY = (Math.round(((time * (p.returnLeg ? -48 : 48)) % p.thickness) + p.thickness) % p.thickness) - halfH;
+  const scrollY = (Math.round(((time * (p.returnLeg ? -56 : 56)) % drawH) + drawH) % drawH) - halfH;
   ctx.fillStyle = '#451a03';
-  ctx.fillRect(-halfW + 8, scrollY, p.width - 16, 3);
+  ctx.fillRect(-halfW + 8, scrollY, drawW - 16, 4);
 
   const bandCol = p.evolved ? '#f59e0b' : '#94a3b8';
   const bandHi = p.evolved ? '#fde047' : '#e2e8f0';
   for (const frac of [-0.55, 0, 0.55]) {
     const bx = Math.round(frac * halfW);
     ctx.fillStyle = PALETTE.ink;
-    ctx.fillRect(bx - 4, -halfH - 1, 8, p.thickness + 2);
+    ctx.fillRect(bx - 5, -halfH - 1, 10, drawH + 2);
     ctx.fillStyle = bandCol;
-    ctx.fillRect(bx - 3, -halfH, 6, p.thickness);
+    ctx.fillRect(bx - 4, -halfH, 8, drawH);
     ctx.fillStyle = bandHi;
-    ctx.fillRect(bx - 2, -halfH + 1, 2, 4);
+    ctx.fillRect(bx - 3, -halfH + 1, 3, 5);
     ctx.fillStyle = bandHi;
-    ctx.fillRect(bx - 2, -halfH - 5, 4, 4);
-    ctx.fillRect(bx - 2, halfH + 1, 4, 4);
+    ctx.fillRect(bx - 2, -halfH - 6, 5, 5);
+    ctx.fillRect(bx - 2, halfH + 1, 5, 5);
   }
 
   for (const side of [-1, 1]) {
-    const ex = side < 0 ? -halfW : halfW - 6;
+    const ex = side < 0 ? -halfW : halfW - 7;
     ctx.fillStyle = '#d97706';
-    ctx.fillRect(ex, -halfH + 2, 6, p.thickness - 4);
+    ctx.fillRect(ex, -halfH + 2, 7, drawH - 4);
     ctx.fillStyle = '#fde68a';
-    ctx.fillRect(ex + 2, -halfH + 4, 2, p.thickness - 8);
+    ctx.fillRect(ex + 2, -halfH + 4, 3, drawH - 8);
   }
 
   if (onFire) {
@@ -440,14 +442,16 @@ function drawGrenade(
   const z = 4 * t * (1 - t) * p.arcHeight;
   const shadowScale = 1 - 0.45 * (z / Math.max(1, p.arcHeight));
 
+  const s = p.evolved ? 1.7 : 1.5;
   ctx.save();
   ctx.fillStyle = 'rgba(4, 6, 12, 0.45)';
   ctx.beginPath();
-  ctx.ellipse(x, y, 12 * shadowScale, 5 * shadowScale, 0, 0, TAU);
+  ctx.ellipse(x, y, 16 * shadowScale, 7 * shadowScale, 0, 0, TAU);
   ctx.fill();
 
   ctx.translate(Math.round(x), Math.round(y - z));
   ctx.rotate(t * TAU * 1.4);
+  ctx.scale(s, s);
 
   ctx.fillStyle = PALETTE.ink;
   ctx.fillRect(-10, -10, 20, 20);
@@ -493,8 +497,8 @@ function drawHurricaneBlade(
   hasPrismGale: boolean,
 ): void {
   const isMini = p.kind === 'hurricane_mini';
-  const baseSize = isMini ? p.width * 0.78 : p.width * (p.evolved ? 1.05 : 0.9);
-  const miniSize = Math.round(clamp(baseSize, isMini ? 38 : 52, isMini ? 62 : 90));
+  const baseSize = isMini ? p.width * 1.15 : p.width * (p.evolved ? 1.55 : 1.35);
+  const miniSize = Math.round(clamp(baseSize, isMini ? 56 : 78, isMini ? 92 : 138));
   const img = getLoadedVfxImage('tornado');
 
   // Subtle left/right sway + slight lean toward travel direction (upright, max ±0.14 rad)
@@ -507,10 +511,11 @@ function drawHurricaneBlade(
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
 
-  // Ground shadow directly beneath the mini-tornado's tip
+  // Ground shadow directly beneath the mini-tornado's tip (centered around hitbox at y=0)
+  const tipOffsetY = Math.round(miniSize * 0.32);
   ctx.fillStyle = 'rgba(4, 8, 16, 0.38)';
   ctx.beginPath();
-  ctx.ellipse(0, 6, miniSize * 0.34, miniSize * 0.12, 0, 0, TAU);
+  ctx.ellipse(0, tipOffsetY + 2, miniSize * 0.34, miniSize * 0.12, 0, 0, TAU);
   ctx.fill();
 
   // Delicate swirling wind dust ring at the base touching the ground
@@ -518,18 +523,18 @@ function drawHurricaneBlade(
   ctx.globalCompositeOperation = 'lighter';
   ctx.strokeStyle = hasPrismGale ? '#fde047' : p.evolved ? '#38bdf8' : '#2dd4bf';
   ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
   const baseAng = time * 14 + p.id;
-  ctx.ellipse(0, 4, miniSize * 0.36, miniSize * 0.12, 0, baseAng, baseAng + Math.PI * 1.3);
+  ctx.ellipse(0, tipOffsetY, miniSize * 0.38, miniSize * 0.12, 0, baseAng, baseAng + Math.PI * 1.3);
   ctx.stroke();
   ctx.restore();
 
   if (img) {
-    // Anchor bottom tip (~88% down sprite) right at (0, 6) so the mini-tornado stands firmly on the ground!
-    const anchorY = Math.round(miniSize * 0.86);
+    // Center swirling funnel core directly on collision center (0, 0) while keeping tip pointing downward!
+    const anchorY = Math.round(miniSize * 0.88);
     ctx.save();
-    ctx.translate(0, 4);
+    ctx.translate(0, tipOffsetY);
     ctx.rotate(lean);
     ctx.scale(flipX * breathX, breathY);
     ctx.imageSmoothingEnabled = false;
@@ -548,9 +553,9 @@ function drawHurricaneBlade(
     for (let i = 0; i < 3; i++) {
       const ang = time * 11 + (i * TAU) / 3 + p.id;
       const rx = Math.round(Math.cos(ang) * miniSize * 0.44);
-      const ry = Math.round(-miniSize * (0.22 + i * 0.24) + Math.sin(ang) * 4);
+      const ry = Math.round(tipOffsetY - miniSize * (0.24 + i * 0.24) + Math.sin(ang) * 4);
       ctx.fillStyle = hasPrismGale && i === 0 ? '#fde047' : '#e0f2fe';
-      ctx.fillRect(rx - 2, ry - 2, 3, 3);
+      ctx.fillRect(rx - 2, ry - 2, 4, 4);
     }
     ctx.restore();
     ctx.restore();
