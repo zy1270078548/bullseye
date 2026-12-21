@@ -1,8 +1,9 @@
 import { ACHIEVEMENTS, formatAchievementReward } from '../data/achievements';
 import type { SaveManager } from '../meta/save';
+import { pxIcon } from './pixelIcons';
 
 /**
- * Achievements modal overlay showing unlock progress, criteria, and claimed rewards (M6-3).
+ * Achievements modal overlay (Phase D sleek dark pixel style, zero emojis).
  */
 export class AchievementsOverlay {
   readonly el: HTMLDivElement;
@@ -19,11 +20,11 @@ export class AchievementsOverlay {
     this.el.innerHTML = `
       <div class="panel-box codex-panel">
         <div class="panel-header-row">
-          <div class="ink-title small"><span>🏆 成就</span></div>
+          <div class="ink-title small"><span>${pxIcon('trophy', 18)} 成就</span></div>
           <span class="currency-pill" data-role="count">0 / 12</span>
         </div>
         <div class="codex-list" data-role="list"></div>
-        <button class="btn primary" data-action="close">返回</button>
+        <button type="button" class="btn primary" data-action="close">返回</button>
       </div>
     `;
 
@@ -49,7 +50,7 @@ export class AchievementsOverlay {
       const card = document.createElement('div');
       card.className = `meta-card${done ? ' highlight' : ' locked'}`;
       card.innerHTML = `
-        <div class="ach-icon">${a.icon}</div>
+        <div class="ach-icon">${pxIcon(done ? 'trophy' : 'lock', 22)}</div>
         <div class="meta-info">
           <div class="meta-title">
             <span>${a.name}</span>

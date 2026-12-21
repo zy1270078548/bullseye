@@ -1,6 +1,4 @@
-import { TAU } from '../core/math';
 import type { MonsterId } from '../sim/types';
-import { drawCrown } from './doodle';
 import { PALETTE } from './palette';
 
 export type SpriteVisualState = 'normal' | 'elite' | 'enraged' | 'hurt' | 'frozen' | 'burning';
@@ -13,81 +11,204 @@ export interface CachedSprite {
   anchorY: number;
 }
 
-const BOIL_PHASES = [0.2, 2.3, 4.4] as const;
+const OUTLINE_DARK = '#090d16';
 
-function blobPath(ctx: CanvasRenderingContext2D, r: number, ph: number): void {
-  const n = 12;
-  const xs: number[] = [];
-  const ys: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU;
-    const rr = r * (1 + 0.06 * Math.sin(a * 3 + ph) + 0.03 * Math.sin(a * 5 + ph * 2));
-    xs.push(Math.cos(a) * rr * 1.08);
-    ys.push(Math.sin(a) * rr);
+/**
+ * Tiny integer pixel-art canvas buffer used to craft crisp retro-modern sprites
+ * with automatic 4-neighbor pixel outlines and zero subpixel blurring.
+ */
+class PixelGrid {
+  readonly w: number;
+  readonly h: number;
+  readonly cx: number;
+  readonly cy: number;
+  private readonly cells: Array<string | null>;
+
+  constructor(w: number, h: number, cx = Math.floor(w / 2), cy = Math.floor(h / 2)) {
+    this.w = w;
+    this.h = h;
+    this.cx = cx;
+    this.cy = cy;
+    this.cells = new Array<string | null>(w * h).fill(null);
   }
-  ctx.beginPath();
-  ctx.moveTo((xs[n - 1]! + xs[0]!) * 0.5, (ys[n - 1]! + ys[0]!) * 0.5);
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    ctx.quadraticCurveTo(xs[i]!, ys[i]!, (xs[i]! + xs[j]!) * 0.5, (ys[i]! + ys[j]!) * 0.5);
+
+  set(dx: number, dy: number, color: string): void {
+    const x = Math.round(this.cx + dx);
+    const y = Math.round(this.cy + dy);
+    if (x < 0 || x >= this.w || y < 0 || y >= this.h) return;
+    this.cells[y * this.w + x] = color;
   }
-  ctx.closePath();
+
+  get(x: number, y: number): string | null {
+    if (x < 0 || x >= this.w || y < 0 || y >= this.h) return null;
+    return this.cells[y * this.w + x] ?? null;
+  }
+
+  rect(dx: number, dy: number, rw: number, rh: number, color: string): void {
+    const x0 = Math.round(this.cx + dx);
+    const y0 = Math.round(this.cy + dy);
+    for (let y = y0; y < y0 + rh; y++) {
+      if (y < 0 || y >= this.h) continue;
+      for (let x = x0; x < x0 + rw; x++) {
+        if (x < 0 || x >= this.w) continue;
+        this.cells[y * this.w + x] = color;
+      }
+    }
+  }
+
+  disc(dcx: number, dcy: number, rx: number, ry: number, color: string): void {
+    const x0 = Math.floor(this.cx + dcx - rx - 1);
+    const x1 = Math.ceil(this.cx + dcx + rx + 1);
+    const y0 = Math.floor(this.cy + dcy - ry - 1);
+    const y1 = Math.ceil(this.cy + dcy + ry + 1);
+    const invRx = 1 / Math.max(0.5, rx);
+    const invRy = 1 / Math.max(0.5, ry);
+    for (let y = y0; y <= y1; y++) {
+      if (y < 0 || y >= this.h) continue;
+      const ny = (y - (this.cy + dcy)) * invRy;
+      for (let x = x0; x <= x1; x++) {
+        if (x < 0 || x >= this.w) continue;
+        const nx = (x - (this.cx + dcx)) * invRx;
+        if (nx * nx + ny * ny <= 1.0) {
+          this.cells[y * this.w + x] = color;
+        }
+      }
+    }
+  }
+
+  line(x0: number, y0: number, x1: number, y1: number, color: string): void {
+    let ax = Math.round(x0);
+    let ay = Math.round(y0);
+    const bx = Math.round(x1);
+    const by = Math.round(y1);
+    const dx = Math.abs(bx - ax);
+    const dy = -Math.abs(by - ay);
+    const sx = ax < bx ? 1 : -1;
+    const sy = ay < by ? 1 : -1;
+    let err = dx + dy;
+    for (let step = 0; step < 64; step++) {
+      this.set(ax, ay, color);
+      if (ax === bx && ay === by) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) {
+        err += dy;
+        ax += sx;
+      }
+      if (e2 <= dx) {
+        err += dx;
+        ay += sy;
+      }
+    }
+  }
+
+  /** Adds a crisp 1px 4-neighbor pixel outline around all painted pixels. */
+  outline(color: string): void {
+    const toMark: number[] = [];
+    for (let y = 0; y < this.h; y++) {
+      for (let x = 0; x < this.w; x++) {
+        const idx = y * this.w + x;
+        if (this.cells[idx] !== null) continue;
+        if (
+          this.get(x - 1, y) !== null ||
+          this.get(x + 1, y) !== null ||
+          this.get(x, y - 1) !== null ||
+          this.get(x, y + 1) !== null
+        ) {
+          toMark.push(idx);
+        }
+      }
+    }
+    for (let i = 0; i < toMark.length; i++) {
+      this.cells[toMark[i]!] = color;
+    }
+  }
+
+  /** Replaces all non-null interior pixels with a solid hit-flash tint. */
+  tintHurt(): void {
+    for (let i = 0; i < this.cells.length; i++) {
+      if (this.cells[i] !== null && this.cells[i] !== OUTLINE_DARK) {
+        this.cells[i] = '#ff8a80';
+      }
+    }
+  }
+
+  /** Applies an icy frost tint across body pixels while preserving dark outline. */
+  tintFrozen(): void {
+    for (let i = 0; i < this.cells.length; i++) {
+      const c = this.cells[i];
+      if (c === null || c === OUTLINE_DARK) continue;
+      if (c === '#ffffff' || c === '#fef08a' || c === '#fde047') {
+        this.cells[i] = '#e0f2fe';
+      } else {
+        this.cells[i] = '#7dd3fc';
+      }
+    }
+  }
+
+  renderTo(ctx: CanvasRenderingContext2D, unit: number): void {
+    for (let y = 0; y < this.h; y++) {
+      const py = Math.round((y - this.cy) * unit);
+      for (let x = 0; x < this.w; x++) {
+        const c = this.cells[y * this.w + x];
+        if (!c) continue;
+        ctx.fillStyle = c;
+        ctx.fillRect(Math.round((x - this.cx) * unit), py, Math.ceil(unit), Math.ceil(unit));
+      }
+    }
+  }
 }
 
-function drawSlimeFace(ctx: CanvasRenderingContext2D, r: number): void {
-  ctx.fillStyle = PALETTE.ink;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineCap = 'round';
-  const ey = -r * 0.12;
-  const ex = r * 0.34;
-  ctx.beginPath();
-  ctx.arc(-ex, ey, Math.max(2, r * 0.11), 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(ex, ey, Math.max(2, r * 0.11), 0, TAU);
-  ctx.fill();
-
-  ctx.lineWidth = Math.max(2.2, r * 0.09);
-  ctx.beginPath();
-  ctx.moveTo(-ex - r * 0.2, ey - r * 0.28);
-  ctx.lineTo(-ex + r * 0.12, ey - r * 0.14);
-  ctx.moveTo(ex + r * 0.2, ey - r * 0.28);
-  ctx.lineTo(ex - r * 0.12, ey - r * 0.14);
-  ctx.stroke();
-
-  ctx.lineWidth = Math.max(2.1, r * 0.085);
-  const my = r * 0.36;
-  const mw = r * 0.42;
-  ctx.beginPath();
-  ctx.moveTo(-mw, my);
-  ctx.lineTo(-mw * 0.5, my - r * 0.14);
-  ctx.lineTo(0, my);
-  ctx.lineTo(mw * 0.5, my - r * 0.14);
-  ctx.lineTo(mw, my);
-  ctx.stroke();
+interface Palette3 {
+  base: string;
+  shade: string;
+  hi: string;
+  eye: string;
 }
 
-function resolveBodyFill(defId: MonsterId, state: SpriteVisualState): string {
-  if (state === 'hurt') {
-    return defId === 'red' || defId === 'slime_king' || defId === 'demon_slime'
-      ? '#ff2f22'
-      : '#ff5a4f';
+function getSlimePalette(defId: MonsterId, state: SpriteVisualState): Palette3 {
+  if (state === 'enraged' && (defId === 'red' || defId === 'demon_slime')) {
+    return { base: '#ff2f22', shade: '#991b1b', hi: '#fca5a5', eye: '#fef08a' };
   }
-  if (state === 'frozen') return '#bfe3f7';
-  if (state === 'elite') return '#fff3c4';
-  if (state === 'enraged') return '#ffddd8';
-  if (defId === 'slime_king' || defId === 'slime_prince') return '#ef5a4f';
-  if (defId === 'demon_slime') return '#d94848';
-  if (defId === 'water_lord' || defId === 'waterdrop') return '#d8f0ff';
-  if (defId === 'ice_knight') return '#e3f4ff';
-  if (defId === 'golem' || defId === 'earth_lord' || defId === 'pebble') return '#e0ddd6';
-  return PALETTE.white;
+  switch (defId) {
+    case 'big':
+      return { base: '#16a34a', shade: '#14532d', hi: '#4ade80', eye: '#fef08a' };
+    case 'red':
+      return { base: '#ef4444', shade: '#991b1b', hi: '#fca5a5', eye: '#fde047' };
+    case 'splitter':
+      return { base: '#a855f7', shade: '#6b21a8', hi: '#d8b4fe', eye: '#fef08a' };
+    case 'armor':
+      return { base: '#22c55e', shade: '#166534', hi: '#86efac', eye: '#38bdf8' };
+    case 'shaman':
+      return { base: '#10b981', shade: '#065f46', hi: '#6ee7b7', eye: '#fde047' };
+    case 'horn':
+      return { base: '#84cc16', shade: '#3f6212', hi: '#bef264', eye: '#fef08a' };
+    case 'slime_king':
+    case 'slime_prince':
+      return { base: '#dc2626', shade: '#7f1d1d', hi: '#f87171', eye: '#fef08a' };
+    case 'demon_slime':
+      return { base: '#7f1d1d', shade: '#3b0764', hi: '#ef4444', eye: '#fb923c' };
+    default:
+      return { base: '#22c55e', shade: '#15803d', hi: '#86efac', eye: '#fef08a' };
+  }
+}
+
+function drawPixelCrown(g: PixelGrid, topY: number, halfW: number): void {
+  g.rect(-halfW, topY, halfW * 2 + 1, 2, '#f59e0b');
+  g.rect(-halfW, topY - 1, 2, 1, '#facc15');
+  g.rect(-1, topY - 2, 3, 2, '#fde047');
+  g.rect(halfW - 1, topY - 1, 2, 1, '#facc15');
+  g.set(0, topY, '#ef4444'); // center ruby jewel
+  if (halfW >= 4) {
+    g.set(-halfW + 1, topY, '#38bdf8');
+    g.set(halfW - 1, topY, '#38bdf8');
+  }
 }
 
 /**
- * Offscreen sprite cache for all 13 monsters, summons, and 6 Bosses (3 boil frames x states @ DPR).
+ * Offscreen modern dark indie pixel-art sprite cache for all 13 regular monsters,
+ * 3 summons, and 6 Bosses (3 animation frames x visual states @ DPR).
  */
-const MAX_CACHED_SPRITES = 128;
+const MAX_CACHED_SPRITES = 144;
 
 export class SpriteCache {
   private readonly cache = new Map<string, CachedSprite>();
@@ -113,7 +234,6 @@ export class SpriteCache {
     const key = `${defId}:${rKey}:${state}:${f}:${withCrown ? 1 : 0}`;
     const existing = this.cache.get(key);
     if (existing) {
-      // Refresh LRU position
       this.cache.delete(key);
       this.cache.set(key, existing);
       return existing;
@@ -151,593 +271,404 @@ export class SpriteCache {
     frame: number,
     withCrown: boolean,
   ): CachedSprite {
+    const isBoss =
+      defId === 'slime_king' ||
+      defId === 'demon_slime' ||
+      defId === 'storm_lord' ||
+      defId === 'water_lord' ||
+      defId === 'ice_knight' ||
+      defId === 'earth_lord';
     const isWinged = defId === 'bat' || defId === 'drake';
-    const padX = isWinged ? Math.ceil(r * 2.45) : Math.ceil(r * 1.55);
-    const padTop = withCrown ? Math.ceil(r * 1.8) : Math.ceil(r * 1.5);
-    const padBot = Math.ceil(r * 1.4);
 
-    const logicalW = padX * 2;
-    const logicalH = padTop + padBot;
-    const anchorX = padX;
-    const anchorY = padTop;
+    // Virtual pixel grid size: 18-24 for mobs, 28-32 for Bosses/winged
+    const gridW = isWinged ? 28 : isBoss ? 30 : 22;
+    const gridH = isBoss ? 30 : 24;
+    const g = new PixelGrid(gridW, gridH, Math.floor(gridW / 2), Math.floor(gridH * 0.56));
+    const bounce = frame === 1 ? -1 : 0;
+
+    if (defId === 'bat') {
+      this.paintBat(g, frame);
+    } else if (defId === 'drake') {
+      this.paintDrake(g, frame);
+    } else if (defId === 'archer') {
+      this.paintArcher(g, bounce);
+    } else if (defId === 'bomber') {
+      this.paintBomber(g, frame);
+    } else if (defId === 'ghost') {
+      this.paintGhost(g, frame);
+    } else if (defId === 'golem' || defId === 'earth_lord' || defId === 'pebble') {
+      this.paintGolem(g, defId, bounce, isBoss);
+    } else if (defId === 'water_lord' || defId === 'waterdrop') {
+      this.paintWater(g, defId, frame, isBoss);
+    } else if (defId === 'storm_lord') {
+      this.paintStormLord(g, frame);
+    } else if (defId === 'ice_knight') {
+      this.paintIceKnight(g, bounce);
+    } else {
+      this.paintSlimeVariant(g, defId, state, frame, isBoss);
+    }
+
+    // Add royal crown on elites & bosses
+    if (withCrown || defId === 'slime_king' || defId === 'slime_prince') {
+      const crownY = isBoss ? -11 + bounce : -8 + bounce;
+      drawPixelCrown(g, crownY, isBoss ? 4 : 3);
+    }
+
+    // Crisp 1-pixel dark ink outline around full sprite
+    g.outline(OUTLINE_DARK);
+
+    // State overlays (hurt flash, frozen crystals, elite gold rim, burn rim)
+    if (state === 'hurt') {
+      g.tintHurt();
+    } else if (state === 'frozen') {
+      g.tintFrozen();
+      // Add crisp icicle shards on shoulders
+      g.rect(-5, -6, 2, 4, '#e0f2fe');
+      g.rect(4, -5, 2, 3, '#bae6fd');
+      g.set(-5, -7, '#ffffff');
+      g.set(4, -6, '#ffffff');
+    } else if (state === 'elite') {
+      g.outline(PALETTE.gold);
+    } else if (state === 'burning') {
+      g.outline(PALETTE.fire);
+    }
+
+    // Scale virtual pixels cleanly to match entity collision radius `r`
+    const bodySpanPx = isBoss ? 10 : 7;
+    const unit = Math.max(1.8, (r * 1.18) / bodySpanPx);
+    const logicalW = Math.ceil(gridW * unit);
+    const logicalH = Math.ceil(gridH * unit);
+    const anchorX = Math.round(g.cx * unit);
+    const anchorY = Math.round(g.cy * unit);
 
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.ceil(logicalW * this.dpr));
     canvas.height = Math.max(1, Math.ceil(logicalH * this.dpr));
     const ctx = canvas.getContext('2d');
-    if (!ctx) return { canvas, logicalW, logicalH, anchorX, anchorY };
-
-    ctx.scale(this.dpr, this.dpr);
-    ctx.translate(anchorX, anchorY);
-
-    if (defId === 'bat') {
-      this.drawBat(ctx, r, state, frame);
-    } else if (defId === 'drake') {
-      this.drawDrake(ctx, r, state, frame);
-    } else if (defId === 'archer') {
-      this.drawArcher(ctx, r, state);
-    } else if (defId === 'bomber') {
-      this.drawBomber(ctx, r, state, frame);
-    } else if (defId === 'ghost') {
-      this.drawGhost(ctx, r, state, frame);
-    } else if (defId === 'golem' || defId === 'earth_lord' || defId === 'pebble') {
-      this.drawGolem(ctx, defId, r, state, frame);
-    } else if (defId === 'water_lord' || defId === 'waterdrop') {
-      this.drawWater(ctx, defId, r, state, frame);
-    } else if (defId === 'storm_lord') {
-      this.drawStormLord(ctx, r, state, frame);
-    } else if (defId === 'ice_knight') {
-      this.drawIceKnight(ctx, r, state);
-    } else {
-      this.drawSlimeVariant(ctx, defId, r, state, frame, withCrown);
-    }
-
-    if (withCrown && defId !== 'slime_king' && defId !== 'slime_prince') {
-      drawCrown(ctx, 0, -r * 1.1, Math.min(26, r * 0.48), PALETTE.gold);
-    }
-
-    if (state === 'frozen') {
-      ctx.fillStyle = PALETTE.ice;
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 2.2;
-      ctx.lineJoin = 'round';
-      for (const dx of [-r * 0.56, r * 0.42]) {
-        ctx.beginPath();
-        ctx.moveTo(dx, -r * 0.52);
-        ctx.lineTo(dx + 6, -r * 0.95);
-        ctx.lineTo(dx + 12, -r * 0.52);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
+    if (ctx) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.scale(this.dpr, this.dpr);
+      ctx.translate(anchorX, anchorY);
+      g.renderTo(ctx, unit);
     }
 
     return { canvas, logicalW, logicalH, anchorX, anchorY };
   }
 
-  private drawSlimeVariant(
-    ctx: CanvasRenderingContext2D,
+  private paintSlimeVariant(
+    g: PixelGrid,
     defId: MonsterId,
-    r: number,
     state: SpriteVisualState,
     frame: number,
-    withCrown: boolean,
+    isBoss: boolean,
   ): void {
-    const ph = BOIL_PHASES[frame]!;
-    const fill = resolveBodyFill(defId, state);
+    const pal = getSlimePalette(defId, state);
+    const rx = isBoss ? 9 : defId === 'big' ? 7 : 6;
+    const ry = isBoss ? 7 : defId === 'big' ? 6 : 5;
+    const sqX = frame === 2 ? 1 : 0;
+    const sqY = frame === 1 ? 1 : 0;
 
-    // Boss cape (Slime King / Demon Slime)
+    // Boss royal/demon cape behind body
     if (defId === 'slime_king' || defId === 'demon_slime') {
-      ctx.fillStyle = defId === 'demon_slime' ? '#333' : PALETTE.hurt;
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = Math.max(3, r * 0.08);
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.72, -r * 0.2);
-      ctx.lineTo(-r * 1.24, r * 0.85);
-      ctx.lineTo(r * 1.24, r * 0.85);
-      ctx.lineTo(r * 0.72, -r * 0.2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      const cape = defId === 'demon_slime' ? '#1e1b4b' : '#991b1b';
+      const trim = defId === 'demon_slime' ? '#a855f7' : '#facc15';
+      g.rect(-rx - 2, -2, (rx + 2) * 2, ry + 5, cape);
+      g.rect(-rx - 2, ry + 2, (rx + 2) * 2, 1, trim);
     }
 
-    blobPath(ctx, r, ph);
-    ctx.fillStyle = fill;
-    ctx.fill();
+    // Base rounded slime dome
+    g.disc(0, 1, rx + sqX, ry + sqY, pal.base);
+    // Flat squishy base
+    g.rect(-rx - sqX + 1, ry - 1, (rx + sqX - 1) * 2, 3, pal.shade);
+    // Underside shadow
+    g.disc(0, 3, rx - 1, ry - 2, pal.shade);
+    g.disc(0, 0, rx - 1, ry - 1, pal.base);
+    // Top-left pixel specular gleam
+    g.rect(-rx + 2, -ry + 2, Math.max(2, Math.floor(rx * 0.45)), 2, pal.hi);
+    g.set(-rx + 1, -ry + 3, pal.hi);
 
-    if ((defId === 'red' || defId === 'demon_slime') && state === 'enraged') {
-      ctx.save();
-      ctx.clip();
-      ctx.strokeStyle = 'rgba(224,49,39,0.55)';
-      ctx.lineWidth = 2.4;
-      for (let d = -r * 2; d <= r * 2; d += 9) {
-        ctx.beginPath();
-        ctx.moveTo(d, -r * 1.2);
-        ctx.lineTo(d - r * 0.9, r * 1.2);
-        ctx.stroke();
-      }
-      ctx.restore();
-      blobPath(ctx, r, ph);
-    }
-
-    if (state === 'burning') {
-      ctx.strokeStyle = PALETTE.fire;
-      ctx.lineWidth = Math.max(5.5, r * 0.22);
-      ctx.stroke();
-    }
-
-    ctx.lineWidth = Math.max(3, Math.min(5.5, r * 0.13));
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-
-    // Splitter dashed center line
+    // Splitter glowing vertical fission crack
     if (defId === 'splitter') {
-      ctx.save();
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.moveTo(0, -r * 0.95);
-      ctx.lineTo(0, r * 0.95);
-      ctx.stroke();
-      ctx.restore();
+      for (let y = -ry + 1; y <= ry; y += 2) {
+        g.set(0, y, '#f3e8ff');
+      }
+      g.set(-3, 0, '#e9d5ff');
+      g.set(3, 0, '#e9d5ff');
     }
 
-    // Horns (red slime & demon slime)
+    // Curved pixel horns on red slime & demon slime
     if (defId === 'red' || defId === 'demon_slime') {
-      ctx.fillStyle = defId === 'demon_slime' ? PALETTE.ink : PALETTE.white;
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 2.8;
+      const hCol = defId === 'demon_slime' ? '#1e293b' : '#f8fafc';
+      const hHi = defId === 'demon_slime' ? '#64748b' : '#cbd5e1';
       for (const s of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(s * r * 0.35, -r * 0.78);
-        ctx.lineTo(s * r * 0.65, -r * 1.26);
-        ctx.lineTo(s * r * 0.75, -r * 0.66);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        g.rect(s * (rx - 2), -ry - 1, 2, 3, hCol);
+        g.set(s * (rx - 1), -ry - 2, hHi);
+        g.set(s * rx, -ry - 3, hHi);
       }
     }
 
-    // Iron pot helmet on Armor Slime
+    // Iron-pot steel helmet on Armor Slime
     if (defId === 'armor') {
-      ctx.fillStyle = '#cfcfcb';
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, -r * 0.25, r * 1.02, Math.PI, TAU);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Diagonal metallic sheen lines
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.5, -r * 0.85);
-      ctx.lineTo(-r * 0.2, -r * 0.45);
-      ctx.moveTo(-r * 0.3, -r * 0.92);
-      ctx.lineTo(0, -r * 0.52);
-      ctx.stroke();
+      g.disc(0, -2, rx + 1, 4, '#64748b');
+      g.rect(-rx - 1, -2, (rx + 1) * 2, 2, '#475569');
+      g.rect(-rx + 1, -5, 3, 2, '#cbd5e1');
+      g.set(-rx + 2, -5, '#f8fafc');
+      // Helmet brim
+      g.rect(-rx - 1, -1, (rx + 1) * 2, 1, '#94a3b8');
     }
 
-    // Shaman feather headdress + bone staff
+    // Shaman feathers + venom staff
     if (defId === 'shaman') {
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.fillStyle = PALETTE.poison;
-      ctx.lineWidth = 2.2;
-      for (const off of [-0.35, 0, 0.35]) {
-        ctx.beginPath();
-        ctx.ellipse(off * r, -r * 1.05, r * 0.14, r * 0.34, off * 0.5, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.moveTo(r * 0.95, r * 0.6);
-      ctx.lineTo(r * 1.1, -r * 0.85);
-      ctx.stroke();
-      ctx.fillStyle = PALETTE.poison;
-      ctx.beginPath();
-      ctx.arc(r * 1.1, -r * 0.95, 5, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
+      g.rect(-3, -ry - 3, 2, 3, '#34d399');
+      g.rect(0, -ry - 4, 2, 4, '#a3e635');
+      g.rect(3, -ry - 3, 2, 3, '#38bdf8');
+      // Staff on right
+      g.rect(rx + 1, -ry - 1, 1, ry * 2 + 2, '#b45309');
+      g.rect(rx, -ry - 3, 3, 3, '#84cc16');
+      g.set(rx + 1, -ry - 2, '#ecfccb');
     }
 
-    // Horn Goblin pointed ears + brass horn
+    // Horn goblin ears + brass warhorn
     if (defId === 'horn') {
-      ctx.fillStyle = PALETTE.white;
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 2.5;
       for (const s of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(s * r * 0.85, -r * 0.25);
-        ctx.lineTo(s * r * 1.38, -r * 0.55);
-        ctx.lineTo(s * r * 0.92, r * 0.1);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        g.rect(s * rx, -2, s * 3, 2, pal.base);
+        g.set(s * (rx + 3), -3, pal.hi);
       }
-      ctx.fillStyle = PALETTE.gold;
-      ctx.beginPath();
-      ctx.moveTo(r * 0.25, r * 0.3);
-      ctx.lineTo(r * 1.22, r * 0.05);
-      ctx.lineTo(r * 1.22, r * 0.55);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      // Brass horn
+      const hOff = frame === 1 ? -1 : 0;
+      g.rect(2, 1 + hOff, 5, 2, '#f59e0b');
+      g.rect(6, hOff, 2, 4, '#fde047');
     }
 
-    drawSlimeFace(ctx, r);
-
-    if (withCrown || defId === 'slime_king' || defId === 'slime_prince') {
-      drawCrown(ctx, 0, -r * 1.05, r * 0.48, PALETTE.gold);
+    // Expressive glowing pixel eyes + scowling brows + mouth
+    const ex = isBoss ? 3 : 2;
+    const ey = isBoss ? -1 : 0;
+    const eyeSize = isBoss ? 2 : 1;
+    // Eye sockets
+    g.rect(-ex - 1, ey, eyeSize + 1, eyeSize + 1, OUTLINE_DARK);
+    g.rect(ex, ey, eyeSize + 1, eyeSize + 1, OUTLINE_DARK);
+    // Glowing pupils
+    g.rect(-ex, ey, eyeSize, eyeSize, pal.eye);
+    g.rect(ex, ey, eyeSize, eyeSize, pal.eye);
+    // Angry brows
+    g.line(-ex - 1, ey - 2, -ex + 1, ey - 1, OUTLINE_DARK);
+    g.line(ex + 1, ey - 2, ex - 1, ey - 1, OUTLINE_DARK);
+    // Jagged grin
+    g.rect(-2, ey + eyeSize + 2, 5, 1, OUTLINE_DARK);
+    if (isBoss) {
+      g.set(-1, ey + eyeSize + 2, '#ffffff');
+      g.set(1, ey + eyeSize + 2, '#ffffff');
     }
   }
 
-  private drawBat(
-    ctx: CanvasRenderingContext2D,
-    r: number,
-    state: SpriteVisualState,
-    frame: number,
-  ): void {
-    const flap = frame === 0 ? -0.7 : frame === 1 ? 0.15 : 0.85;
-    const bodyFill =
-      state === 'frozen'
-        ? '#bfe3f7'
-        : state === 'hurt'
-          ? '#ff5a4f'
-          : state === 'elite'
-            ? '#fff3c4'
-            : PALETTE.ink;
-    const wingFill = state === 'frozen' ? '#bfe3f7' : state === 'hurt' ? '#ff5a4f' : PALETTE.white;
-
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2.8;
-    ctx.lineJoin = 'round';
-    ctx.fillStyle = wingFill;
+  private paintBat(g: PixelGrid, frame: number): void {
+    const flapY = frame === 0 ? -4 : frame === 1 ? 0 : 3;
+    // Pixel bat wings
     for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(s * r * 0.38, -r * 0.1);
-      ctx.quadraticCurveTo(
-        s * r * 1.6,
-        -r * 0.9 - flap * r * 0.55,
-        s * r * 2.05,
-        -r * 0.1 - flap * r * 0.25,
-      );
-      ctx.quadraticCurveTo(s * r * 1.5, r * 0.1, s * r * 1.3, r * 0.48);
-      ctx.quadraticCurveTo(s * r * 0.9, r * 0.14, s * r * 0.38, r * 0.28);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      g.line(s * 3, -1, s * 10, flapY - 2, '#4c1d95');
+      g.line(s * 3, 0, s * 11, flapY, '#6d28d9');
+      g.line(s * 3, 1, s * 9, flapY + 2, '#7c3aed');
+      g.line(s * 4, 2, s * 7, flapY + 3, '#4c1d95');
+      g.set(s * 11, flapY - 1, '#a78bfa');
     }
+    // Round dark violet body
+    g.disc(0, 0, 4, 4, '#5b21b6');
+    g.disc(0, 1, 3, 3, '#3b0764');
+    g.rect(-2, -3, 2, 1, '#8b5cf6');
+    // Pointed bat ears
+    g.rect(-3, -6, 2, 3, '#5b21b6');
+    g.rect(2, -6, 2, 3, '#5b21b6');
+    g.set(-2, -5, '#c4b5fd');
+    g.set(2, -5, '#c4b5fd');
+    // Piercing glowing yellow eyes + tiny white fangs
+    g.rect(-2, -1, 2, 2, '#facc15');
+    g.rect(1, -1, 2, 2, '#facc15');
+    g.set(-1, 2, '#ffffff');
+    g.set(1, 2, '#ffffff');
+  }
 
-    ctx.fillStyle = bodyFill;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.68, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-
+  private paintDrake(g: PixelGrid, frame: number): void {
+    const flapY = frame === 0 ? -4 : frame === 1 ? 0 : 3;
+    // Ice wyvern wings
     for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(s * r * 0.48, -r * 0.42);
-      ctx.lineTo(s * r * 0.55, -r * 1.02);
-      ctx.lineTo(s * r * 0.12, -r * 0.58);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      g.line(s * 4, -1, s * 12, flapY - 3, '#0369a1');
+      g.line(s * 4, 0, s * 11, flapY, '#0ea5e9');
+      g.line(s * 4, 1, s * 10, flapY + 2, '#38bdf8');
+      g.line(s * 4, 2, s * 8, flapY + 3, '#0284c7');
+      g.set(s * 12, flapY - 2, '#bae6fd');
     }
-
-    ctx.fillStyle = state === 'normal' || state === 'burning' ? PALETTE.white : PALETTE.ink;
-    ctx.beginPath();
-    ctx.arc(-r * 0.24, -r * 0.05, r * 0.12, 0, TAU);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(r * 0.24, -r * 0.05, r * 0.12, 0, TAU);
-    ctx.fill();
+    // Frost dragon torso & snout
+    g.disc(0, 0, 5, 6, '#0284c7');
+    g.disc(0, -1, 4, 4, '#38bdf8');
+    g.rect(-2, 2, 5, 4, '#7dd3fc');
+    // Frost horns
+    g.rect(-4, -8, 2, 4, '#bae6fd');
+    g.rect(3, -8, 2, 4, '#bae6fd');
+    g.set(-4, -9, '#ffffff');
+    g.set(4, -9, '#ffffff');
+    // Glowing glacial eyes
+    g.rect(-3, -1, 2, 2, '#ffffff');
+    g.rect(2, -1, 2, 2, '#ffffff');
+    g.set(-2, 0, '#0ea5e9');
+    g.set(2, 0, '#0ea5e9');
   }
 
-  private drawDrake(
-    ctx: CanvasRenderingContext2D,
-    r: number,
-    state: SpriteVisualState,
-    frame: number,
-  ): void {
-    const flap = frame === 0 ? -0.55 : frame === 1 ? 0.1 : 0.7;
-    const fill = state === 'hurt' ? '#ff5a4f' : '#d8f1ff';
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 3;
-    ctx.lineJoin = 'round';
-    ctx.fillStyle = fill;
+  private paintArcher(g: PixelGrid, bounce: number): void {
+    // Ribcage & limbs
+    g.rect(-1, 1 + bounce, 3, 5, '#cbd5e1');
+    g.rect(-3, 2 + bounce, 7, 1, '#94a3b8');
+    g.rect(-2, 4 + bounce, 5, 1, '#94a3b8');
+    g.rect(-2, 6 + bounce, 1, 3, '#cbd5e1');
+    g.rect(2, 6 + bounce, 1, 3, '#cbd5e1');
+    // Crisp pixel skull
+    g.disc(0, -3 + bounce, 4, 4, '#f1f5f9');
+    g.rect(-3, -6 + bounce, 3, 1, '#ffffff');
+    g.rect(-2, 0 + bounce, 5, 1, '#cbd5e1');
+    // Dark hollow sockets with crimson undead glint
+    g.rect(-3, -4 + bounce, 2, 2, OUTLINE_DARK);
+    g.rect(1, -4 + bounce, 2, 2, OUTLINE_DARK);
+    g.set(-2, -3 + bounce, '#ef4444');
+    g.set(2, -3 + bounce, '#ef4444');
+    // Curved wooden bow on right + glowing arrow tip
+    g.line(4, -3 + bounce, 6, 1 + bounce, '#b45309');
+    g.line(6, 1 + bounce, 4, 5 + bounce, '#b45309');
+    g.line(4, -3 + bounce, 4, 5 + bounce, '#cbd5e1');
+    g.line(2, 1 + bounce, 7, 1 + bounce, '#e2e8f0');
+    g.set(7, 1 + bounce, '#facc15');
+  }
 
-    // Dragon wings
+  private paintBomber(g: PixelGrid, frame: number): void {
+    const legShift = frame === 1 ? 1 : 0;
+    // 6 scuttling legs
     for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(s * r * 0.4, -r * 0.1);
-      ctx.lineTo(s * r * 1.9, -r * 0.9 - flap * r * 0.45);
-      ctx.lineTo(s * r * 1.55, r * 0.4);
-      ctx.lineTo(s * r * 0.4, r * 0.25);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      g.line(s * 4, -2, s * 8, -3 + legShift, '#1e293b');
+      g.line(s * 5, 1, s * 9, 1 - legShift, '#1e293b');
+      g.line(s * 4, 4, s * 8, 5 + legShift, '#1e293b');
+    }
+    // Iron bomb sphere
+    g.disc(0, 1, 5, 5, '#334155');
+    g.disc(0, 2, 4, 4, '#1e293b');
+    g.rect(-3, -2, 2, 2, '#64748b');
+    g.set(-3, -2, '#94a3b8');
+    // Fuse cap & burning spark
+    g.rect(-1, -5, 3, 2, '#64748b');
+    g.line(1, -6, 4, -8, '#d97706');
+    const sparkCol = frame % 2 === 0 ? '#f97316' : '#fef08a';
+    g.rect(4, -9, 2, 2, sparkCol);
+    g.set(5, -10, '#ffffff');
+    // Angry glowing yellow eyes
+    g.rect(-3, 0, 2, 2, '#fde047');
+    g.rect(2, 0, 2, 2, '#fde047');
+  }
+
+  private paintGhost(g: PixelGrid, frame: number): void {
+    const wob = frame - 1;
+    // Ethereal cyan-white wraith hood & flowing tail
+    g.disc(0, -1, 5, 5, '#38bdf8');
+    g.rect(-5, -1, 11, 6, '#38bdf8');
+    g.disc(0, -2, 4, 4, '#bae6fd');
+    g.rect(-3, -4, 3, 2, '#ffffff');
+    // Animated wavy tail
+    g.rect(-5, 5, 3, 2 + (wob > 0 ? 1 : 0), '#0284c7');
+    g.rect(-1, 5, 3, 2 + (wob === 0 ? 1 : 0), '#38bdf8');
+    g.rect(3, 5, 3, 2 + (wob < 0 ? 1 : 0), '#0284c7');
+    // Hollow dark eyes with icy core
+    g.rect(-3, -2, 2, 3, '#0f172a');
+    g.rect(2, -2, 2, 3, '#0f172a');
+    g.set(-2, -1, '#ffffff');
+    g.set(2, -1, '#ffffff');
+    g.rect(-1, 2, 2, 2, '#0f172a');
+  }
+
+  private paintGolem(g: PixelGrid, defId: MonsterId, bounce: number, isBoss: boolean): void {
+    const r = isBoss ? 9 : defId === 'pebble' ? 5 : 7;
+    // Craggy obsidian-granite angular boulder
+    g.rect(-r, -r + 2 + bounce, r * 2 + 1, r * 2 - 2, '#475569');
+    g.rect(-r + 2, -r + bounce, r * 2 - 3, r * 2 + 1, '#64748b');
+    g.rect(-r + 2, -r + bounce, Math.max(3, r - 2), 2, '#94a3b8');
+    g.rect(-r + 1, r - 3 + bounce, r * 2 - 1, 3, '#334155');
+
+    // Glowing rune/magma fissures
+    const crackCol = defId === 'earth_lord' ? '#f97316' : '#38bdf8';
+    const eyeCol = defId === 'earth_lord' ? '#fde047' : '#f59e0b';
+    g.line(-r + 3, -r + 2 + bounce, -1, -1 + bounce, crackCol);
+    g.line(r - 3, 1 + bounce, 1, r - 3 + bounce, crackCol);
+    if (isBoss) {
+      g.line(0, -r + 2 + bounce, 2, 0 + bounce, '#fb923c');
+      g.rect(-r - 2, -2 + bounce, 2, 6, '#334155');
+      g.rect(r + 1, -2 + bounce, 2, 6, '#334155');
     }
 
-    // Dragon body + snout
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 0.7, r * 0.95, 0, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-
-    // Horns + fierce eyes
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(s * r * 0.28, -r * 0.8);
-      ctx.lineTo(s * r * 0.52, -r * 1.32);
-      ctx.lineTo(s * r * 0.55, -r * 0.65);
-      ctx.closePath();
-      ctx.fillStyle = PALETTE.ice;
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.fillStyle = PALETTE.ink;
-    ctx.beginPath();
-    ctx.arc(-r * 0.24, r * 0.15, r * 0.11, 0, TAU);
-    ctx.arc(r * 0.24, r * 0.15, r * 0.11, 0, TAU);
-    ctx.fill();
+    // Glowing sunken golem eyes
+    const ex = isBoss ? 4 : 2;
+    g.rect(-ex - 1, -1 + bounce, 3, 2, OUTLINE_DARK);
+    g.rect(ex - 1, -1 + bounce, 3, 2, OUTLINE_DARK);
+    g.rect(-ex, -1 + bounce, 2, 2, eyeCol);
+    g.rect(ex, -1 + bounce, 2, 2, eyeCol);
   }
 
-  private drawArcher(ctx: CanvasRenderingContext2D, r: number, state: SpriteVisualState): void {
-    const fill = resolveBodyFill('archer', state);
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2.8;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    // Stick skeleton body
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 0.1);
-    ctx.lineTo(0, r * 0.72);
-    ctx.moveTo(-r * 0.5, r * 0.2);
-    ctx.lineTo(r * 0.6, r * 0.2);
-    ctx.moveTo(0, r * 0.72);
-    ctx.lineTo(-r * 0.35, r * 1.05);
-    ctx.moveTo(0, r * 0.72);
-    ctx.lineTo(r * 0.35, r * 1.05);
-    ctx.stroke();
-
-    // Skull head
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.arc(0, -r * 0.45, r * 0.56, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = PALETTE.ink;
-    ctx.beginPath();
-    ctx.arc(-r * 0.19, -r * 0.48, r * 0.12, 0, TAU);
-    ctx.arc(r * 0.19, -r * 0.48, r * 0.12, 0, TAU);
-    ctx.fill();
-
-    // Bow on right side
-    ctx.beginPath();
-    ctx.arc(r * 0.55, r * 0.2, r * 0.55, -Math.PI * 0.4, Math.PI * 0.4);
-    ctx.stroke();
-  }
-
-  private drawBomber(
-    ctx: CanvasRenderingContext2D,
-    r: number,
-    state: SpriteVisualState,
-    frame: number,
-  ): void {
-    const fill = state === 'hurt' ? '#ff5a4f' : state === 'frozen' ? '#bfe3f7' : '#2c2c2c';
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2.6;
-    ctx.lineCap = 'round';
-
-    // 6 insect legs
-    for (const s of [-1, 1]) {
-      for (const oy of [-0.35, 0.05, 0.45]) {
-        ctx.beginPath();
-        ctx.moveTo(s * r * 0.7, oy * r);
-        ctx.lineTo(s * r * 1.3, (oy + 0.15) * r);
-        ctx.stroke();
-      }
-    }
-
-    // Round bomb body
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.9, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-
-    // Angry white eyes
-    ctx.fillStyle = PALETTE.white;
-    ctx.beginPath();
-    ctx.arc(-r * 0.28, r * 0.05, r * 0.16, 0, TAU);
-    ctx.arc(r * 0.28, r * 0.05, r * 0.16, 0, TAU);
-    ctx.fill();
-
-    // Lit fuse spark
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 0.9);
-    ctx.quadraticCurveTo(r * 0.35, -r * 1.4, r * 0.6, -r * 1.2);
-    ctx.stroke();
-    ctx.fillStyle = frame % 2 === 0 ? PALETTE.fire : PALETTE.gold;
-    ctx.beginPath();
-    ctx.arc(r * 0.65, -r * 1.2, 4.5, 0, TAU);
-    ctx.fill();
-  }
-
-  private drawGhost(
-    ctx: CanvasRenderingContext2D,
-    r: number,
-    state: SpriteVisualState,
-    frame: number,
-  ): void {
-    const fill = resolveBodyFill('ghost', state);
-    const wob = (frame - 1) * 2;
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2.8;
-    ctx.lineJoin = 'round';
-
-    ctx.beginPath();
-    ctx.arc(0, -r * 0.15, r * 0.85, Math.PI, TAU);
-    ctx.lineTo(r * 0.85, r * 0.85);
-    ctx.quadraticCurveTo(r * 0.45, r * 0.55 + wob, 0, r * 0.88);
-    ctx.quadraticCurveTo(-r * 0.45, r * 0.55 - wob, -r * 0.85, r * 0.85);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = PALETTE.ink;
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.28, -r * 0.15, r * 0.12, r * 0.18, 0, 0, TAU);
-    ctx.ellipse(r * 0.28, -r * 0.15, r * 0.12, r * 0.18, 0, 0, TAU);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(0, r * 0.22, r * 0.15, 0, TAU);
-    ctx.fill();
-  }
-
-  private drawGolem(
-    ctx: CanvasRenderingContext2D,
-    defId: MonsterId,
-    r: number,
-    state: SpriteVisualState,
-    frame: number,
-  ): void {
-    const fill = resolveBodyFill(defId, state);
-    const j = (frame - 1) * 1.4;
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = Math.max(3.2, r * 0.08);
-    ctx.lineJoin = 'round';
-
-    // Craggy boulder polygon
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.65 + j, -r * 0.85);
-    ctx.lineTo(r * 0.55, -r * 0.92);
-    ctx.lineTo(r * 1.05, -r * 0.2);
-    ctx.lineTo(r * 0.85, r * 0.82);
-    ctx.lineTo(-r * 0.8, r * 0.88);
-    ctx.lineTo(-r * 1.05, -r * 0.15);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Stone crack lines
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.45, -r * 0.8);
-    ctx.lineTo(-r * 0.15, -r * 0.35);
-    ctx.lineTo(-r * 0.35, 0);
-    ctx.stroke();
-
-    // Glowing magma eyes for Earth Lord, dark eyes for Golem/Pebble
-    ctx.fillStyle = defId === 'earth_lord' ? PALETTE.fire : PALETTE.ink;
-    ctx.beginPath();
-    ctx.arc(-r * 0.3, -r * 0.1, r * 0.13, 0, TAU);
-    ctx.arc(r * 0.3, -r * 0.1, r * 0.13, 0, TAU);
-    ctx.fill();
-    if (defId === 'earth_lord') {
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+  private paintWater(g: PixelGrid, defId: MonsterId, frame: number, isBoss: boolean): void {
+    const r = isBoss ? 9 : 5;
+    const wob = frame === 1 ? -1 : 0;
+    // Shimmering pixel water drop / tidal monarch
+    g.disc(0, 2, r, r - 1, '#0284c7');
+    g.disc(0, 1, r - 1, r - 2, '#38bdf8');
+    g.rect(-Math.floor(r * 0.4), -r + wob, Math.max(3, Math.floor(r * 0.8)), r, '#38bdf8');
+    g.rect(-1, -r - 2 + wob, 3, 3, '#bae6fd');
+    g.rect(-r + 2, -1, 2, 3, '#e0f2fe');
+    // Glowing eyes
+    const ex = isBoss ? 3 : 2;
+    g.rect(-ex, 0, 2, 2, OUTLINE_DARK);
+    g.rect(ex - 1, 0, 2, 2, OUTLINE_DARK);
+    g.set(-ex, 0, '#ffffff');
+    g.set(ex - 1, 0, '#ffffff');
+    if (defId === 'water_lord') {
+      g.rect(-4, 4, 9, 1, '#bae6fd');
     }
   }
 
-  private drawWater(
-    ctx: CanvasRenderingContext2D,
-    defId: MonsterId,
-    r: number,
-    state: SpriteVisualState,
-    frame: number,
-  ): void {
-    const fill = resolveBodyFill(defId, state);
-    const wob = (frame - 1) * 2;
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = Math.max(2.8, r * 0.08);
-    ctx.lineJoin = 'round';
-
-    // Teardrop silhouette
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 1.12);
-    ctx.bezierCurveTo(r * 0.95, -r * 0.2, r * 1.05 + wob, r * 0.9, 0, r * 0.95);
-    ctx.bezierCurveTo(-r * 1.05 - wob, r * 0.9, -r * 0.95, -r * 0.2, 0, -r * 1.12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    drawSlimeFace(ctx, r * 0.8);
-  }
-
-  private drawStormLord(
-    ctx: CanvasRenderingContext2D,
-    r: number,
-    state: SpriteVisualState,
-    frame: number,
-  ): void {
-    const fill = state === 'hurt' ? '#ff5a4f' : '#eef1f4';
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 3.5;
-    ctx.fillStyle = fill;
-
-    // Swirling vortex body
-    for (let i = 0; i < 4; i++) {
-      const yy = -r * 0.65 + i * r * 0.46;
-      const rx = r * (1.05 - i * 0.18);
-      const off = ((i + frame) % 3 - 1) * 4;
-      ctx.beginPath();
-      ctx.ellipse(off, yy, rx, r * 0.28, 0, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
+  private paintStormLord(g: PixelGrid, frame: number): void {
+    // Swirling multi-tier dark-sky cyclone elemental
+    const shift = frame - 1;
+    const tiers: ReadonlyArray<readonly [number, number, string]> = [
+      [-7, 10, '#818cf8'],
+      [-3, 8, '#38bdf8'],
+      [1, 6, '#6366f1'],
+      [5, 4, '#38bdf8'],
+      [8, 2, '#bae6fd'],
+    ];
+    for (let i = 0; i < tiers.length; i++) {
+      const [ty, rx, col] = tiers[i]!;
+      const ox = ((i + frame) % 3 - 1) * 2 + shift;
+      g.rect(ox - rx, ty, rx * 2 + 1, 3, col);
+      g.rect(ox - rx + 2, ty, rx * 2 - 3, 1, '#e0f2fe');
     }
-
-    // Piercing glowing eyes
-    ctx.fillStyle = PALETTE.volt;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(-r * 0.3, -r * 0.45, r * 0.13, 0, TAU);
-    ctx.arc(r * 0.3, -r * 0.45, r * 0.13, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
+    // Electric lightning eyes & static sparks
+    g.rect(-4, -6, 3, 2, OUTLINE_DARK);
+    g.rect(2, -6, 3, 2, OUTLINE_DARK);
+    g.rect(-3, -6, 2, 2, '#facc15');
+    g.rect(2, -6, 2, 2, '#facc15');
+    g.set(-9, -2 + shift, '#fef08a');
+    g.set(9, 2 - shift, '#fef08a');
   }
 
-  private drawIceKnight(ctx: CanvasRenderingContext2D, r: number, state: SpriteVisualState): void {
-    const fill = resolveBodyFill('ice_knight', state);
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 3.2;
-    ctx.lineJoin = 'round';
-
-    // Crystalline armored diamond torso
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 1.08);
-    ctx.lineTo(r * 0.88, -r * 0.25);
-    ctx.lineTo(r * 0.62, r * 0.92);
-    ctx.lineTo(-r * 0.62, r * 0.92);
-    ctx.lineTo(-r * 0.88, -r * 0.25);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Ice lance on right
-    ctx.fillStyle = PALETTE.ice;
-    ctx.beginPath();
-    ctx.moveTo(r * 1.1, -r * 1.2);
-    ctx.lineTo(r * 1.28, r * 0.85);
-    ctx.lineTo(r * 0.92, r * 0.85);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Visor slit
-    ctx.fillStyle = PALETTE.ink;
-    ctx.fillRect(-r * 0.42, -r * 0.32, r * 0.84, r * 0.18);
+  private paintIceKnight(g: PixelGrid, bounce: number): void {
+    // Faceted crystalline knight armor
+    g.rect(-7, -4 + bounce, 15, 11, '#0284c7');
+    g.rect(-5, -8 + bounce, 11, 16, '#38bdf8');
+    g.rect(-3, -10 + bounce, 7, 4, '#bae6fd');
+    g.rect(-4, -7 + bounce, 3, 5, '#e0f2fe');
+    // Pauldrons
+    g.rect(-9, -4 + bounce, 3, 5, '#7dd3fc');
+    g.rect(7, -4 + bounce, 3, 5, '#7dd3fc');
+    // Dark visor slit with glowing electric cyan eye-line
+    g.rect(-4, -4 + bounce, 9, 2, '#0f172a');
+    g.rect(-3, -4 + bounce, 7, 1, '#67e8f9');
+    // Towering crystal ice lance on right
+    g.rect(10, -11 + bounce, 2, 20, '#bae6fd');
+    g.rect(9, -8 + bounce, 4, 4, '#e0f2fe');
+    g.set(10, -12 + bounce, '#ffffff');
+    g.set(11, -12 + bounce, '#ffffff');
   }
 }
 
@@ -745,7 +676,7 @@ const portraitCache = new Map<string, string>();
 let portraitSprites: SpriteCache | null = null;
 
 /**
- * Generates and caches a crisp doodle PNG data URL for StageSelect and Codex UI portraits.
+ * Generates and caches a crisp pixel-art PNG data URL for StageSelect and Codex UI portraits.
  */
 export function getMonsterPortraitUrl(defId: MonsterId, isBoss = false): string {
   const key = `${defId}:${isBoss ? 1 : 0}`;
@@ -759,7 +690,7 @@ export function getMonsterPortraitUrl(defId: MonsterId, isBoss = false): string 
   const r = isBoss ? 26 : 22;
   const sp = portraitSprites.getMonsterSprite(defId, r, 'normal', 0, isBoss);
   const url = sp.canvas.toDataURL();
-  portraitSprites.clear(); // Release offscreen canvas GPU memory immediately after encoding PNG
+  portraitSprites.clear();
   portraitCache.set(key, url);
   return url;
 }

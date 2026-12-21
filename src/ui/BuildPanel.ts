@@ -4,10 +4,11 @@ import { getSkillEffectiveRange, getSkillRangeDef } from '../data/skillRanges';
 import { getTalentDef } from '../data/skills';
 import { getCachedIconDataUrl } from '../render/icons';
 import type { WorldReadonlyView } from '../sim/types';
+import { pxIcon } from './pixelIcons';
 
 /**
- * Unified 5-skill horizontal swipe BuildPanel shared by the bottom-left HUD "构筑" button
- * and the Pause Menu's "查看当前构筑" button.
+ * Unified 5-skill horizontal swipe BuildPanel shared by the bottom-left HUD Build button
+ * and the Pause Menu's Build button (zero emojis, pure pixel SVG icons).
  */
 export class BuildPanel {
   readonly el: HTMLDivElement;
@@ -27,7 +28,7 @@ export class BuildPanel {
         <div class="build-slot-tabs" data-role="tabs"></div>
         <div class="build-carousel" data-role="track"></div>
         <div class="build-dots-row" data-role="dots"></div>
-        <div class="build-swipe-hint">← 左右滑动查看 5 个技能槽 →</div>
+        <div class="build-swipe-hint">左右滑动查看 5 个技能槽</div>
         <button type="button" class="btn primary small" data-action="close">关闭</button>
       </div>
     `;
@@ -89,9 +90,8 @@ export class BuildPanel {
   }
 
   show(world: WorldReadonlyView, initialSlot = 0): void {
-    // 1. Element Fusions bar
     if (world.fusions.size > 0) {
-      let fHtml = '<span class="build-fusion-label">✨ 元素融合：</span>';
+      let fHtml = `<span class="build-fusion-label">${pxIcon('sparkle', 13)} 元素融合</span>`;
       for (const fid of world.fusions) {
         const def = getFusionDef(fid);
         fHtml += `<span class="build-chip evo">${def?.name ?? fid}</span>`;
@@ -103,13 +103,11 @@ export class BuildPanel {
       this.fusionsEl.style.display = 'none';
     }
 
-    // Compute total battle damage for share %
     let totalDmg = 0;
     for (const v of Object.values(world.stats.damageBySkill)) {
       totalDmg += v ?? 0;
     }
 
-    // 2. Build 5 slot tabs + 5 swipeable slides + 5 pagination dots
     let tabsHtml = '';
     let slidesHtml = '';
     let dotsHtml = '';
@@ -119,11 +117,11 @@ export class BuildPanel {
       dotsHtml += `<span class="build-dot${i === initialSlot ? ' active' : ''}${s ? ' filled' : ''}"></span>`;
 
       if (!s) {
-        tabsHtml += `<button type="button" class="build-slot-tab empty${i === initialSlot ? ' active' : ''}" data-slot-idx="${i}">+</button>`;
+        tabsHtml += `<button type="button" class="build-slot-tab empty${i === initialSlot ? ' active' : ''}" data-slot-idx="${i}">${pxIcon('plus', 16)}</button>`;
         slidesHtml += `
           <div class="build-slide">
             <div class="build-card-empty">
-              <div class="build-empty-plus">+</div>
+              <div class="build-empty-plus">${pxIcon('plus', 20)}</div>
               <strong>技能槽 ${i + 1} · 未学习</strong>
               <p>升级触发三选一时可学习新技能，凑齐 5 个技能后将专精强化词条与进化大招。</p>
             </div>
@@ -166,13 +164,13 @@ export class BuildPanel {
               <div class="build-head-info">
                 <div class="build-title-row">
                   <strong>${s.def.name}</strong>
-                  ${s.evolved ? '<span class="build-evo-pill">★ 已进化</span>' : ''}
+                  ${s.evolved ? `<span class="build-evo-pill">${pxIcon('star', 11)} 已进化</span>` : ''}
                 </div>
                 <div class="build-range-row">
-                  <span class="build-range-badge" style="border-color:${rDef.color};color:${rDef.color}">
-                    🎯 射程 ${rangePx} · ${rDef.tierLabel}
+                  <span class="build-range-badge" style="color:${rDef.color}">
+                    ${pxIcon('target', 12)} 射程 ${rangePx} · ${rDef.tierLabel}
                   </span>
-                  <span class="build-air-badge">${airTag}</span>
+                  <span class="build-air-badge">${pxIcon(s.def.canHitAir ? 'air' : 'ground', 12)} ${airTag}</span>
                 </div>
               </div>
             </div>

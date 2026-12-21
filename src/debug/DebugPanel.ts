@@ -98,7 +98,7 @@ export class DebugPanel {
           <button type="button" class="debug-btn" data-act="spd3">3×加速</button>
           <button type="button" class="debug-btn" data-act="heal">满血</button>
           <button type="button" class="debug-btn" data-act="clear">清怪</button>
-          <button type="button" class="debug-btn" data-act="stress">🔥300怪压测</button>
+          <button type="button" class="debug-btn" data-act="stress">300怪压测</button>
         </div>
       </div>
     `;

@@ -14,8 +14,8 @@ describe('M4-1 PWA Manifest, Meta Tags & Deploy Workflow', () => {
     };
     expect(manifest.display).toBe('standalone');
     expect(manifest.orientation).toBe('portrait');
-    expect(manifest.background_color).toBe('#f0f0ee');
-    expect(manifest.theme_color).toBe('#f0f0ee');
+    expect(manifest.background_color).toBe('#141926');
+    expect(manifest.theme_color).toBe('#141926');
     expect(manifest.icons.some((i) => i.sizes === '192x192')).toBe(true);
     expect(manifest.icons.some((i) => i.sizes === '512x512')).toBe(true);
     expect(manifest.icons.some((i) => i.purpose === 'maskable')).toBe(true);

@@ -18,8 +18,9 @@ export interface HudHitHandlers {
 }
 
 const BUILD_BTN_CX = 60;
-const BUILD_BTN_SIZE = 52;
-const SKILL_SLOT_RADIUS = 26;
+const BUILD_BTN_SIZE = 54;
+const SKILL_SLOT_SIZE = 54;
+const SKILL_SLOT_RADIUS = 27;
 const SKILL_SLOT_FIRST_X = 144;
 const SKILL_SLOT_SPACING = 84;
 
@@ -37,7 +38,6 @@ export function buildBattleHitZones(
   const layout = world.layout;
   const zones: HitZone[] = [];
 
-  // Pause button (top-left of HUD bar, >= 46x46 logical px)
   zones.push({
     kind: 'rect',
     id: 'hud_pause',
@@ -48,7 +48,6 @@ export function buildBattleHitZones(
     onTap: handlers.onPause,
   });
 
-  // 2x Speed toggle pill (right of wizard, 70x46 logical px)
   zones.push({
     kind: 'rect',
     id: 'hud_speed',
@@ -59,7 +58,6 @@ export function buildBattleHitZones(
     onTap: handlers.onToggleSpeed,
   });
 
-  // Leftmost Build Panel button on skill bar
   zones.push({
     kind: 'rect',
     id: 'hud_build',
@@ -70,7 +68,6 @@ export function buildBattleHitZones(
     onTap: handlers.onOpenBuild,
   });
 
-  // 5 Skill slots (long-press holds range preview; quick tap flashes range briefly)
   for (let i = 0; i < PLAYER_BASE.maxSkills; i++) {
     const sx = SKILL_SLOT_FIRST_X + i * SKILL_SLOT_SPACING;
     const idx = i;
@@ -87,6 +84,41 @@ export function buildBattleHitZones(
   }
 
   return zones;
+}
+
+/**
+ * Draws a crisp 12x12 pixel skull icon at (x, y) for the top HUD kill counter (zero emojis).
+ */
+function drawPixelSkull(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  const p = 2;
+  ctx.fillStyle = PALETTE.white;
+  ctx.fillRect(x - p * 2, y - p * 3, p * 4, p * 4);
+  ctx.fillRect(x - p * 3, y - p * 2, p * 6, p * 2);
+  ctx.fillRect(x - p * 1.5, y + p, p * 3, p * 1.5);
+  ctx.fillStyle = PALETTE.ink;
+  ctx.fillRect(x - p * 2, y - p, p, p);
+  ctx.fillRect(x + p, y - p, p, p);
+}
+
+/**
+ * Draws a crisp pixel hammer icon inside the leftmost Build dock button.
+ */
+function drawPixelHammer(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
+  const p = 3;
+  // Handle diagonal
+  ctx.fillStyle = PALETTE.ink;
+  ctx.fillRect(cx - p, cy - p, p * 5, p * 5);
+  ctx.fillStyle = '#d97706';
+  ctx.fillRect(cx, cy, p, p);
+  ctx.fillRect(cx + p, cy + p, p, p);
+  ctx.fillRect(cx + p * 2, cy + p * 2, p, p);
+  // Steel hammer head
+  ctx.fillStyle = PALETTE.ink;
+  ctx.fillRect(cx - p * 4, cy - p * 4, p * 6, p * 4);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(cx - p * 3, cy - p * 3, p * 4, p * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(cx - p * 3, cy - p * 3, p * 4, p);
 }
 
 /**
@@ -121,14 +153,14 @@ export function drawSkillRangePreview(
     ctx.lineTo(cx + rx, layout.WALL_Y);
     ctx.lineTo(cx - rx, layout.WALL_Y);
     ctx.closePath();
-    ctx.fillStyle = `${rDef.color}24`;
+    ctx.fillStyle = `${rDef.color}2e`;
     ctx.fill();
 
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, Math.PI, TAU);
     ctx.strokeStyle = rDef.color;
     ctx.lineWidth = 3;
-    ctx.setLineDash([10, 7]);
+    ctx.setLineDash([9, 6]);
     ctx.lineDashOffset = -renderTime * 28;
     ctx.stroke();
     ctx.setLineDash([]);
@@ -138,16 +170,14 @@ export function drawSkillRangePreview(
     const w = right - left;
     const h = Math.max(10, layout.WALL_Y - topY);
 
-    // Translucent defense zone fill
     const grad = ctx.createLinearGradient(0, topY, 0, layout.WALL_Y);
-    grad.addColorStop(0, `${rDef.color}2e`);
+    grad.addColorStop(0, `${rDef.color}38`);
     grad.addColorStop(1, `${rDef.color}0a`);
     ctx.fillStyle = grad;
     ctx.fillRect(left, topY, w, h);
 
-    // Vertical guide rails for column/band skills
     if (rDef.shape === 'band') {
-      ctx.strokeStyle = `${rDef.color}55`;
+      ctx.strokeStyle = `${rDef.color}66`;
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 6]);
       ctx.beginPath();
@@ -159,10 +189,9 @@ export function drawSkillRangePreview(
       ctx.setLineDash([]);
     }
 
-    // Main range frontier line (gentle arc for 'arc' skills, straight defense line for 'band')
     ctx.strokeStyle = rDef.color;
-    ctx.lineWidth = 3.2;
-    ctx.setLineDash([12, 7]);
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 6]);
     ctx.lineDashOffset = -renderTime * 30;
     ctx.beginPath();
     if (rDef.shape === 'arc') {
@@ -177,25 +206,24 @@ export function drawSkillRangePreview(
     ctx.setLineDash([]);
   }
 
-  // Floating range pill label
   const airTag = skill.def.canHitAir ? '可对空' : '仅地面';
   const label = `${skill.def.name} · 射程 ${rangePx} · ${rDef.tierLabel} · ${airTag}`;
   ctx.font = `900 13.5px ${FONT_STACK}`;
   const textW = ctx.measureText(label).width;
-  const pillW = Math.min(layout.W - 36, textW + 26);
-  const pillH = 30;
+  const pillW = Math.min(layout.W - 36, textW + 24);
+  const pillH = 28;
   const pillX = (layout.W - pillW) * 0.5;
   const pillY = clamp(
-    rDef.shape === 'ellipse' ? layout.NOVA_Y - rangePx * 0.75 - 38 : topY - 38,
+    rDef.shape === 'ellipse' ? layout.NOVA_Y - rangePx * 0.75 - 36 : topY - 36,
     layout.HUD_TOP + 76,
     layout.WALL_Y - 46,
   );
 
-  ctx.fillStyle = 'rgba(26,26,26,0.9)';
-  ctx.strokeStyle = rDef.color;
-  ctx.lineWidth = 2.4;
-  roundedRect(ctx, pillX, pillY, pillW, pillH, 15);
+  ctx.fillStyle = 'rgba(15, 20, 32, 0.92)';
+  roundedRect(ctx, pillX, pillY, pillW, pillH, 6);
   ctx.fill();
+  ctx.strokeStyle = rDef.color;
+  ctx.lineWidth = 2;
   ctx.stroke();
 
   ctx.fillStyle = PALETTE.white;
@@ -207,8 +235,9 @@ export function drawSkillRangePreview(
 }
 
 /**
- * Renders the unshaken battle HUD (05 §7): top status bar, gold XP bar, Boss HP bar,
- * 2x speed pill, 5 circular skill slots with CD sweep, and wave/level-up banners.
+ * Renders the sleek modern dark indie pixel-art HUD matching our approved concept:
+ * translucent dark slate top bar, glowing gold pixel XP bar, clean Boss HP bars,
+ * speed pill, and dark bottom pixel dock with Build button + 5 square-rounded pixel skill slots.
  */
 export function drawHudLayer(
   ctx: CanvasRenderingContext2D,
@@ -217,127 +246,133 @@ export function drawHudLayer(
   levelUpFlashT: number,
   isLandscape: boolean,
   previewSkillIndex = -1,
+  renderTime = 0,
 ): void {
   const layout = world.layout;
   const hudY = layout.HUD_TOP;
   const barW = layout.W - 24;
 
   ctx.save();
+  ctx.imageSmoothingEnabled = false;
 
-  // 1. Top dark status strip (height 50)
-  ctx.fillStyle = PALETTE.hud;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 2.6;
-  roundedRect(ctx, 12, hudY, barW, 50, 12);
+  // 1. Sleek dark translucent top HUD header (combines status row + gold XP bar inside one clean dock)
+  ctx.fillStyle = 'rgba(20, 26, 40, 0.9)';
+  roundedRect(ctx, 12, hudY, barW, 66, 8);
   ctx.fill();
-  ctx.stroke();
-
-  // Pause icon button [⏸]
-  ctx.fillStyle = PALETTE.white;
-  roundedRect(ctx, 20, hudY + 8, 36, 34, 8);
-  ctx.fill();
-  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillRect(14, hudY + 1, barW - 4, 2);
   ctx.fillStyle = PALETTE.ink;
-  ctx.fillRect(31, hudY + 16, 4.5, 18);
-  ctx.fillRect(40.5, hudY + 16, 4.5, 18);
+  ctx.fillRect(12, hudY + 64, barW, 3);
 
-  // Kills, Wave, Timer, Stage name
-  ctx.textBaseline = 'middle';
-  ctx.font = `900 16px ${FONT_STACK}`;
+  // Pause icon button
+  ctx.fillStyle = PALETTE.surface;
+  roundedRect(ctx, 20, hudY + 8, 34, 32, 6);
+  ctx.fill();
   ctx.fillStyle = PALETTE.white;
-  ctx.textAlign = 'left';
-  ctx.fillText(`☠ ${world.stats.kills}`, 68, hudY + 25.5);
+  ctx.fillRect(30, hudY + 15, 4, 18);
+  ctx.fillRect(39, hudY + 15, 4, 18);
 
-  ctx.textAlign = 'center';
+  // Wave, pixel skull kills, timer, stage short name
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 15px ${FONT_STACK}`;
+  ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.gold;
   const waveText =
     world.wave.total > 0
       ? `波次 ${Math.max(1, world.wave.current)}/${world.wave.total}`
-      : `无尽 第${Math.max(1, world.wave.current)}波`;
-  ctx.fillText(waveText, 246, hudY + 25.5);
+      : `无尽 ${Math.max(1, world.wave.current)}`;
+  ctx.fillText(waveText, 64, hudY + 24);
 
-  ctx.fillStyle = '#e4e4e4';
-  ctx.font = `800 15px ${FONT_STACK}`;
-  ctx.fillText(formatTimer(world.time), 368, hudY + 25.5);
+  drawPixelSkull(ctx, 208, hudY + 24);
+  ctx.fillStyle = PALETTE.white;
+  ctx.fillText(`${world.stats.kills}`, 220, hudY + 24);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = PALETTE.muted;
+  ctx.font = `800 14px ${FONT_STACK}`;
+  ctx.fillText(formatTimer(world.time), 356, hudY + 24);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#cfcfcf';
-  ctx.font = `800 14px ${FONT_STACK}`;
-  ctx.fillText(world.stage.shortName, layout.W - 24, hudY + 25.5);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = `800 13.5px ${FONT_STACK}`;
+  const stageTag =
+    world.ascension > 0 && !world.stage.endless
+      ? `${world.stage.shortName} · 苦难${world.ascension}`
+      : world.stage.shortName;
+  ctx.fillText(stageTag, layout.W - 22, hudY + 24);
 
-  // 2. Gold EXP bar directly below top bar
-  const expY = hudY + 55;
-  const expW = barW - 62;
+  // 2. Thin glowing gold pixel XP bar neatly integrated inside top header
+  const expY = hudY + 47;
+  const expX = 20;
+  const expW = barW - 76;
   const expRatio =
     world.progression.xpNeed > 0
       ? clamp(world.progression.xp / world.progression.xpNeed, 0, 1)
       : 0;
 
-  ctx.fillStyle = PALETTE.white;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 2.2;
-  roundedRect(ctx, 12, expY, expW, 11, 5.5);
-  ctx.fill();
-  ctx.stroke();
+  ctx.fillStyle = PALETTE.ink;
+  ctx.fillRect(expX - 2, expY - 2, expW + 4, 13);
+  ctx.fillStyle = '#111622';
+  ctx.fillRect(expX, expY, expW, 9);
 
   if (expRatio > 0) {
-    ctx.fillStyle = PALETTE.gold;
-    roundedRect(ctx, 14, expY + 2, Math.max(4, (expW - 4) * expRatio), 7, 3.5);
-    ctx.fill();
+    const fillW = Math.max(4, Math.round(expW * expRatio));
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(expX, expY, fillW, 9);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(expX, expY, fillW, 3);
   }
 
-  ctx.fillStyle = PALETTE.ink;
-  ctx.font = `900 13px ${FONT_STACK}`;
+  ctx.fillStyle = PALETTE.gold;
+  ctx.font = `900 12.5px ${FONT_STACK}`;
   ctx.textAlign = 'right';
-  ctx.fillText(`Lv.${world.progression.level}`, layout.W - 14, expY + 6);
+  ctx.fillText(`Lv.${world.progression.level}`, layout.W - 22, expY + 5);
 
-  // 3. Boss HP Bars (supports Dual Bosses & Slime Princes, up to 2 stacked bars, zero alloc)
+  // 3. Boss HP Bars (up to 2 stacked)
   let bossSlot = 0;
   for (let i = 0; i < world.monsters.length && bossSlot < 2; i++) {
     const boss = world.monsters[i]!;
     if (!boss.alive || boss.rank !== 'boss') continue;
     const bw = 340;
     const bh = 20;
-    const bx = (layout.W - bw) * 0.5;
-    const by = expY + 18 + bossSlot * (bh + 6);
+    const bx = Math.round((layout.W - bw) * 0.5);
+    const by = hudY + 76 + bossSlot * (bh + 6);
     const ratio = boss.maxHp > 0 ? clamp(boss.hp / boss.maxHp, 0, 1) : 0;
 
-    ctx.fillStyle = PALETTE.white;
-    ctx.strokeStyle = boss.bossPhase === 2 ? PALETTE.hurt : PALETTE.ink;
-    ctx.lineWidth = boss.bossPhase === 2 ? 3.2 : 2.6;
-    roundedRect(ctx, bx, by, bw, bh, 8);
-    ctx.fill();
-    ctx.stroke();
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+    ctx.fillStyle = '#18131d';
+    ctx.fillRect(bx, by, bw, bh);
 
     if (ratio > 0) {
-      ctx.fillStyle = boss.bossPhase === 2 ? '#c01828' : PALETTE.hurt;
-      roundedRect(ctx, bx + 2, by + 2, Math.max(4, (bw - 4) * ratio), bh - 4, 6);
-      ctx.fill();
+      const fw = Math.max(4, Math.round(bw * ratio));
+      ctx.fillStyle = boss.bossPhase === 2 ? '#dc2626' : '#ef4444';
+      ctx.fillRect(bx, by, fw, bh);
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillRect(bx, by, fw, 3);
     }
 
     if (boss.shield > 0 && boss.maxHp > 0) {
-      const shRatio = clamp(boss.shield / boss.maxHp, 0, 1);
-      ctx.fillStyle = 'rgba(108,210,255,0.92)';
-      roundedRect(ctx, bx + 2, by + 2, Math.max(4, (bw - 4) * shRatio), bh - 4, 6);
-      ctx.fill();
-      drawShieldIcon(ctx, bx - 15, by + bh * 0.5, 10.5);
+      const sw = Math.max(4, Math.round(bw * clamp(boss.shield / boss.maxHp, 0, 1)));
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
+      ctx.fillRect(bx, by, sw, bh);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(bx, by, sw, 3);
+      drawShieldIcon(ctx, bx - 15, by + bh * 0.5, 10);
     }
 
-    // 50% enrage threshold tick mark
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(bx + bw * 0.5, by + 2);
-    ctx.lineTo(bx + bw * 0.5, by + bh - 2);
-    ctx.stroke();
+    // Enrage threshold tick
+    const enrageX = bx + Math.round(bw * 0.5);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillRect(enrageX, by, 2, bh);
 
-    ctx.font = `900 13px ${FONT_STACK}`;
+    ctx.font = `900 12.5px ${FONT_STACK}`;
     ctx.textAlign = 'center';
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 3;
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineJoin = 'round';
     const phaseTag = boss.bossPhase === 2 ? ' [狂暴]' : '';
-    const shieldTag = boss.shield > 0 ? `  [护盾 ${Math.ceil(boss.shield)}]` : '';
+    const shieldTag = boss.shield > 0 ? ` [+${Math.ceil(boss.shield)}]` : '';
     const bTxt = `BOSS ${boss.name}${phaseTag}  ${Math.ceil(boss.hp)}/${Math.ceil(boss.maxHp)}${shieldTag}`;
     ctx.strokeText(bTxt, layout.W * 0.5, by + bh * 0.5 + 0.5);
     ctx.fillStyle = PALETTE.white;
@@ -346,146 +381,169 @@ export function drawHudLayer(
   }
 
   // 4. Speed toggle pill [1× / 2×] right of wizard
-  const spX = layout.W - 82;
-  const spY = layout.WIZARD_Y - 20;
-  const spW = 64;
-  const spH = 40;
-  ctx.fillStyle = speed > 1 ? PALETTE.gold : PALETTE.white;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 2.8;
-  roundedRect(ctx, spX, spY + 3, spW, spH, 12);
+  const spX = layout.W - 80;
+  const spY = layout.WIZARD_Y - 18;
+  const spW = 62;
+  const spH = 38;
   ctx.fillStyle = PALETTE.ink;
+  roundedRect(ctx, spX, spY + 3, spW, spH, 7);
   ctx.fill();
-  ctx.fillStyle = speed > 1 ? PALETTE.gold : PALETTE.white;
-  roundedRect(ctx, spX, spY, spW, spH, 12);
+  ctx.fillStyle = speed > 1 ? PALETTE.gold : PALETTE.surface;
+  roundedRect(ctx, spX, spY, spW, spH, 7);
   ctx.fill();
-  ctx.stroke();
+  ctx.fillStyle = speed > 1 ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.08)';
+  ctx.fillRect(spX + 3, spY + 1, spW - 6, 2);
 
-  ctx.fillStyle = PALETTE.ink;
-  ctx.font = `900 18px ${FONT_STACK}`;
+  ctx.fillStyle = speed > 1 ? '#141926' : PALETTE.white;
+  ctx.font = `900 17px ${FONT_STACK}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`${speed}×`, spX + spW * 0.5, spY + spH * 0.5 + 1);
 
-  // 5. Leftmost Build button + Five circular skill slots at bottom
-  {
-    const bx = BUILD_BTN_CX - BUILD_BTN_SIZE * 0.5;
-    const by = layout.SKILLBAR_Y - BUILD_BTN_SIZE * 0.5;
-    ctx.save();
-    // Hard ink shadow
-    ctx.fillStyle = PALETTE.ink;
-    roundedRect(ctx, bx, by + 3, BUILD_BTN_SIZE, BUILD_BTN_SIZE, 13);
-    ctx.fill();
-    // Paper button face
-    ctx.fillStyle = world.fusions.size > 0 ? '#fff6cc' : PALETTE.white;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2.8;
-    roundedRect(ctx, bx, by, BUILD_BTN_SIZE, BUILD_BTN_SIZE, 13);
-    ctx.fill();
-    ctx.stroke();
+  // 5. Sleek dark pixel bottom dock housing Build button + 5 square-rounded pixel skill slots
+  const dockX = 16;
+  const dockW = layout.W - 32;
+  const dockH = 72;
+  const dockY = Math.round(layout.SKILLBAR_Y - dockH * 0.5);
+  ctx.fillStyle = 'rgba(18, 24, 37, 0.94)';
+  roundedRect(ctx, dockX, dockY, dockW, dockH, 10);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillRect(dockX + 4, dockY + 1, dockW - 8, 2);
+  ctx.fillStyle = PALETTE.ink;
+  ctx.fillRect(dockX + 2, dockY + dockH - 2, dockW - 4, 3);
 
-    // Mini list icon + label
+  // Leftmost Build hammer button
+  {
+    const bx = Math.round(BUILD_BTN_CX - BUILD_BTN_SIZE * 0.5);
+    const by = Math.round(layout.SKILLBAR_Y - BUILD_BTN_SIZE * 0.5);
+    ctx.save();
     ctx.fillStyle = PALETTE.ink;
-    ctx.font = `900 13px ${FONT_STACK}`;
+    roundedRect(ctx, bx, by + 3, BUILD_BTN_SIZE, BUILD_BTN_SIZE, 8);
+    ctx.fill();
+    ctx.fillStyle = world.fusions.size > 0 ? '#37284f' : PALETTE.surface;
+    roundedRect(ctx, bx, by, BUILD_BTN_SIZE, BUILD_BTN_SIZE, 8);
+    ctx.fill();
+    if (world.fusions.size > 0) {
+      ctx.strokeStyle = PALETTE.volt;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    drawPixelHammer(ctx, BUILD_BTN_CX, layout.SKILLBAR_Y - 3);
+
+    // Compact bottom-right skill count pill
+    ctx.fillStyle = PALETTE.ink;
+    roundedRect(ctx, bx + BUILD_BTN_SIZE - 24, by + BUILD_BTN_SIZE - 16, 23, 15, 4);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.gold;
+    ctx.font = `900 10.5px ${FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('构筑', BUILD_BTN_CX, layout.SKILLBAR_Y - 7);
-    ctx.font = `800 11.5px ${FONT_STACK}`;
-    ctx.fillStyle = '#555';
-    ctx.fillText(`${world.skills.length}/${PLAYER_BASE.maxSkills}`, BUILD_BTN_CX, layout.SKILLBAR_Y + 11);
+    ctx.fillText(
+      `${world.skills.length}/${PLAYER_BASE.maxSkills}`,
+      bx + BUILD_BTN_SIZE - 12.5,
+      by + BUILD_BTN_SIZE - 8,
+    );
     ctx.restore();
   }
 
+  // 5 Skill slots (square-rounded pixel frames matching our concept art!)
   for (let i = 0; i < PLAYER_BASE.maxSkills; i++) {
     const sx = SKILL_SLOT_FIRST_X + i * SKILL_SLOT_SPACING;
     const sy = layout.SKILLBAR_Y;
+    const half = SKILL_SLOT_SIZE * 0.5;
+    const x0 = Math.round(sx - half);
+    const y0 = Math.round(sy - half);
     const skill: SkillInstanceView | undefined = world.skills[i];
     const isPreviewing = i === previewSkillIndex && Boolean(skill);
 
     if (!skill) {
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(sx, sy, SKILL_SLOT_RADIUS, 0, TAU);
-      ctx.fillStyle = 'rgba(255,255,255,0.78)';
+      ctx.fillStyle = 'rgba(13, 17, 27, 0.72)';
+      roundedRect(ctx, x0, y0, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE, 8);
       ctx.fill();
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 2;
       ctx.setLineDash([5, 4]);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(26,26,26,0.4)';
-      ctx.font = `900 22px ${FONT_STACK}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('+', sx, sy + 1);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.fillRect(sx - 6, sy - 1.5, 12, 3);
+      ctx.fillRect(sx - 1.5, sy - 6, 3, 12);
       ctx.restore();
       continue;
     }
 
-    // Owned skill slot
     ctx.save();
     if (isPreviewing) {
       ctx.translate(sx, sy - 4);
-      ctx.scale(1.09, 1.09);
+      ctx.scale(1.08, 1.08);
       ctx.translate(-sx, -sy);
     }
-    ctx.beginPath();
-    ctx.arc(sx, sy, SKILL_SLOT_RADIUS, 0, TAU);
-    ctx.fillStyle = skill.evolved ? '#fff6cc' : PALETTE.white;
+
+    // Slot drop shadow + frame fill
+    ctx.fillStyle = PALETTE.ink;
+    roundedRect(ctx, x0, y0 + 3, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE, 8);
+    ctx.fill();
+    ctx.fillStyle = '#151c2c';
+    roundedRect(ctx, x0, y0, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE, 8);
     ctx.fill();
 
-    // Cached icon clipped inside circle
+    // Draw crisp pixel icon clipped inside rounded square
+    ctx.save();
+    roundedRect(ctx, x0 + 2, y0 + 2, SKILL_SLOT_SIZE - 4, SKILL_SLOT_SIZE - 4, 6);
+    ctx.clip();
     const iconCanvas = getCachedIconCanvas(skill.def.icon, 64);
-    const drawSz = SKILL_SLOT_RADIUS * 1.55;
-    ctx.drawImage(iconCanvas, sx - drawSz * 0.5, sy - drawSz * 0.5, drawSz, drawSz);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(iconCanvas, x0 + 2, y0 + 2, SKILL_SLOT_SIZE - 4, SKILL_SLOT_SIZE - 4);
 
-    // Clockwise cooldown pie overlay
+    // Cooldown curtain overlay
     if (skill.cdLeft > 0 && skill.finalCd > 0) {
       const frac = clamp(skill.cdLeft / skill.finalCd, 0, 1);
-      ctx.fillStyle = 'rgba(26,26,26,0.48)';
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.arc(sx, sy, SKILL_SLOT_RADIUS - 1, -Math.PI * 0.5, -Math.PI * 0.5 + TAU * frac);
-      ctx.closePath();
-      ctx.fill();
+      const maskH = Math.round((SKILL_SLOT_SIZE - 4) * frac);
+      ctx.fillStyle = 'rgba(10, 14, 24, 0.62)';
+      ctx.fillRect(x0 + 2, y0 + 2 + (SKILL_SLOT_SIZE - 4 - maskH), SKILL_SLOT_SIZE - 4, maskH);
     }
+    ctx.restore();
 
-    // Active range preview ring or evolution gold halo
+    // Standby ready-but-awaiting-target gentle breathing pulse (Suggestion #3!)
+    const isStandby = skill.cdLeft <= 0;
     if (isPreviewing) {
       ctx.strokeStyle = getSkillRangeDef(skill.id).color;
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.arc(sx, sy, SKILL_SLOT_RADIUS + 3, 0, TAU);
+      ctx.lineWidth = 3;
+      roundedRect(ctx, x0, y0, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE, 8);
       ctx.stroke();
     } else if (skill.evolved) {
       ctx.strokeStyle = PALETTE.gold;
-      ctx.lineWidth = 5.5;
-      ctx.beginPath();
-      ctx.arc(sx, sy, SKILL_SLOT_RADIUS + 2, 0, TAU);
+      ctx.lineWidth = 2.6;
+      roundedRect(ctx, x0, y0, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE, 8);
+      ctx.stroke();
+    } else if (isStandby) {
+      const pulse = 0.28 + 0.32 * Math.sin(renderTime * 5.5);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${pulse.toFixed(2)})`;
+      ctx.lineWidth = 2;
+      roundedRect(ctx, x0, y0, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE, 8);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#384664';
+      ctx.lineWidth = 2;
+      roundedRect(ctx, x0, y0, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE, 8);
       ctx.stroke();
     }
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(sx, sy, SKILL_SLOT_RADIUS, 0, TAU);
-    ctx.stroke();
 
-    // Talent stack count badge on bottom-right
-    const badgeX = sx + SKILL_SLOT_RADIUS * 0.72;
-    const badgeY = sy + SKILL_SLOT_RADIUS * 0.68;
-    ctx.fillStyle = skill.evolved ? PALETTE.gold : PALETTE.hud;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(badgeX, badgeY, 10, 0, TAU);
+    // Compact talent level badge on bottom-right
+    const bx = x0 + SKILL_SLOT_SIZE - 16;
+    const by = y0 + SKILL_SLOT_SIZE - 15;
+    ctx.fillStyle = skill.evolved ? PALETTE.gold : PALETTE.ink;
+    roundedRect(ctx, bx, by, 17, 16, 4);
     ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = skill.evolved ? PALETTE.ink : PALETTE.white;
-    ctx.font = `900 11px ${FONT_STACK}`;
+    ctx.fillStyle = skill.evolved ? '#141926' : PALETTE.white;
+    ctx.font = `900 10.5px ${FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(skill.totalTalents + 1), badgeX, badgeY + 0.5);
+    ctx.fillText(String(skill.totalTalents + 1), bx + 8.5, by + 8.5);
+
     ctx.restore();
   }
 
@@ -495,20 +553,22 @@ export function drawHudLayer(
     const cy = layout.WALL_Y - 430;
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = 'rgba(26,26,26,0.88)';
-    roundedRect(ctx, 85, cy - 28, layout.W - 170, world.wave.bannerSub ? 66 : 52, 26);
+    ctx.fillStyle = 'rgba(15, 20, 32, 0.9)';
+    roundedRect(ctx, 88, cy - 28, layout.W - 176, world.wave.bannerSub ? 64 : 50, 8);
     ctx.fill();
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillRect(92, cy - 28, layout.W - 184, 3);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `900 28px ${FONT_STACK}`;
+    ctx.font = `900 26px ${FONT_STACK}`;
     ctx.fillStyle = PALETTE.white;
     ctx.fillText(world.wave.bannerText, layout.W * 0.5, cy - (world.wave.bannerSub ? 6 : 0));
 
     if (world.wave.bannerSub) {
-      ctx.font = `800 14px ${FONT_STACK}`;
+      ctx.font = `800 13.5px ${FONT_STACK}`;
       ctx.fillStyle = PALETTE.gold;
-      ctx.fillText(world.wave.bannerSub, layout.W * 0.5, cy + 20);
+      ctx.fillText(world.wave.bannerSub, layout.W * 0.5, cy + 19);
     }
     ctx.restore();
   }
@@ -518,7 +578,7 @@ export function drawHudLayer(
     const k = clamp(levelUpFlashT / 0.65, 0, 1);
     ctx.save();
     ctx.globalAlpha = k;
-    ctx.font = `900 34px ${FONT_STACK}`;
+    ctx.font = `900 32px ${FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 6;
@@ -535,14 +595,14 @@ export function drawHudLayer(
   if (isLandscape) {
     const hw = 152;
     const hh = 28;
-    ctx.fillStyle = 'rgba(38,38,38,0.82)';
-    roundedRect(ctx, (layout.W - hw) * 0.5, expY + 48, hw, hh, 14);
+    ctx.fillStyle = 'rgba(15, 20, 32, 0.88)';
+    roundedRect(ctx, (layout.W - hw) * 0.5, hudY + 78, hw, hh, 6);
     ctx.fill();
     ctx.fillStyle = PALETTE.gold;
     ctx.font = `800 13px ${FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(STRINGS.orientationHint, layout.W * 0.5, expY + 48 + hh * 0.5);
+    ctx.fillText(STRINGS.orientationHint, layout.W * 0.5, hudY + 78 + hh * 0.5);
   }
 
   ctx.restore();

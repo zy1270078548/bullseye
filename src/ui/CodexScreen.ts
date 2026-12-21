@@ -4,6 +4,7 @@ import { BOSS_IDS, getMonsterDef, REGULAR_MONSTER_IDS } from '../data/monsters';
 import { getStageDef } from '../data/stages';
 import { getMonsterPortraitUrl } from '../render/spriteCache';
 import type { Element, MonsterDef, MonsterId } from '../sim/types';
+import { pxIcon } from './pixelIcons';
 
 type CodexTab = 'stage' | 'regular' | 'boss';
 
@@ -111,7 +112,7 @@ export class CodexScreen {
     this.el.innerHTML = `
       <div class="modal-panel codex-panel">
         <div class="sheet-top">
-          <button type="button" class="btn small" data-action="close">返回</button>
+          <button type="button" class="btn small" data-action="close">${pxIcon('back', 14)} 返回</button>
           <div class="sheet-title">怪物图鉴</div>
           <div style="width:68px"></div>
         </div>
@@ -227,7 +228,7 @@ export class CodexScreen {
         </div>
         <div class="codex-info">
           <div class="codex-head">
-            <span class="codex-name">${isBoss ? '👑 ' : ''}${def.name}</span>
+            <span class="codex-name">${isBoss ? `${pxIcon('crown', 14)} ` : ''}${def.name}</span>
             <span class="codex-hp-num">基础HP ${def.hp}</span>
           </div>
           <div class="codex-bars">

@@ -7,16 +7,13 @@ import {
 import type { SaveManager } from '../meta/save';
 import { getCachedIconDataUrl } from '../render/icons';
 import type { SkillId } from '../sim/types';
+import { pxIcon } from './pixelIcons';
 
 export interface SpellbookScreenHandlers {
   onBack: () => void;
   onUpgraded: () => void;
 }
 
-/**
- * Meta Spellbook screen (06 §2): upgrade skill books Lv1..Lv5 with coins (or Stage 1 free gift)
- * to unlock higher talent tiers (Tier <= Lv) and +8%/lv skill damage.
- */
 export class SpellbookScreen {
   readonly el: HTMLDivElement;
   private readonly save: SaveManager;
@@ -34,12 +31,12 @@ export class SpellbookScreen {
     this.el.innerHTML = `
       <div class="stage-shell">
         <div class="sheet-top">
-          <button type="button" class="btn small" data-action="back">返回</button>
+          <button type="button" class="btn small" data-action="back">${pxIcon('back', 14)} 返回</button>
           <div class="sheet-title">法术书</div>
-          <div class="currency-pill" data-role="currency">🪙 0</div>
+          <div class="currency-pill" data-role="currency">${pxIcon('coin', 15)} 0</div>
         </div>
         <div class="gift-banner" data-role="gift" style="display:none">
-          🎁 第 1 关首通赠礼：任选 1 本 Lv.1 法术书免费升至 Lv.2！
+          ${pxIcon('gift', 15)} 第 1 关首通赠礼：任选 1 本 Lv.1 法术书免费升至 Lv.2
         </div>
         <div class="meta-hint">法术书等级决定局内可刷出的词条最高层级（Lv.n 解锁 T1~Tn），每级额外提升该技能伤害 +8%。</div>
         <div class="meta-list" data-role="list"></div>
@@ -80,8 +77,8 @@ export class SpellbookScreen {
   private render(): void {
     const cur = this.save.current;
     const hasGift = this.save.hasFreeStage1SpellbookGift();
-    this.currencyEl.textContent = `🪙 ${cur.coins}`;
-    this.giftEl.style.display = hasGift ? 'block' : 'none';
+    this.currencyEl.innerHTML = `${pxIcon('coin', 15)} ${cur.coins}`;
+    this.giftEl.style.display = hasGift ? 'flex' : 'none';
 
     this.listEl.innerHTML = ALL_SKILLS.map((def) => {
       const lv = cur.spellbook[def.id] ?? 0;
@@ -95,7 +92,7 @@ export class SpellbookScreen {
               <div class="meta-title">${def.name} <span class="meta-lv-tag">未解锁</span></div>
               <div class="meta-desc">通关第 ${def.unlockStage} 关后解锁入池</div>
             </div>
-            <button type="button" class="btn small" disabled>🔒 第${def.unlockStage}关</button>
+            <button type="button" class="btn small" disabled>${pxIcon('lock', 13)} 第${def.unlockStage}关</button>
           </div>
         `;
       }
@@ -109,8 +106,8 @@ export class SpellbookScreen {
       const btnLabel = isMax
         ? '已满级'
         : freeNow
-          ? '🎁 免费升 Lv.2'
-          : `升级 · 🪙${cost}`;
+          ? `${pxIcon('gift', 13)} 免费升 Lv.2`
+          : `${pxIcon('coin', 13)} ${cost}`;
 
       return `
         <div class="meta-card${freeNow ? ' highlight' : ''}">

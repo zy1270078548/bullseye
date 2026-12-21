@@ -136,7 +136,7 @@ describe('M6-3 Procedural BGM, Tutorial Flags & Achievements', () => {
     expect(ids.length + unlockedSet.size).toBe(ACHIEVEMENTS.length);
 
     // Reward formatting check
-    expect(formatAchievementReward(ACHIEVEMENTS[0]!)).toBe('+200🪙');
-    expect(formatAchievementReward(ACHIEVEMENTS[1]!)).toBe('+300🪙 +1💎');
+    expect(formatAchievementReward(ACHIEVEMENTS[0]!)).toBe('+200 金币');
+    expect(formatAchievementReward(ACHIEVEMENTS[1]!)).toBe('+300 金币 +1 符石');
   });
 });

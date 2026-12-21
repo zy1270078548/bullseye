@@ -18,16 +18,15 @@ interface ColorAtlas {
 const GLYPH_CHARS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '万', '★', '+'] as const;
 const BASE_FONT_PX = 32;
 const COLOR_HEX: Record<NumberColorKey, string> = {
-  white: PALETTE.white,
-  gold: PALETTE.gold,
-  hurt: PALETTE.hurt,
-  fire: PALETTE.fire,
-  poison: PALETTE.poison,
+  white: '#f8fafc',
+  gold: '#fde047',
+  hurt: '#f87171',
+  fire: '#fb923c',
+  poison: '#34d399',
 };
 
 /**
- * Pre-rendered outlined digit/symbol sprite atlas (01 §7).
- * Eliminates per-frame fillText + strokeText overhead for floating damage numbers.
+ * Pre-rendered high-contrast outlined digit/symbol sprite atlas for dark-mode battle readability.
  */
 export class NumberAtlas {
   private readonly atlases = new Map<NumberColorKey, ColorAtlas>();
@@ -46,22 +45,19 @@ export class NumberAtlas {
     if (typeof document === 'undefined') return null;
 
     const canvas = document.createElement('canvas');
-    const padX = 6;
-    const cellH = 44;
+    const padX = 7;
+    const cellH = 46;
     const glyphs = new Map<string, GlyphEntry>();
 
-    // Measure each glyph once
     const tmpCtx = canvas.getContext('2d');
     if (!tmpCtx) return null;
     tmpCtx.font = `900 ${BASE_FONT_PX}px ${FONT_STACK}`;
 
     let totalW = 2;
-    const widths: number[] = [];
     for (let i = 0; i < GLYPH_CHARS.length; i++) {
       const ch = GLYPH_CHARS[i]!;
       const adv = Math.ceil(tmpCtx.measureText(ch).width);
       const gw = adv + padX * 2;
-      widths.push(gw);
       glyphs.set(ch, { x: totalW, w: gw, advance: adv });
       totalW += gw + 2;
     }
@@ -75,7 +71,7 @@ export class NumberAtlas {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 6.5;
+    ctx.lineWidth = 7.5;
     ctx.strokeStyle = PALETTE.ink;
     ctx.fillStyle = COLOR_HEX[color];
 
@@ -93,10 +89,6 @@ export class NumberAtlas {
     return atlas;
   }
 
-  /**
-   * Draws `text` centered at (cx, cy) scaled to `fontSize` using cached glyph quads.
-   * Returns false if any character is outside the atlas (caller falls back to fillText).
-   */
   drawCentered(
     ctx: CanvasRenderingContext2D,
     text: string,
@@ -117,7 +109,7 @@ export class NumberAtlas {
     }
 
     const drawH = atlas.cellH * scale;
-    let cursorX = cx - (totalAdvance * scale) * 0.5;
+    let cursorX = cx - totalAdvance * scale * 0.5;
     const drawY = cy - drawH * 0.5;
 
     for (let i = 0; i < text.length; i++) {

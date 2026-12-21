@@ -1,11 +1,11 @@
 import type { Layout } from '../../config/layout';
 import { clamp } from '../../core/math';
-import { drawHeart, drawRune, drawShieldIcon, FONT_STACK, roundedRect } from '../doodle';
+import { drawShieldIcon, FONT_STACK } from '../doodle';
 import { PALETTE } from '../palette';
 
 /**
- * Offscreen-cached stone battlement wall (3 damage tiers: healthy / cracked / critical)
- * plus hit-shake offset and wall HP bar above the battlements.
+ * Offscreen-cached crisp pixel-art stone battlement wall (3 damage tiers: healthy / cracked / critical)
+ * with pixel crenels, flanking turrets, hit-shake, and clean pixel HP/shield bar.
  */
 export class WallLayer {
   private tiers: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement] | null = null;
@@ -45,63 +45,102 @@ export class WallLayer {
       this.cachedH = layout.WALL_H;
     }
 
-    const shakeY = wallHitT > 0 ? Math.sin(wallHitT * 80) * 2.5 : 0;
-    ctx.drawImage(this.tiers[tier], 0, layout.WALL_Y - 2 + shakeY);
+    const shakeY = wallHitT > 0 ? Math.round(Math.sin(wallHitT * 80) * 2.5) : 0;
+    ctx.drawImage(this.tiers[tier], 0, layout.WALL_Y - 10 + shakeY);
 
-    // Wall HP bar sits cleanly along top edge of wall
+    // Wall HP bar integrated neatly on top of battlement
     this.drawHpBar(ctx, layout, hp, maxHp, ratio, shakeY, shield);
   }
 
   private buildTier(w: number, h: number, tier: 0 | 1 | 2): HTMLCanvasElement {
-    const pad = 2;
+    const topCrenel = 10;
+    const bottomShadow = 6;
     const canvas = document.createElement('canvas');
     canvas.width = w;
-    canvas.height = h + pad * 2;
+    canvas.height = h + topCrenel + bottomShadow;
     const c = canvas.getContext('2d');
     if (!c) return canvas;
+    c.imageSmoothingEnabled = false;
 
-    const y0 = pad;
-    c.fillStyle = '#fbfbf9';
+    const p = 3; // 3px crisp pixel unit
+    const y0 = topCrenel;
+
+    // 1. Main wall body fill
+    c.fillStyle = '#3b4760';
     c.fillRect(0, y0, w, h);
 
-    c.strokeStyle = PALETTE.ink;
-    c.lineWidth = 3.5;
-    c.strokeRect(1.5, y0 + 0.5, w - 3, h);
+    // 2. Top dark outline + stone bevel highlight
+    c.fillStyle = PALETTE.ink;
+    c.fillRect(0, y0, w, p);
+    c.fillRect(0, y0 + h - p, w, p);
+    c.fillStyle = '#647599';
+    c.fillRect(0, y0 + p, w, p);
+    c.fillStyle = '#273042';
+    c.fillRect(0, y0 + h - p * 2, w, p);
 
-    c.lineWidth = 2.4;
-    const blocks = 10;
-    const bw = w / blocks;
-    for (let i = 0; i < blocks; i++) {
-      const bx = i * bw;
-      if (i > 0) {
-        c.beginPath();
-        c.moveTo(bx, y0 + 4);
-        c.lineTo(bx, y0 + h - 4);
-        c.stroke();
+    // 3. Staggered pixel stone bricks across wall
+    const brickW = 24;
+    const brickH = 12;
+    for (let row = 0; row < 3; row++) {
+      const by = y0 + p * 2 + row * brickH;
+      const off = (row % 2) * 12;
+      c.fillStyle = '#202736';
+      c.fillRect(0, by + brickH - p, w, p);
+      for (let bx = -12 + off; bx < w; bx += brickW) {
+        c.fillStyle = (bx + row * 7) % 3 === 0 ? '#495875' : '#3d4a64';
+        c.fillRect(bx + p, by, brickW - p, brickH - p);
+        c.fillStyle = '#5a6b8c';
+        c.fillRect(bx + p, by, brickW - p * 2, p);
+        c.fillStyle = '#202736';
+        c.fillRect(bx, by, p, brickH);
       }
-      drawRune(c, bx + bw * 0.5, y0 + h * 0.52, 10.5, i);
     }
 
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.moveTo(0, y0 + 6);
-    c.lineTo(w, y0 + 6);
-    c.stroke();
+    // 4. Repeating battlements / crenels along top edge
+    for (let cx = 6; cx < w - 12; cx += 36) {
+      c.fillStyle = PALETTE.ink;
+      c.fillRect(cx - p, 0, 24 + p * 2, topCrenel + p);
+      c.fillStyle = '#5a6b8c';
+      c.fillRect(cx, p, 24, topCrenel);
+      c.fillStyle = '#7c8fb5';
+      c.fillRect(cx, p, 24, p);
+    }
 
+    // 5. Two flanking stone mini-turrets framing the center HP bar (like concept art!)
+    for (const tx of [126, w - 168]) {
+      const tw = 42;
+      c.fillStyle = PALETTE.ink;
+      c.fillRect(tx - p, 0, tw + p * 2, h + topCrenel);
+      c.fillStyle = '#4a5977';
+      c.fillRect(tx, p, tw, h + topCrenel - p * 2);
+      c.fillStyle = '#7c8fb5';
+      c.fillRect(tx, p, tw, p * 2);
+      c.fillStyle = '#2d374c';
+      c.fillRect(tx + tw - p * 2, p * 3, p * 2, h + topCrenel - p * 4);
+      // Narrow pixel arrow slit
+      c.fillStyle = '#111622';
+      c.fillRect(tx + 18, y0 + 10, 6, 18);
+    }
+
+    // 6. Drop shadow beneath wall onto wizard courtyard
+    c.fillStyle = 'rgba(0,0,0,0.42)';
+    c.fillRect(0, y0 + h, w, bottomShadow);
+
+    // 7. Damage cracks (tier 1 & tier 2)
     if (tier >= 1) {
-      c.lineWidth = 2.5;
-      c.lineCap = 'round';
-      c.lineJoin = 'round';
-      const cracks = tier === 2 ? 8 : 4;
+      const cracks = tier === 2 ? 9 : 4;
       for (let i = 0; i < cracks; i++) {
-        const cx = 40 + ((i * 137) % 450);
-        const cy = y0 + 8 + ((i * 29) % 20);
-        c.beginPath();
-        c.moveTo(cx, cy);
-        c.lineTo(cx + 9, cy + 7);
-        c.lineTo(cx + 3, cy + 14);
-        c.lineTo(cx + 13, cy + 19);
-        c.stroke();
+        const cx = Math.round((36 + ((i * 127) % (w - 72))) / p) * p;
+        const cy = y0 + p * 2 + ((i * 15) % 15);
+        c.fillStyle = '#0c1018';
+        c.fillRect(cx, cy, p * 2, p);
+        c.fillRect(cx + p, cy + p, p * 2, p);
+        c.fillRect(cx, cy + p * 2, p * 2, p);
+        c.fillRect(cx + p, cy + p * 3, p * 2, p);
+        if (tier === 2) {
+          c.fillStyle = '#ef4444';
+          c.fillRect(cx + p, cy + p, p, p);
+        }
       }
     }
 
@@ -117,43 +156,49 @@ export class WallLayer {
     shakeY: number,
     shield: number,
   ): void {
-    const barW = 220;
+    const barW = 200;
     const barH = 14;
-    const x = (layout.W - barW) * 0.5;
-    const y = layout.WALL_Y - 19 + shakeY;
+    const x = Math.round((layout.W - barW) * 0.5);
+    const y = Math.round(layout.WALL_Y + 14 + shakeY);
 
     ctx.save();
-    ctx.fillStyle = PALETTE.white;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2.4;
-    roundedRect(ctx, x, y, barW, barH, 7);
-    ctx.fill();
-    ctx.stroke();
+    // Crisp dark pixel frame
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillRect(x - 2, y - 2, barW + 4, barH + 4);
+    ctx.fillStyle = '#151b28';
+    ctx.fillRect(x, y, barW, barH);
 
+    // Health fill (emerald -> gold -> red)
     if (ratio > 0) {
-      ctx.fillStyle = PALETTE.hurt;
-      roundedRect(ctx, x + 2, y + 2, Math.max(4, (barW - 4) * ratio), barH - 4, 5);
-      ctx.fill();
+      const fillW = Math.max(3, Math.round(barW * ratio));
+      const mainCol = ratio > 0.5 ? '#4ade80' : ratio > 0.25 ? '#fbbf24' : '#ef4444';
+      const hiCol = ratio > 0.5 ? '#86efac' : ratio > 0.25 ? '#fde047' : '#f87171';
+      ctx.fillStyle = mainCol;
+      ctx.fillRect(x, y, fillW, barH);
+      ctx.fillStyle = hiCol;
+      ctx.fillRect(x, y, fillW, 3);
     }
 
+    // Shield overlay bar + crisp shield icon
     if (shield > 0 && maxHp > 0) {
       const shRatio = clamp(shield / maxHp, 0, 1);
-      ctx.fillStyle = 'rgba(108,210,255,0.92)';
-      roundedRect(ctx, x + 2, y + 2, Math.max(4, (barW - 4) * shRatio), barH - 4, 5);
-      ctx.fill();
-      drawShieldIcon(ctx, x - 34, y + barH * 0.5, 8.5);
+      const shW = Math.max(3, Math.round(barW * shRatio));
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
+      ctx.fillRect(x, y, shW, barH);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(x, y, shW, 3);
+      drawShieldIcon(ctx, x - 14, y + barH * 0.5, 8.5);
     }
 
-    drawHeart(ctx, x - 16, y + barH * 0.5, 8.5, PALETTE.hurt);
-
-    ctx.font = `900 12px ${FONT_STACK}`;
+    // Clean crisp HP numbers
+    ctx.font = `900 11px ${FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = 3;
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineJoin = 'round';
-    const shTxt = shield > 0 ? ` +🛡${Math.ceil(shield)}` : '';
-    const text = `${Math.ceil(hp)} / ${Math.ceil(maxHp)}${shTxt}`;
+    const shTxt = shield > 0 ? ` +${Math.ceil(shield)}` : '';
+    const text = `${Math.ceil(hp)}/${Math.ceil(maxHp)}${shTxt}`;
     ctx.strokeText(text, x + barW * 0.5, y + barH * 0.5 + 0.5);
     ctx.fillStyle = PALETTE.white;
     ctx.fillText(text, x + barW * 0.5, y + barH * 0.5 + 0.5);

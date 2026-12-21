@@ -1,15 +1,13 @@
 import { META_TALENTS } from '../data/upgrades';
 import type { SaveManager } from '../meta/save';
 import type { MetaTalentId } from '../sim/types';
+import { pxIcon } from './pixelIcons';
 
 export interface TalentsScreenHandlers {
   onBack: () => void;
   onUpgraded: () => void;
 }
 
-/**
- * Meta Permanent Talents screen (06 §3): all 8 permanent upgrades with escalating gold cost.
- */
 export class TalentsScreen {
   readonly el: HTMLDivElement;
   private readonly save: SaveManager;
@@ -27,11 +25,11 @@ export class TalentsScreen {
     this.el.innerHTML = `
       <div class="stage-shell">
         <div class="sheet-top">
-          <button type="button" class="btn small" data-action="back">返回</button>
+          <button type="button" class="btn small" data-action="back">${pxIcon('back', 14)} 返回</button>
           <div class="sheet-title">永久天赋</div>
-          <div class="currency-pill" data-role="currency">🪙 0</div>
+          <div class="currency-pill" data-role="currency">${pxIcon('coin', 15)} 0</div>
         </div>
-        <div class="meta-hint" data-role="power">当前总战力：0（法术书总等级 + 天赋总等级）</div>
+        <div class="meta-hint" data-role="power">当前总战力：0</div>
         <div class="meta-list" data-role="list"></div>
       </div>
     `;
@@ -69,8 +67,8 @@ export class TalentsScreen {
 
   private render(): void {
     const cur = this.save.current;
-    this.currencyEl.textContent = `🪙 ${cur.coins}`;
-    this.powerEl.textContent = `当前总战力：${this.save.getPlayerPower()}（法术书总等级 + 天赋总等级）`;
+    this.currencyEl.innerHTML = `${pxIcon('coin', 15)} ${cur.coins}`;
+    this.powerEl.innerHTML = `${pxIcon('sword', 14)} 当前总战力：<strong>${this.save.getPlayerPower()}</strong>（法术书 + 天赋 + 宝石）`;
 
     this.listEl.innerHTML = META_TALENTS.map((def) => {
       const lv = cur.talents[def.id] ?? 0;
@@ -91,7 +89,7 @@ export class TalentsScreen {
               <span class="meta-lv-tag">Lv.${lv}/${def.maxLevel}</span>
             </div>
             <div class="meta-desc">${def.desc} · 当前 <strong>${totalVal}</strong></div>
-            <div class="dmg-bar-track" style="height:7px;margin-top:2px">
+            <div class="dmg-bar-track" style="height:7px;margin-top:4px">
               <div class="dmg-bar-fill" style="width:${pct}%"></div>
             </div>
           </div>
@@ -100,7 +98,7 @@ export class TalentsScreen {
             class="btn small${canAfford ? ' primary' : ''}"
             data-upgrade-talent="${def.id}"
             ${isMax || !canAfford ? 'disabled' : ''}
-          >${isMax ? '已满级' : `🪙 ${cost}`}</button>
+          >${isMax ? '已满级' : `${pxIcon('coin', 13)} ${cost}`}</button>
         </div>
       `;
     }).join('');

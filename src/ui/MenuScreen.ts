@@ -1,6 +1,7 @@
 import { getStageDef } from '../data/stages';
 import { STRINGS } from '../data/strings.zh';
 import type { SaveManager } from '../meta/save';
+import { pxIcon } from './pixelIcons';
 
 export interface MenuScreenHandlers {
   onResumeRun: () => void;
@@ -27,30 +28,29 @@ export class MenuScreen {
     this.el.innerHTML = `
       <div class="menu-box">
         <div class="menu-currency-bar" data-role="currency">
-          <span>🪙 0</span>
-          <span>💎 0</span>
-          <span>⚔ 战力 5</span>
+          <span class="cur-item">${pxIcon('coin', 16)} 0</span>
+          <span class="cur-item">${pxIcon('gem', 16)} 0</span>
+          <span class="cur-item">${pxIcon('sword', 16)} 战力 5</span>
         </div>
         <div class="ink-title"><span>${STRINGS.title}</span></div>
-        <div class="menu-sub">黑白涂鸦 · 竖屏肉鸽塔防 · 自动施法</div>
-        <button class="btn primary" data-action="resume-run" style="display:none">继续上局</button>
-        <button class="btn primary" data-action="quick-start">开始游戏 · 第1关 翠绿草原</button>
+        <div class="menu-sub">像素暗黑塔防 · 肉鸽构筑 · 自动施法</div>
+        <button type="button" class="btn primary" data-action="resume-run" style="display:none">继续上局</button>
+        <button type="button" class="btn primary" data-action="quick-start">${pxIcon('play', 16)} 开始游戏 · 第1关</button>
         <div class="menu-grid-btns cols-4">
-          <button class="btn small" data-action="stages">🗺 关卡</button>
-          <button class="btn small" data-action="spellbook">📕 法术书</button>
-          <button class="btn small" data-action="talents">⚡ 天赋</button>
-          <button class="btn small" data-action="gems">💎 宝石</button>
+          <button type="button" class="btn small nav-tile" data-action="stages">${pxIcon('stage', 18)}<span>关卡</span></button>
+          <button type="button" class="btn small nav-tile" data-action="spellbook">${pxIcon('book', 18)}<span>法术书</span></button>
+          <button type="button" class="btn small nav-tile" data-action="talents">${pxIcon('talent', 18)}<span>天赋</span></button>
+          <button type="button" class="btn small nav-tile" data-action="gems">${pxIcon('gem', 18)}<span>宝石</span></button>
         </div>
         <div class="menu-grid-btns cols-3">
-          <button class="btn small" data-action="codex">📖 图鉴</button>
-          <button class="btn small" data-action="achievements">🏆 成就</button>
-          <button class="btn small" data-action="settings">⚙ 设置</button>
+          <button type="button" class="btn small" data-action="codex">${pxIcon('codex', 16)} 图鉴</button>
+          <button type="button" class="btn small" data-action="achievements">${pxIcon('trophy', 16)} 成就</button>
+          <button type="button" class="btn small" data-action="settings">${pxIcon('settings', 16)} 设置</button>
         </div>
         <div class="menu-tips">
-          <div>· 战局结算获金币与符石，升级法术书解锁高阶词条与流派进化</div>
-          <div>· 13 技能 · 6 元素融合 · 28 符文宝石 · 30 关 · 10 阶苦难 + 无尽</div>
+          <div>13 技能 · 6 元素融合 · 28 符文宝石 · 30 关 · 10 阶苦难 + 无尽</div>
         </div>
-        <div class="menu-footer">同人学习作品 · 仅供学习 · 不商用 · 离线可玩</div>
+        <div class="menu-footer">同人学习作品 · 零内购 · 离线可玩</div>
       </div>
     `;
 
@@ -79,24 +79,25 @@ export class MenuScreen {
     const snap = save.getRunSnapshot();
     const power = save.getPlayerPower();
     this.currencyBar.innerHTML = `
-      <span>🪙 ${cur.coins}</span>
-      <span>💎 ${cur.runestones}</span>
-      <span>⚔ 战力 ${power}</span>
+      <span class="cur-item">${pxIcon('coin', 16)} ${cur.coins}</span>
+      <span class="cur-item">${pxIcon('gem', 16)} ${cur.runestones}</span>
+      <span class="cur-item">${pxIcon('sword', 16)} 战力 ${power}</span>
     `;
 
-    this.bookBtn.textContent = save.hasFreeStage1SpellbookGift() ? '📕 法术书 🎁' : '📕 法术书';
+    const hasGift = save.hasFreeStage1SpellbookGift();
+    this.bookBtn.innerHTML = `${pxIcon('book', 18)}<span>法术书</span>${hasGift ? `<span class="gift-dot">${pxIcon('gift', 12)}</span>` : ''}`;
 
     const st = getStageDef(currentStageId);
     if (snap) {
       const snapStage = getStageDef(snap.endless ? 0 : snap.stage);
-      this.resumeBtn.textContent = `继续上局（${snapStage.shortName} · 第 ${snap.wave} 波）`;
+      this.resumeBtn.innerHTML = `${pxIcon('play', 16)} 继续上局（${snapStage.shortName} · 第 ${snap.wave} 波）`;
       this.resumeBtn.style.display = 'inline-flex';
       this.startBtn.classList.remove('primary');
-      this.startBtn.textContent = `开始新局 · ${st.shortName}`;
+      this.startBtn.innerHTML = `开始新局 · ${st.shortName}`;
     } else {
       this.resumeBtn.style.display = 'none';
       this.startBtn.classList.add('primary');
-      this.startBtn.textContent = `开始游戏 · ${st.name}`;
+      this.startBtn.innerHTML = `${pxIcon('play', 16)} 开始游戏 · ${st.name}`;
     }
     this.el.classList.add('show');
   }

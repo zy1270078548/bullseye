@@ -1,19 +1,20 @@
 import { GEM_CRAFT_COUNT, GEM_RARITIES, GEM_RARITY_META, GEMS } from '../data/upgrades';
 import type { GemPresetIndex, SaveManager } from '../meta/save';
 import type { GemId, GemRarity } from '../sim/types';
+import { pxIcon } from './pixelIcons';
 
 export interface GemsScreenHandlers {
   onBack: () => void;
   onChanged: () => void;
 }
 
-/**
- * Meta Gems screen (06 §4 + Phase C):
- * - 3 Loadout Presets (方案 1/2/3)
- * - 28 Gems across 4 Rarities (普通 / 稀有 / 史诗 / 传说)
- * - 3-to-1 single crafting + one-click "一键合成"
- * - Direct Runestone craft (5 Runestones -> Rare copy) for deterministic unlock
- */
+const DARK_RARITY_STYLE: Readonly<Record<GemRarity, { fg: string; bg: string }>> = {
+  common: { fg: '#cbd5e1', bg: 'rgba(148,163,184,0.16)' },
+  rare: { fg: '#38bdf8', bg: 'rgba(56,189,248,0.18)' },
+  epic: { fg: '#c084fc', bg: 'rgba(192,132,252,0.2)' },
+  legendary: { fg: '#ffd166', bg: 'rgba(255,209,102,0.22)' },
+};
+
 export class GemsScreen {
   readonly el: HTMLDivElement;
   private readonly save: SaveManager;
@@ -32,9 +33,9 @@ export class GemsScreen {
     this.el.innerHTML = `
       <div class="stage-shell">
         <div class="sheet-top">
-          <button type="button" class="btn small" data-action="back">返回</button>
+          <button type="button" class="btn small" data-action="back">${pxIcon('back', 14)} 返回</button>
           <div class="sheet-title">符文宝石</div>
-          <div class="currency-pill" data-role="currency">💎 0</div>
+          <div class="currency-pill" data-role="currency">${pxIcon('gem', 15)} 0</div>
         </div>
         <div class="gem-toolbar" data-role="toolbar"></div>
         <div class="meta-hint" data-role="slots">已装备：0 / 1 槽</div>
@@ -98,7 +99,7 @@ export class GemsScreen {
       if (equipBtn && !equipBtn.disabled) {
         const gid = equipBtn.dataset.equipGem as GemId;
         const rarity = equipBtn.dataset.equipRarity as GemRarity | undefined;
-        if (this.save.toggleEquipGem(gid, rarity)) {
+        if (this.save.toggleEquipGem(gid, rarity || undefined)) {
           this.handlers.onChanged();
           this.render();
         }
@@ -123,7 +124,7 @@ export class GemsScreen {
     const activePreset = this.save.getActivePresetIndex();
     const activeEntries = this.save.getActiveGemEntries();
 
-    this.currencyEl.textContent = `💎 ${cur.runestones}`;
+    this.currencyEl.innerHTML = `${pxIcon('gem', 15)} ${cur.runestones}`;
 
     const hasAnyFuseable = cur.gems.bag.some(
       (b) => b.rarity !== 'legendary' && b.count >= GEM_CRAFT_COUNT,
@@ -137,7 +138,7 @@ export class GemsScreen {
           )
           .join('')}
       </div>
-      <button type="button" class="btn small${hasAnyFuseable ? ' primary' : ''}" data-action="fuse-all" ${hasAnyFuseable ? '' : 'disabled'}>✨ 一键3合1</button>
+      <button type="button" class="btn small${hasAnyFuseable ? ' primary' : ''}" data-action="fuse-all" ${hasAnyFuseable ? '' : 'disabled'}>${pxIcon('forge', 14)} 一键3合1</button>
     `;
 
     this.slotsEl.textContent = `方案 ${activePreset + 1} 已装备：${activeEntries.length} / ${maxSlots} 槽（通关掉落宝石，同品质 3合1 升阶，随时免费切换）`;
@@ -149,15 +150,15 @@ export class GemsScreen {
       const equipped = equippedRarity !== null;
       const canUnlockStage = this.save.isGemUnlockable(def.id);
 
-      // Show owned counts across rarities + find first fuseable rarity
       let fuseableRarity: GemRarity | null = null;
       const bagBadges: string[] = [];
       for (const r of GEM_RARITIES) {
         const cnt = this.save.getGemBagCount(def.id, r);
         if (cnt > 0) {
           const rm = GEM_RARITY_META[r];
+          const ds = DARK_RARITY_STYLE[r];
           bagBadges.push(
-            `<span class="gem-rarity-chip" style="background:${rm.bg};color:${rm.color};border-color:${rm.color}">${rm.label}×${cnt}</span>`,
+            `<span class="gem-rarity-chip" style="background:${ds.bg};color:${ds.fg}">${rm.label}×${cnt}</span>`,
           );
           if (!fuseableRarity && this.save.canFuseGem(def.id, r)) {
             fuseableRarity = r;
@@ -168,7 +169,7 @@ export class GemsScreen {
       const actionButtons: string[] = [];
       if (fuseableRarity) {
         actionButtons.push(
-          `<button type="button" class="btn small primary" data-fuse-gem="${def.id}" data-fuse-rarity="${fuseableRarity}">升阶</button>`,
+          `<button type="button" class="btn small primary" data-fuse-gem="${def.id}" data-fuse-rarity="${fuseableRarity}">${pxIcon('forge', 12)} 升阶</button>`,
         );
       }
 
@@ -179,7 +180,7 @@ export class GemsScreen {
         const label = canUpgradeEquipped
           ? `换${GEM_RARITY_META[highestRarity].label}`
           : equipped
-            ? '✓ 已装备'
+            ? `${pxIcon('check', 13)} 已装备`
             : slotsFull
               ? '槽位已满'
               : '装备';
@@ -194,7 +195,7 @@ export class GemsScreen {
         `);
       } else if (!canUnlockStage) {
         actionButtons.push(
-          `<button type="button" class="btn small" disabled>🔒 第${def.unlockStage}关</button>`,
+          `<button type="button" class="btn small" disabled>${pxIcon('lock', 12)} 第${def.unlockStage}关</button>`,
         );
       } else {
         const canBuy = cur.runestones >= def.costRunestones;
@@ -204,7 +205,7 @@ export class GemsScreen {
             class="btn small${canBuy ? ' primary' : ''}"
             data-unlock-gem="${def.id}"
             ${canBuy ? '' : 'disabled'}
-          >解锁 💎${def.costRunestones}</button>
+          >解锁 ${pxIcon('gem', 12)}${def.costRunestones}</button>
         `);
       }
 
@@ -212,7 +213,7 @@ export class GemsScreen {
         <div class="meta-card${equipped ? ' highlight' : ''}${!owned && !canUnlockStage ? ' locked' : ''}">
           <div class="meta-info">
             <div class="meta-title">
-              💎 ${def.name}
+              ${pxIcon('gem', 14)} ${def.name}
               <span class="meta-lv-tag">${def.badge}</span>
             </div>
             <div class="meta-desc">${def.desc}</div>

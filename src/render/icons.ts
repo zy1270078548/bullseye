@@ -1,304 +1,153 @@
-import { TAU } from '../core/math';
+import chainUrl from '../assets/icons/chain.png';
+import fireballUrl from '../assets/icons/fireball.png';
+import focusUrl from '../assets/icons/focus.png';
+import fortifyUrl from '../assets/icons/fortify.png';
+import fusionBlazingLogUrl from '../assets/icons/fusion_blazing_log.png';
+import fusionClusterMeteorUrl from '../assets/icons/fusion_cluster_meteor.png';
+import fusionFlameTornadoUrl from '../assets/icons/fusion_flame_tornado.png';
+import fusionFrostThunderUrl from '../assets/icons/fusion_frost_thunder.png';
+import fusionPrismGaleUrl from '../assets/icons/fusion_prism_gale.png';
+import fusionSuperconductUrl from '../assets/icons/fusion_superconduct.png';
+import grenadeUrl from '../assets/icons/grenade.png';
+import hurricaneUrl from '../assets/icons/hurricane.png';
+import iceUrl from '../assets/icons/ice.png';
+import logUrl from '../assets/icons/log.png';
+import meteorUrl from '../assets/icons/meteor.png';
+import missileUrl from '../assets/icons/missile.png';
+import novaUrl from '../assets/icons/nova.png';
+import pulseUrl from '../assets/icons/pulse.png';
+import thunderUrl from '../assets/icons/thunder.png';
+import tornadoUrl from '../assets/icons/tornado.png';
 import type { IconId } from '../sim/types';
 import { PALETTE } from './palette';
 
-type IconDrawer = (c: CanvasRenderingContext2D) => void;
-
-const ICON_DRAWERS: Record<IconId, IconDrawer> = {
-  missile(c) {
-    for (const [dx, dy, rot] of [
-      [-17, 10, -0.5],
-      [0, -8, 0],
-      [17, 10, 0.5],
-    ] as const) {
-      c.save();
-      c.translate(dx, dy);
-      c.rotate(rot);
-      c.beginPath();
-      c.moveTo(0, -20);
-      c.lineTo(9, 8);
-      c.lineTo(0, 2);
-      c.lineTo(-9, 8);
-      c.closePath();
-      c.fillStyle = PALETTE.white;
-      c.fill();
-      c.stroke();
-      c.beginPath();
-      c.moveTo(-3, 10);
-      c.lineTo(0, 18);
-      c.lineTo(3, 10);
-      c.stroke();
-      c.restore();
-    }
-  },
-  fireball(c) {
-    c.beginPath();
-    c.moveTo(0, -25);
-    c.bezierCurveTo(16, -9, 21, 6, 11, 16);
-    c.bezierCurveTo(6, 22, -6, 22, -11, 16);
-    c.bezierCurveTo(-21, 6, -8, -4, -4, -12);
-    c.bezierCurveTo(-2, -6, 2, -10, 0, -25);
-    c.closePath();
-    c.fillStyle = PALETTE.white;
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.moveTo(0, -2);
-    c.bezierCurveTo(8, 6, 8, 14, 0, 16);
-    c.bezierCurveTo(-8, 14, -8, 6, 0, -2);
-    c.fillStyle = PALETTE.ink;
-    c.fill();
-  },
-  ice(c) {
-    c.beginPath();
-    c.moveTo(0, -27);
-    c.lineTo(12, -6);
-    c.lineTo(6, 21);
-    c.lineTo(0, 27);
-    c.lineTo(-6, 21);
-    c.lineTo(-12, -6);
-    c.closePath();
-    c.fillStyle = PALETTE.white;
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.moveTo(0, -27);
-    c.lineTo(0, 27);
-    c.moveTo(-12, -6);
-    c.lineTo(0, 4);
-    c.lineTo(12, -6);
-    c.stroke();
-  },
-  thunder(c) {
-    c.beginPath();
-    c.moveTo(7, -27);
-    c.lineTo(-13, 3);
-    c.lineTo(-1, 3);
-    c.lineTo(-7, 27);
-    c.lineTo(15, -4);
-    c.lineTo(2, -4);
-    c.closePath();
-    c.fillStyle = PALETTE.white;
-    c.fill();
-    c.stroke();
-  },
-  log(c) {
-    c.beginPath();
-    c.moveTo(-26, -12);
-    c.lineTo(12, -12);
-    c.lineTo(12, 12);
-    c.lineTo(-26, 12);
-    c.quadraticCurveTo(-31, 0, -26, -12);
-    c.closePath();
-    c.fillStyle = PALETTE.white;
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.ellipse(12, 0, 9, 12, 0, 0, TAU);
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.ellipse(12, 0, 4, 6, 0, 0, TAU);
-    c.stroke();
-  },
-  pulse(c) {
-    c.beginPath();
-    c.moveTo(-10, 27);
-    c.lineTo(-5, -11);
-    c.lineTo(5, -11);
-    c.lineTo(10, 27);
-    c.closePath();
-    c.fillStyle = PALETTE.white;
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.moveTo(-15, -16);
-    c.lineTo(0, -29);
-    c.lineTo(15, -16);
-    c.moveTo(-8, -22);
-    c.lineTo(0, -14);
-    c.lineTo(8, -22);
-    c.stroke();
-  },
-  focus(c) {
-    c.beginPath();
-    c.moveTo(-25, -20);
-    c.lineTo(2, -3);
-    c.moveTo(25, -20);
-    c.lineTo(2, -3);
-    c.moveTo(-27, 8);
-    c.lineTo(2, 0);
-    c.moveTo(27, 8);
-    c.lineTo(2, 0);
-    c.stroke();
-    c.beginPath();
-    c.arc(4, 2, 9, 0, TAU);
-    c.fillStyle = PALETTE.white;
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.arc(4, 2, 3.2, 0, TAU);
-    c.fillStyle = PALETTE.ink;
-    c.fill();
-  },
-  nova(c) {
-    const n = 12;
-    c.beginPath();
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU - Math.PI / 2;
-      const rr = i % 2 ? 10 : 25;
-      const x = Math.cos(a) * rr;
-      const y = Math.sin(a) * rr;
-      if (i === 0) c.moveTo(x, y);
-      else c.lineTo(x, y);
-    }
-    c.closePath();
-    c.fillStyle = PALETTE.white;
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.arc(0, 0, 5, 0, TAU);
-    c.fillStyle = PALETTE.ink;
-    c.fill();
-  },
-  chain(c) {
-    c.beginPath();
-    c.moveTo(-25, -15);
-    c.lineTo(-12, 3);
-    c.lineTo(-4, -10);
-    c.lineTo(4, 9);
-    c.lineTo(12, -6);
-    c.lineTo(25, 11);
-    c.stroke();
-    for (const [x, y] of [
-      [-25, -15],
-      [25, 11],
-    ] as const) {
-      c.beginPath();
-      c.arc(x, y, 4.5, 0, TAU);
-      c.fillStyle = PALETTE.white;
-      c.fill();
-      c.stroke();
-    }
-  },
-  meteor(c) {
-    c.beginPath();
-    c.moveTo(6, -21);
-    c.lineTo(21, -8);
-    c.lineTo(16, 10);
-    c.lineTo(0, 18);
-    c.lineTo(-14, 8);
-    c.lineTo(-12, -8);
-    c.closePath();
-    c.fillStyle = PALETTE.white;
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.moveTo(-14, -2);
-    c.lineTo(-27, -14);
-    c.moveTo(-8, 12);
-    c.lineTo(-23, 14);
-    c.moveTo(2, -18);
-    c.lineTo(-7, -28);
-    c.stroke();
-  },
-  tornado(c) {
-    for (let i = 0; i < 4; i++) {
-      const yy = -20 + i * 12;
-      const ww = 23 - i * 5;
-      c.beginPath();
-      c.moveTo(-ww, yy);
-      c.quadraticCurveTo(0, yy + 9, ww, yy);
-      c.stroke();
-    }
-    c.beginPath();
-    c.moveTo(0, -23);
-    c.lineTo(0, 27);
-    c.stroke();
-  },
-  grenade(c) {
-    c.beginPath();
-    c.arc(0, 5, 16, 0, TAU);
-    c.fillStyle = PALETTE.white;
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.rect(-5, -20, 10, 8);
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.moveTo(0, -20);
-    c.quadraticCurveTo(10, -31, 19, -25);
-    c.stroke();
-    c.beginPath();
-    c.arc(21, -25, 3.5, 0, TAU);
-    c.fillStyle = PALETTE.ink;
-    c.fill();
-  },
-  hurricane(c) {
-    for (const off of [-10, 0, 10]) {
-      c.beginPath();
-      c.arc(0, off, 20, Math.PI * 1.15, Math.PI * 1.85);
-      c.stroke();
-    }
-  },
-  repair(c) {
-    c.beginPath();
-    c.moveTo(0, 20);
-    c.bezierCurveTo(-27, 2, -17, -20, 0, -8);
-    c.bezierCurveTo(17, -20, 27, 2, 0, 20);
-    c.closePath();
-    c.fillStyle = PALETTE.white;
-    c.fill();
-    c.stroke();
-  },
-  fortify(c) {
-    c.beginPath();
-    c.moveTo(0, -24);
-    c.lineTo(20, -14);
-    c.lineTo(17, 10);
-    c.lineTo(0, 25);
-    c.lineTo(-17, 10);
-    c.lineTo(-20, -14);
-    c.closePath();
-    c.fillStyle = PALETTE.white;
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.moveTo(0, -10);
-    c.lineTo(0, 10);
-    c.moveTo(-10, 0);
-    c.lineTo(10, 0);
-    c.stroke();
-  },
-  star(c) {
-    c.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * TAU - Math.PI / 2;
-      const rr = i % 2 ? 11 : 26;
-      const x = Math.cos(a) * rr;
-      const y = Math.sin(a) * rr;
-      if (i === 0) c.moveTo(x, y);
-      else c.lineTo(x, y);
-    }
-    c.closePath();
-    c.fillStyle = PALETTE.white;
-    c.fill();
-    c.stroke();
-  },
+/**
+ * Bundled 96x96 modern dark indie pixel-art icons (13 skills + 6 element fusions + fortify shield).
+ */
+export const ICON_ASSET_URLS: Partial<Record<IconId, string>> = {
+  missile: missileUrl,
+  fireball: fireballUrl,
+  ice: iceUrl,
+  thunder: thunderUrl,
+  log: logUrl,
+  pulse: pulseUrl,
+  focus: focusUrl,
+  nova: novaUrl,
+  chain: chainUrl,
+  meteor: meteorUrl,
+  tornado: tornadoUrl,
+  grenade: grenadeUrl,
+  hurricane: hurricaneUrl,
+  fusion_flame_tornado: fusionFlameTornadoUrl,
+  fusion_superconduct: fusionSuperconductUrl,
+  fusion_blazing_log: fusionBlazingLogUrl,
+  fusion_prism_gale: fusionPrismGaleUrl,
+  fusion_frost_thunder: fusionFrostThunderUrl,
+  fusion_cluster_meteor: fusionClusterMeteorUrl,
+  fortify: fortifyUrl,
 };
 
+const loadedImages = new Map<IconId, HTMLImageElement>();
 const iconCanvasCache = new Map<string, HTMLCanvasElement>();
 const iconDataUrlCache = new Map<string, string>();
 
+function ensurePreloaded(id: IconId): HTMLImageElement | null {
+  const url = ICON_ASSET_URLS[id];
+  if (!url || typeof Image === 'undefined') return null;
+  let img = loadedImages.get(id);
+  if (img) return img;
+  img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    // Evict any placeholder canvases for this icon so next frame blits the loaded pixel art
+    for (const key of iconCanvasCache.keys()) {
+      if (key.startsWith(`${id}:`)) {
+        const c = iconCanvasCache.get(key);
+        if (c) {
+          c.width = 0;
+          c.height = 0;
+        }
+        iconCanvasCache.delete(key);
+      }
+    }
+  };
+  img.src = url;
+  loadedImages.set(id, img);
+  return img;
+}
+
+/** Kick off eager browser preload for all 20 pixel-art skill & fusion icons. */
+export function preloadSkillIcons(): void {
+  if (typeof Image === 'undefined') return;
+  for (const id of Object.keys(ICON_ASSET_URLS) as IconId[]) {
+    ensurePreloaded(id);
+  }
+}
+
+/**
+ * Clean dark-pixel procedural fallback drawn onto a 16x16 logical pixel grid.
+ * Used for `repair` / `star` fallback cards, Node/Vitest tests, and the brief frame before PNGs decode.
+ */
+function drawPixelFallback(ctx: CanvasRenderingContext2D, id: IconId, size: number): void {
+  const u = size / 16;
+  const px = (x: number, y: number, w: number, h: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x * u), Math.round(y * u), Math.ceil(w * u), Math.ceil(h * u));
+  };
+
+  // Matching dark-slate pixel frame
+  px(0, 0, 16, 16, '#1c2436');
+  px(1, 0, 14, 1, '#475569');
+  px(0, 1, 1, 14, '#38445c');
+  px(15, 1, 1, 14, '#38445c');
+  px(1, 15, 14, 1, '#252f45');
+
+  if (id === 'repair') {
+    // Pixel heart + emerald repair cross
+    px(4, 4, 3, 2, '#ef4444');
+    px(9, 4, 3, 2, '#ef4444');
+    px(3, 5, 10, 4, '#ef4444');
+    px(4, 9, 8, 2, '#dc2626');
+    px(6, 11, 4, 2, '#dc2626');
+    px(7, 13, 2, 1, '#b91c1c');
+    px(4, 5, 2, 2, '#fca5a5');
+    // Emerald plus badge
+    px(10, 9, 5, 5, '#0b0f19');
+    px(12, 10, 1, 3, '#34d399');
+    px(11, 11, 3, 1, '#34d399');
+  } else if (id === 'fortify') {
+    px(4, 3, 8, 7, '#22c55e');
+    px(5, 10, 6, 2, '#16a34a');
+    px(6, 12, 4, 2, '#15803d');
+    px(5, 4, 3, 5, '#86efac');
+  } else {
+    // Arcane golden pixel star (`star` & brief PNG loading placeholder)
+    const accent =
+      id === 'fireball' || id === 'meteor' || id === 'fusion_flame_tornado' || id === 'fusion_blazing_log' || id === 'fusion_cluster_meteor'
+        ? PALETTE.fire
+        : id === 'ice' || id === 'nova' || id === 'tornado' || id === 'hurricane' || id === 'fusion_prism_gale'
+          ? PALETTE.ice
+          : id === 'thunder' || id === 'chain' || id === 'fusion_superconduct' || id === 'fusion_frost_thunder'
+            ? PALETTE.volt
+            : PALETTE.gold;
+    px(7, 2, 2, 12, accent);
+    px(2, 7, 12, 2, accent);
+    px(5, 5, 6, 6, accent);
+    px(6, 6, 4, 4, '#fef9c3');
+    px(7, 7, 2, 2, '#ffffff');
+  }
+}
+
 export function drawSkillIcon(ctx: CanvasRenderingContext2D, id: IconId): void {
+  const img = ensurePreloaded(id);
   ctx.save();
-  ctx.lineWidth = 6.5;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.fillStyle = PALETTE.white;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  (ICON_DRAWERS[id] ?? ICON_DRAWERS.star)(ctx);
+  ctx.imageSmoothingEnabled = false;
+  if (img && img.complete && img.naturalWidth > 0) {
+    ctx.drawImage(img, -32, -32, 64, 64);
+  } else {
+    ctx.translate(-32, -32);
+    drawPixelFallback(ctx, id, 64);
+  }
   ctx.restore();
 }
 
@@ -312,10 +161,13 @@ export function getCachedIconCanvas(id: IconId, pxSize: 64 | 128 = 64): HTMLCanv
   canvas.height = pxSize;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.translate(pxSize * 0.5, pxSize * 0.5);
-    const s = pxSize / 84;
-    ctx.scale(s, s);
-    drawSkillIcon(ctx, id);
+    ctx.imageSmoothingEnabled = false;
+    const img = ensurePreloaded(id);
+    if (img && img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, 0, 0, pxSize, pxSize);
+    } else {
+      drawPixelFallback(ctx, id, pxSize);
+    }
   }
   iconCanvasCache.set(key, canvas);
   return canvas;
@@ -330,20 +182,21 @@ export function clearIconCanvasCache(): void {
 }
 
 export function getCachedIconDataUrl(id: IconId, pxSize: 64 | 128 = 128): string {
+  // Prefer direct bundled pixel-art PNG asset URL for instant crisp rendering in DOM
+  const assetUrl = ICON_ASSET_URLS[id];
+  if (assetUrl) return assetUrl;
+
   const key = `${id}:${pxSize}`;
   const cached = iconDataUrlCache.get(key);
   if (cached) return cached;
 
-  // Render onto a fresh temporary canvas and release GPU memory right after PNG encoding
   const canvas = document.createElement('canvas');
   canvas.width = pxSize;
   canvas.height = pxSize;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.translate(pxSize * 0.5, pxSize * 0.5);
-    const s = pxSize / 84;
-    ctx.scale(s, s);
-    drawSkillIcon(ctx, id);
+    ctx.imageSmoothingEnabled = false;
+    drawPixelFallback(ctx, id, pxSize);
   }
   const url = canvas.toDataURL('image/png');
   canvas.width = 0;

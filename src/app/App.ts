@@ -610,7 +610,7 @@ export class App {
           this.save.setTutorialFlag('flyingHint', true);
           this.toastBanner.push({
             kind: 'tutorial',
-            title: '🦇 飞行怪来袭！',
+            title: '飞行怪来袭！',
             body: '滚木 / 火球 / 榴弹打不到飞行怪，记得搭配飞弹、冰锥、雷击或激光！',
           });
         }
@@ -650,7 +650,7 @@ export class App {
         this.haptics.levelUp();
         this.toastBanner.push({
           kind: 'achievement',
-          title: `${ev.icon} 战地补给箱 · ${ev.name}`,
+          title: `战地补给箱 · ${ev.name}`,
           body: ev.desc,
           durationMs: 3200,
         });
@@ -660,7 +660,7 @@ export class App {
         this.haptics.bossIntro();
         this.toastBanner.push({
           kind: 'achievement',
-          title: `✨ 元素融合觉醒：${ev.name}`,
+          title: `元素融合觉醒：${ev.name}`,
           body: '双技能融合大招已激活！',
           durationMs: 3500,
         });
@@ -683,7 +683,7 @@ export class App {
           world.stage.id === 1 &&
           !world.stage.endless &&
           !this.save.getTutorialFlag('firstPick')
-            ? '💡 新手提示：点击卡牌学习新技能或强化已有技能'
+            ? '新手提示：点击卡牌学习新技能或强化已有技能'
             : undefined;
         this.choiceOverlay.show(world, ev.offers, firstTut);
       }),
@@ -802,7 +802,7 @@ export class App {
       const a = newly[i]!;
       this.toastBanner.push({
         kind: 'achievement',
-        title: `🏆 成就解锁：${a.name}`,
+        title: `成就解锁：${a.name}`,
         body: `${a.desc}（${formatAchievementReward(a)}）`,
       });
     }

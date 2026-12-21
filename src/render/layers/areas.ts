@@ -1,12 +1,10 @@
 import { clamp, TAU } from '../../core/math';
 import type { Area, WorldReadonlyView } from '../../sim/types';
-import { drawStarSmall } from '../doodle';
 import { PALETTE } from '../palette';
 import type { FxLayer } from './fx';
 
 /**
- * Renders ground-level persistent/warning areas (Layer 3):
- * electric fields, thunder pre-flash, nova rings, fire zones, meteor warnings, tornado base shadows.
+ * Renders ground-level persistent/warning areas (Layer 3) on dark slate dungeon floor.
  */
 export function drawGroundAreasLayer(
   ctx: CanvasRenderingContext2D,
@@ -47,6 +45,7 @@ export function drawTopAreasLayer(
   time: number,
 ): void {
   const areas = world.areas;
+  const hasFlameTornado = world.fusions.has('flame_tornado');
   for (let i = 0; i < areas.length; i++) {
     const a = areas[i]!;
     if (!a.alive) continue;
@@ -56,7 +55,7 @@ export function drawTopAreasLayer(
     } else if (a.kind === 'lightning_orb') {
       drawLightningOrb(ctx, a, time);
     } else if (a.kind === 'tornado') {
-      drawTornadoFunnel(ctx, a, time);
+      drawTornadoFunnel(ctx, a, time, hasFlameTornado);
     } else if (a.kind === 'pulse_beam') {
       drawPulseBeam(ctx, a, world);
     } else if (a.kind === 'pulse_wave') {
@@ -72,25 +71,27 @@ export function drawTopAreasLayer(
 function drawThunderPreFlash(ctx: CanvasRenderingContext2D, a: Area): void {
   const k = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
   ctx.save();
-  ctx.strokeStyle = PALETTE.volt;
+  ctx.strokeStyle = '#c084fc';
   ctx.lineWidth = 3;
-  ctx.globalAlpha = 0.5 + 0.5 * k;
+  ctx.globalAlpha = 0.55 + 0.45 * k;
   ctx.beginPath();
-  ctx.arc(a.x, a.y, 26 * (1 - k * 0.5), 0, TAU);
+  ctx.arc(a.x, a.y, 28 * (1 - k * 0.55), 0, TAU);
   ctx.stroke();
+  ctx.fillStyle = 'rgba(192, 132, 252, 0.22)';
+  ctx.fill();
   ctx.restore();
 }
 
 function drawElectricField(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
   const fade = Math.min(1, (a.duration - a.age) / 0.4);
   ctx.save();
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.8;
-  ctx.fillStyle = 'rgba(255,216,59,0.16)';
+  ctx.globalAlpha = clamp(fade, 0, 1) * 0.85;
+  ctx.fillStyle = 'rgba(168, 85, 247, 0.16)';
   ctx.beginPath();
   ctx.arc(a.x, a.y, a.r, 0, TAU);
   ctx.fill();
 
-  ctx.strokeStyle = PALETTE.ink;
+  ctx.strokeStyle = '#c084fc';
   ctx.lineWidth = 2.4;
   ctx.setLineDash([7, 5]);
   ctx.beginPath();
@@ -98,17 +99,17 @@ function drawElectricField(ctx: CanvasRenderingContext2D, a: Area, time: number)
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Small crackling arcs inside field
-  ctx.strokeStyle = PALETTE.volt;
+  // Crackling bright pixel lightning sparks inside field
+  ctx.strokeStyle = '#fde047';
   ctx.lineWidth = 2;
-  for (let i = 0; i < 3; i++) {
-    const ang = time * 4 + (i * TAU) / 3;
+  for (let i = 0; i < 4; i++) {
+    const ang = time * 4.2 + (i * TAU) / 4;
     const rx = a.x + Math.cos(ang) * a.r * 0.55;
     const ry = a.y + Math.sin(ang) * a.r * 0.55;
     ctx.beginPath();
-    ctx.moveTo(rx - 6, ry - 4);
+    ctx.moveTo(rx - 7, ry - 4);
     ctx.lineTo(rx, ry + 3);
-    ctx.lineTo(rx + 6, ry - 3);
+    ctx.lineTo(rx + 7, ry - 3);
     ctx.stroke();
   }
   ctx.restore();
@@ -119,29 +120,32 @@ function drawChainArc(ctx: CanvasRenderingContext2D, a: Area, fx: FxLayer): void
   for (let i = 0; i < a.segments.length; i++) {
     const seg = a.segments[i]!;
     if (a.age < seg.revealAt) continue;
-    fx.drawJaggedBolt(ctx, seg.x1, seg.y1, seg.x2, seg.y2, fade, a.evolved ? 0.95 : 0.78);
-    drawStarSmall(ctx, seg.x2, seg.y2, 5.5, PALETTE.volt);
+    fx.drawJaggedBolt(ctx, seg.x1, seg.y1, seg.x2, seg.y2, fade, a.evolved ? 1.0 : 0.82);
+    // Crisp pixel impact spark
+    ctx.fillStyle = '#e9d5ff';
+    ctx.fillRect(Math.round(seg.x2 - 4), Math.round(seg.y2 - 4), 8, 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(seg.x2 - 2), Math.round(seg.y2 - 2), 4, 4);
   }
 }
 
 function drawLightningOrb(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
   const fade = Math.min(1, (a.duration - a.age) / 0.35);
+  const pulse = Math.round(Math.sin(time * 18) * 2);
   ctx.save();
   ctx.globalAlpha = clamp(fade, 0, 1);
-  ctx.translate(a.x, a.y);
+  ctx.translate(Math.round(a.x), Math.round(a.y));
 
-  ctx.fillStyle = PALETTE.volt;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 2.8;
-  ctx.beginPath();
-  ctx.arc(0, 0, 14 + Math.sin(time * 18) * 2, 0, TAU);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = PALETTE.white;
-  ctx.beginPath();
-  ctx.arc(0, 0, 6.5, 0, TAU);
-  ctx.fill();
+  ctx.fillStyle = 'rgba(168, 85, 247, 0.32)';
+  ctx.fillRect(-18 - pulse, -18 - pulse, 36 + pulse * 2, 36 + pulse * 2);
+  ctx.fillStyle = PALETTE.ink;
+  ctx.fillRect(-13, -13, 26, 26);
+  ctx.fillStyle = '#a855f7';
+  ctx.fillRect(-11, -11, 22, 22);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(-7, -7, 14, 14);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(-4, -4, 8, 8);
   ctx.restore();
 }
 
@@ -149,13 +153,25 @@ function drawNovaRing(ctx: CanvasRenderingContext2D, a: Area): void {
   const k = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
   const curR = a.r * k;
   ctx.save();
-  ctx.globalAlpha = 0.92 * (1 - k * 0.35);
+  ctx.globalAlpha = 0.94 * (1 - k * 0.32);
 
-  const passes: ReadonlyArray<readonly [number, string]> = [
-    [7, PALETTE.ink],
-    [3.5, PALETTE.ice],
-    [1.6, PALETTE.white],
-  ];
+  // Subtle icy translucent frost fill
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+  ctx.beginPath();
+  ctx.ellipse(a.x, a.y, curR, curR * 0.75, 0, 0, TAU);
+  ctx.fill();
+
+  const passes: ReadonlyArray<readonly [number, string]> = a.evolved
+    ? [
+        [9, '#0284c7'],
+        [5, '#38bdf8'],
+        [2.2, '#ffffff'],
+      ]
+    : [
+        [7, '#0369a1'],
+        [3.8, '#38bdf8'],
+        [1.8, '#e0f2fe'],
+      ];
   for (let p = 0; p < passes.length; p++) {
     ctx.lineWidth = passes[p]![0];
     ctx.strokeStyle = passes[p]![1];
@@ -164,22 +180,17 @@ function drawNovaRing(ctx: CanvasRenderingContext2D, a: Area): void {
     ctx.stroke();
   }
 
-  // Ice spikes around perimeter
-  ctx.fillStyle = '#bfe3f7';
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 2;
-  ctx.lineJoin = 'round';
-  for (let i = 0; i < 10; i++) {
-    const ang = (i / 10) * TAU + 0.25;
-    const px = a.x + Math.cos(ang) * curR;
-    const py = a.y + Math.sin(ang) * curR * 0.75;
-    ctx.beginPath();
-    ctx.moveTo(px, py - 9);
-    ctx.lineTo(px + 4, py + 2);
-    ctx.lineTo(px - 4, py + 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+  // Pixel ice crystal spikes around perimeter
+  for (let i = 0; i < 12; i++) {
+    const ang = (i / 12) * TAU + 0.25;
+    const px = Math.round(a.x + Math.cos(ang) * curR);
+    const py = Math.round(a.y + Math.sin(ang) * curR * 0.75);
+    ctx.fillStyle = '#0369a1';
+    ctx.fillRect(px - 4, py - 8, 8, 10);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.fillRect(px - 3, py - 9, 6, 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(px - 1, py - 10, 2, 5);
   }
   ctx.restore();
 }
@@ -187,36 +198,62 @@ function drawNovaRing(ctx: CanvasRenderingContext2D, a: Area): void {
 function drawTornadoShadow(ctx: CanvasRenderingContext2D, a: Area): void {
   const fade = Math.min(1, a.age / 0.25) * Math.min(1, (a.duration - a.age) / 0.3);
   ctx.save();
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.22;
-  ctx.fillStyle = PALETTE.ink;
+  ctx.globalAlpha = clamp(fade, 0, 1) * 0.36;
+  ctx.fillStyle = '#050812';
   ctx.beginPath();
   ctx.ellipse(a.x, a.y + 12, a.r * 1.05, a.r * 0.35, 0, 0, TAU);
   ctx.fill();
   ctx.restore();
 }
 
-function drawTornadoFunnel(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
+function drawTornadoFunnel(
+  ctx: CanvasRenderingContext2D,
+  a: Area,
+  time: number,
+  hasFlameTornado: boolean,
+): void {
   const fade = Math.min(1, a.age / 0.25) * Math.min(1, (a.duration - a.age) / 0.3);
+  const isFire = hasFlameTornado || a.element === 'fire';
   ctx.save();
-  ctx.translate(a.x, a.y);
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.92;
-  ctx.lineCap = 'round';
+  ctx.translate(Math.round(a.x), Math.round(a.y));
+  ctx.globalAlpha = clamp(fade, 0, 1) * 0.94;
+  ctx.lineCap = 'butt';
 
-  const rings = 5;
+  const outerCol = isFire ? '#ea580c' : a.evolved ? '#0284c7' : '#0891b2';
+  const midCol = isFire ? '#fb923c' : a.evolved ? '#38bdf8' : '#22d3ee';
+  const hiCol = isFire ? '#fde047' : '#e0f2fe';
+
+  const rings = 6;
   for (let i = 0; i < rings; i++) {
     const frac = i / (rings - 1);
-    const ry = 10 - frac * 54 * (a.r / 46);
-    const rx = a.r * (0.35 + frac * 0.85);
-    const wob = Math.sin(time * 12 + i * 1.4 + a.id) * 6;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 4.5 - frac * 1.2;
+    const ry = 10 - frac * 58 * (a.r / 46);
+    const rx = a.r * (0.32 + frac * 0.88);
+    const wob = Math.round(Math.sin(time * 13 + i * 1.4 + a.id) * 6);
+
+    ctx.strokeStyle = outerCol;
+    ctx.lineWidth = 6.5 - frac * 1.5;
     ctx.beginPath();
-    ctx.ellipse(wob, ry, rx, rx * 0.26, 0, 0, TAU);
+    ctx.ellipse(wob, ry, rx, rx * 0.28, 0, 0, TAU);
     ctx.stroke();
 
-    ctx.strokeStyle = a.evolved ? PALETTE.gold : PALETTE.white;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = midCol;
+    ctx.lineWidth = 3.5 - frac * 0.6;
     ctx.stroke();
+
+    ctx.strokeStyle = hiCol;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(wob, ry - 1, rx * 0.85, rx * 0.22, 0, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+  }
+
+  // Orbiting pixel wind/ember debris around funnel
+  for (let k = 0; k < 5; k++) {
+    const ang = time * 8 + k * 1.3 + a.id;
+    const dy = -12 - k * 10;
+    const dx = Math.cos(ang) * (a.r * 0.7 + k * 4);
+    ctx.fillStyle = k % 2 === 0 ? hiCol : midCol;
+    ctx.fillRect(Math.round(dx - 2), Math.round(dy - 2), 4, 4);
   }
   ctx.restore();
 }
@@ -224,29 +261,27 @@ function drawTornadoFunnel(ctx: CanvasRenderingContext2D, a: Area, time: number)
 function drawFireZone(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
   const fade = Math.min(1, (a.duration - a.age) / 0.5);
   ctx.save();
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.78;
-  ctx.fillStyle = 'rgba(255,138,61,0.28)';
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 2.4;
+  ctx.globalAlpha = clamp(fade, 0, 1) * 0.85;
+  ctx.fillStyle = 'rgba(234, 88, 12, 0.24)';
+  ctx.strokeStyle = '#fb923c';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.arc(a.x, a.y, a.r, 0, TAU);
   ctx.fill();
   ctx.stroke();
 
-  // Doodle flames flickering inside fire zone
-  ctx.fillStyle = PALETTE.fire;
-  ctx.lineWidth = 1.8;
-  for (let i = 0; i < 5; i++) {
-    const ang = (i / 5) * TAU + a.id;
-    const distR = a.r * (i % 2 === 0 ? 0.5 : 0.25);
-    const fx = a.x + Math.cos(ang) * distR;
-    const fy = a.y + Math.sin(ang) * distR + Math.sin(time * 14 + i) * 2;
-    ctx.beginPath();
-    ctx.moveTo(fx, fy + 4);
-    ctx.quadraticCurveTo(fx + 6, fy - 5, fx, fy - 12);
-    ctx.quadraticCurveTo(fx - 6, fy - 5, fx, fy + 4);
-    ctx.fill();
-    ctx.stroke();
+  // Pixel flames flickering inside fire zone
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * TAU + a.id;
+    const distR = a.r * (i % 2 === 0 ? 0.55 : 0.28);
+    const fx = Math.round(a.x + Math.cos(ang) * distR);
+    const fy = Math.round(a.y + Math.sin(ang) * distR + Math.sin(time * 14 + i) * 2);
+    ctx.fillStyle = '#ea580c';
+    ctx.fillRect(fx - 4, fy - 8, 8, 10);
+    ctx.fillStyle = '#fb923c';
+    ctx.fillRect(fx - 3, fy - 11, 6, 8);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(fx - 2, fy - 6, 4, 5);
   }
   ctx.restore();
 }
@@ -254,18 +289,17 @@ function drawFireZone(ctx: CanvasRenderingContext2D, a: Area, time: number): voi
 function drawMeteorWarning(ctx: CanvasRenderingContext2D, a: Area): void {
   const k = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
   ctx.save();
-  ctx.strokeStyle = PALETTE.hurt;
-  ctx.lineWidth = 2.6;
-  ctx.setLineDash([7, 5]);
+  ctx.strokeStyle = '#f87171';
+  ctx.lineWidth = 2.8;
+  ctx.setLineDash([8, 5]);
   ctx.beginPath();
   ctx.arc(a.x, a.y, a.r, 0, TAU);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Shrinking inner indicator ring
-  ctx.fillStyle = 'rgba(224,49,39,0.14)';
+  ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
   ctx.beginPath();
-  ctx.arc(a.x, a.y, a.r * (1 - k * 0.75), 0, TAU);
+  ctx.arc(a.x, a.y, a.r * (1 - k * 0.72), 0, TAU);
   ctx.fill();
   ctx.restore();
 }
@@ -274,28 +308,41 @@ function drawFallingMeteor(ctx: CanvasRenderingContext2D, a: Area): void {
   const k = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
   if (k < 0.15) return;
   const fall = (k - 0.15) / 0.85;
-  const mx = a.x + (1 - fall) * 140;
-  const my = a.y - (1 - fall) * 320;
-  const mr = Math.max(12, a.r * 0.3);
+  const mx = Math.round(a.x + (1 - fall) * 140);
+  const my = Math.round(a.y - (1 - fall) * 320);
+  const mr = Math.round(Math.max(12, a.r * 0.3));
 
   ctx.save();
-  // Speed lines
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 2.5;
-  for (const off of [-10, 0, 10]) {
-    ctx.beginPath();
-    ctx.moveTo(mx + off, my - off * 0.5);
-    ctx.lineTo(mx + 42 + off, my - 92 - off * 0.5);
-    ctx.stroke();
-  }
-
-  ctx.fillStyle = a.element === 'fire' ? PALETTE.fire : '#d8d8d4';
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 3;
+  // Fiery pixel streak trail
+  ctx.strokeStyle = '#ea580c';
+  ctx.lineWidth = mr * 1.1;
+  ctx.globalAlpha = 0.55;
   ctx.beginPath();
-  ctx.arc(mx, my, mr, 0, TAU);
-  ctx.fill();
+  ctx.moveTo(mx, my);
+  ctx.lineTo(mx + 46, my - 102);
   ctx.stroke();
+
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = mr * 0.45;
+  ctx.globalAlpha = 0.85;
+  ctx.beginPath();
+  ctx.moveTo(mx, my);
+  ctx.lineTo(mx + 34, my - 76);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // Cracked magma pixel meteor boulder
+  ctx.fillStyle = PALETTE.ink;
+  ctx.fillRect(mx - mr - 2, my - mr - 2, mr * 2 + 4, mr * 2 + 4);
+  ctx.fillStyle = '#ea580c';
+  ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(mx - mr + 3, my - mr + 3, mr * 2 - 6, mr * 2 - 6);
+  ctx.fillStyle = '#fb923c';
+  ctx.fillRect(mx - mr + 5, my - 2, mr * 2 - 10, 4);
+  ctx.fillRect(mx - 2, my - mr + 5, 4, mr * 2 - 10);
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(mx - 3, my - 3, 6, 6);
   ctx.restore();
 }
 
@@ -304,32 +351,32 @@ function drawPulseBeam(ctx: CanvasRenderingContext2D, a: Area, world: WorldReado
   const topY = world.layout.SPAWN_Y - 20;
   const botY = world.layout.WALL_Y;
   const halfW = a.width * 0.5;
+  const h = botY - topY;
 
   ctx.save();
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.92;
-  ctx.fillStyle = PALETTE.white;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 3.5;
-  ctx.fillRect(a.x - halfW, topY, a.width, botY - topY);
-  ctx.strokeRect(a.x - halfW, topY, a.width, botY - topY);
-
-  // Inner golden pulse shimmer
-  ctx.fillStyle = 'rgba(255,224,102,0.45)';
-  ctx.fillRect(a.x - halfW * 0.45, topY, a.width * 0.45, botY - topY);
+  ctx.globalAlpha = clamp(fade, 0, 1) * 0.94;
+  ctx.fillStyle = 'rgba(245, 158, 11, 0.36)';
+  ctx.fillRect(a.x - halfW - 6, topY, a.width + 12, h);
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(a.x - halfW, topY, a.width, h);
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(a.x - halfW * 0.65, topY, a.width * 0.65, h);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(a.x - halfW * 0.28, topY, a.width * 0.28, h);
   ctx.restore();
 }
 
 function drawPulseWave(ctx: CanvasRenderingContext2D, a: Area, world: WorldReadonlyView): void {
   const halfH = a.height * 0.5;
   ctx.save();
-  ctx.fillStyle = PALETTE.white;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 3.5;
+  ctx.fillStyle = 'rgba(245, 158, 11, 0.35)';
+  ctx.fillRect(0, a.y - halfH - 4, world.layout.W, a.height + 8);
+  ctx.fillStyle = '#f59e0b';
   ctx.fillRect(0, a.y - halfH, world.layout.W, a.height);
-  ctx.strokeRect(0, a.y - halfH, world.layout.W, a.height);
-
-  ctx.fillStyle = 'rgba(255,224,102,0.55)';
-  ctx.fillRect(0, a.y - halfH * 0.35, world.layout.W, a.height * 0.35);
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(0, a.y - halfH * 0.55, world.layout.W, a.height * 0.55);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, a.y - halfH * 0.22, world.layout.W, a.height * 0.22);
   ctx.restore();
 }
 
@@ -343,61 +390,68 @@ function drawFocusBeam(
   const oy = world.layout.CAST_ORIGIN_Y;
   const tx = a.x;
   const ty = a.y;
-  const pulse = 1 + Math.sin(time * 36) * 0.15;
+  const pulse = 1 + Math.sin(time * 36) * 0.16;
+  const evoMul = a.evolved ? 1.35 : 1;
 
   ctx.save();
   ctx.lineCap = 'round';
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 13 * pulse;
+  // Ruby-magenta outer glow matching the crystal focus icon
+  ctx.strokeStyle = a.evolved ? 'rgba(250, 204, 21, 0.45)' : 'rgba(244, 63, 94, 0.42)';
+  ctx.lineWidth = 18 * pulse * evoMul;
   ctx.beginPath();
   ctx.moveTo(ox, oy);
   ctx.lineTo(tx, ty);
   ctx.stroke();
 
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.lineWidth = 7.5 * pulse;
+  ctx.strokeStyle = a.evolved ? '#f59e0b' : '#f43f5e';
+  ctx.lineWidth = 10 * pulse * evoMul;
   ctx.stroke();
 
-  ctx.strokeStyle = PALETTE.white;
-  ctx.lineWidth = 3.5 * pulse;
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = 5 * pulse * evoMul;
   ctx.stroke();
 
-  // Impact glow spot on target
-  ctx.fillStyle = PALETTE.gold;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  ctx.arc(tx, ty, 13 * pulse, 0, TAU);
-  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.4 * pulse * evoMul;
   ctx.stroke();
+
+  // Impact pixel flare on target
+  const sz = Math.round(11 * pulse * evoMul);
+  ctx.fillStyle = a.evolved ? '#f59e0b' : '#f43f5e';
+  ctx.fillRect(Math.round(tx - sz), Math.round(ty - sz), sz * 2, sz * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(Math.round(tx - sz * 0.45), Math.round(ty - sz * 0.45), Math.round(sz * 0.9), Math.round(sz * 0.9));
   ctx.restore();
 }
 
 function drawFrostStorm(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
   const fade = Math.min(1, (a.duration - a.age) / 0.5);
   ctx.save();
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.8;
-  ctx.fillStyle = 'rgba(143,208,245,0.28)';
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 2.6;
+  ctx.globalAlpha = clamp(fade, 0, 1) * 0.85;
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
   ctx.arc(a.x, a.y, a.r, 0, TAU);
   ctx.fill();
   ctx.stroke();
 
-  // Rotating blizzard arcs + frost crystals
-  ctx.strokeStyle = PALETTE.ice;
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#bae6fd';
+  ctx.lineWidth = 2.8;
   for (let i = 0; i < 4; i++) {
-    const startA = time * 3.2 + (i * TAU) / 4;
+    const startA = time * 3.4 + (i * TAU) / 4;
     ctx.beginPath();
     ctx.arc(a.x, a.y, a.r * (0.45 + (i % 2) * 0.3), startA, startA + 1.1);
     ctx.stroke();
   }
-  for (let i = 0; i < 6; i++) {
-    const ang = -time * 2.1 + (i * TAU) / 6;
-    const dist = a.r * (0.3 + ((i * 23) % 55) / 100);
-    drawStarSmall(ctx, a.x + Math.cos(ang) * dist, a.y + Math.sin(ang) * dist, 5, PALETTE.white);
+  // Swirling pixel snowflakes
+  for (let i = 0; i < 8; i++) {
+    const ang = -time * 2.4 + (i * TAU) / 8;
+    const dist = a.r * (0.28 + ((i * 23) % 58) / 100);
+    const sx = Math.round(a.x + Math.cos(ang) * dist);
+    const sy = Math.round(a.y + Math.sin(ang) * dist);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(sx - 2, sy - 2, 4, 4);
   }
   ctx.restore();
 }

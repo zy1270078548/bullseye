@@ -239,7 +239,7 @@ export function generateOffers(world: World): Offer[] {
         kind: 'fusion',
         fusionId: f.id,
         skills: f.skills,
-        icon: f.skills[0],
+        icon: `fusion_${f.id}` as IconId,
         crossSkillIcon: f.skills[1],
         title: f.name,
         ribbon: `${sA.def.name} × ${sB.def.name}`,

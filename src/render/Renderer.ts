@@ -10,7 +10,7 @@ import { MonstersLayer } from './layers/monsters';
 import { drawProjectilesLayer } from './layers/projectiles';
 import { WallLayer } from './layers/wall';
 import { drawWizard } from './layers/wizard';
-import { clearIconCanvasCache } from './icons';
+import { clearIconCanvasCache, preloadSkillIcons } from './icons';
 import { THEME_PAPER } from './palette';
 import { SpriteCache } from './spriteCache';
 import type { Viewport } from './viewport';
@@ -40,6 +40,7 @@ export class Renderer {
     }
     this.ctx = ctx;
     this.viewport = viewport;
+    preloadSkillIcons();
   }
 
   get quality(): ResolvedQuality {
@@ -177,6 +178,7 @@ export class Renderer {
       this.fx.levelUpFlashT,
       isLandscape,
       previewAlpha > 0.01 ? previewSkillIndex : -1,
+      renderTime,
     );
 
     // 14. Screen post-FX (wall hit red edge & low-HP heartbeat pulse)

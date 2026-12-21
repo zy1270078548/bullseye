@@ -1,12 +1,10 @@
 import type { Layout } from '../../config/layout';
-import { TAU } from '../../core/math';
 import type { StageTheme } from '../../data/balance';
 import { PALETTE } from '../palette';
 
 /**
- * Single offscreen ink-splatter decal canvas (01 §7 & 05 §6).
- * Stamps ink blots on monster kills and fades the entire layer once per second
- * without maintaining per-decal object arrays. Disabled automatically on low quality.
+ * Single offscreen pixel-scorch decal canvas.
+ * Stamps crisp pixel-grid battle scorch/essence marks on monster kills and fades gently every second.
  */
 export class DecalLayer {
   private canvas: HTMLCanvasElement | null = null;
@@ -40,25 +38,22 @@ export class DecalLayer {
     const c = this.ctx;
     if (!c) return;
 
-    const inkColor = theme === 'throne' ? 'rgba(240,240,238,0.22)' : 'rgba(26,26,26,0.20)';
+    const sx = Math.round(x / 4) * 4;
+    const sy = Math.round(y / 4) * 4;
+    const mainR = Math.max(6, Math.min(22, Math.round(r * 0.5)));
+
     c.save();
     c.globalCompositeOperation = 'source-over';
-    c.fillStyle = inkColor;
+    // Dark stone scorch center
+    c.fillStyle = theme === 'snow' ? 'rgba(15, 23, 42, 0.28)' : 'rgba(6, 9, 18, 0.34)';
+    c.fillRect(sx - mainR, sy - Math.round(mainR * 0.6), mainR * 2, Math.round(mainR * 1.2));
 
-    // Main blot
-    const mainR = Math.max(6, Math.min(26, r * 0.55));
-    c.beginPath();
-    c.ellipse(x, y, mainR * 1.15, mainR * 0.72, (Math.random() - 0.5) * 0.7, 0, TAU);
-    c.fill();
-
-    // 4 radial splatter droplets
+    // Faint pixel essence flecks
+    c.fillStyle = theme === 'lava' ? 'rgba(251, 146, 60, 0.14)' : 'rgba(56, 189, 248, 0.11)';
     for (let i = 0; i < 4; i++) {
-      const a = Math.random() * TAU;
-      const dist = mainR * (0.8 + Math.random() * 1.15);
-      const dr = 1.6 + Math.random() * 3.4;
-      c.beginPath();
-      c.arc(x + Math.cos(a) * dist, y + Math.sin(a) * dist, dr, 0, TAU);
-      c.fill();
+      const ox = Math.round(((Math.random() - 0.5) * mainR * 3) / 4) * 4;
+      const oy = Math.round(((Math.random() - 0.5) * mainR * 2.2) / 4) * 4;
+      c.fillRect(sx + ox, sy + oy, 4, 4);
     }
     c.restore();
   }
@@ -68,10 +63,9 @@ export class DecalLayer {
     this.fadeAcc += dt;
     if (this.fadeAcc >= 1.0) {
       this.fadeAcc -= 1.0;
-      // Gently fade the entire decal canvas once per second (01 §7)
       this.ctx.save();
       this.ctx.globalCompositeOperation = 'destination-out';
-      this.ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      this.ctx.fillStyle = 'rgba(0,0,0,0.18)';
       this.ctx.fillRect(0, 0, this.width, this.height);
       this.ctx.restore();
     }

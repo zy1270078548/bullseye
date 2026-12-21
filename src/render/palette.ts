@@ -1,27 +1,35 @@
 import type { StageTheme } from '../data/balance';
 
+/**
+ * Modern Dark Indie Pixel-Art Palette (Phase D).
+ * High-contrast dark slate base so vibrant pixel monsters, spells & evolved VFX pop cleanly.
+ */
 export const PALETTE = {
-  paper: '#f0f0ee',
-  ink: '#1a1a1a',
-  hud: '#262626',
-  white: '#ffffff',
-  hurt: '#e03127',
-  ice: '#8fd0f5',
-  gold: '#ffe066',
-  fire: '#ff8a3d',
-  volt: '#ffd83b',
-  poison: '#7fc96b',
+  paper: '#202737',
+  ink: '#0c1018',
+  hud: '#171d2b',
+  surface: '#232c40',
+  surfaceHi: '#33405c',
+  white: '#f1f5f9',
+  muted: '#94a3b8',
+  hurt: '#ef4444',
+  ice: '#38bdf8',
+  gold: '#ffd166',
+  fire: '#ff7b29',
+  volt: '#c084fc',
+  poison: '#4ade80',
+  wind: '#2dd4bf',
 } as const;
 
 export const THEME_PAPER: Record<StageTheme, string> = {
-  grass: '#f0f0ee',
-  sand: '#f3eee2',
-  forest: '#edf1ec',
-  swamp: '#e8eff2',
-  snow: '#eef1f4',
-  lava: '#f3ece9',
-  sky: '#eff4f8',
-  storm: '#eaecef',
-  abyss: '#e7eef4',
-  throne: '#1e1e20',
+  grass: '#222b38',
+  sand: '#2b251f',
+  forest: '#1b2926',
+  swamp: '#1a272f',
+  snow: '#1e2b3b',
+  lava: '#2d1c1f',
+  sky: '#1e273e',
+  storm: '#212336',
+  abyss: '#171b2d',
+  throne: '#12131e',
 };

@@ -2,13 +2,13 @@
   "id": "./",
   "name": "正中靶心 · 同人重制",
   "short_name": "正中靶心",
-  "description": "竖屏黑白涂鸦肉鸽塔防网页游戏",
+  "description": "竖屏暗黑像素肉鸽塔防网页游戏",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f0f0ee",
-  "theme_color": "#f0f0ee",
+  "background_color": "#141926",
+  "theme_color": "#141926",
   "icons": [
     {
       "src": "./icons/icon-192.png",

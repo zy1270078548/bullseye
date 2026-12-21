@@ -10,7 +10,7 @@ export interface SettingsOverlayHandlers {
   onClose: () => void;
 }
 
-const APP_VERSION = 'v0.5.0 (M5)';
+const APP_VERSION = 'v1.0.0';
 
 /**
  * Full mobile Settings modal (05 §8 & 06 §5):

@@ -42,7 +42,7 @@ interface RingFx {
   age: number;
   dur: number;
   color: string;
-  fillInk: boolean;
+  fillGlow: boolean;
 }
 
 interface LightningBoltFx {
@@ -65,8 +65,9 @@ function formatDamageNumber(n: number): string {
 }
 
 /**
- * Pure visual FX system (particles, explosion rings, merged damage numbers, screen shake, red vignette).
- * Uses Math.random() safely since it lives purely in render layer and never touches sim.
+ * Pure visual FX system for modern dark indie pixel-art combat:
+ * crisp pixel-snapped square particles, glowing shockwave rings, luminous electric violet lightning,
+ * merged damage numbers, screen shake, Boss intro banner, and low-wall pulse.
  */
 export class FxLayer {
   private readonly particles: Particle[] = [];
@@ -106,16 +107,15 @@ export class FxLayer {
       world.events.on('hit', (ev) => this.onHit(ev)),
       world.events.on('immune', (ev) => {
         if (ev.reason === 'status') {
-          // Throttle status/CC immunity labels and use distinct wording ("免控") so players don't mistake it for damage immunity
           const prev = this.lastStatusImmuneAt.get(ev.targetId) ?? -99;
           if (this.fxClock - prev < 0.75) return;
           this.lastStatusImmuneAt.set(ev.targetId, this.fxClock);
-          this.spawnLabel(ev.x, ev.y - 22, '免控', '#d8d8d8', 13, null);
+          this.spawnLabel(ev.x, ev.y - 22, '免控', '#94a3b8', 13, null);
         } else {
-          this.spawnLabel(ev.x, ev.y - 16, '免疫', '#cccccc', 16, null);
+          this.spawnLabel(ev.x, ev.y - 16, '免疫', '#cbd5e1', 16, null);
         }
       }),
-      world.events.on('intercept', (ev) => this.spawnLabel(ev.x, ev.y - 16, '拦截', '#cccccc', 16, null)),
+      world.events.on('intercept', (ev) => this.spawnLabel(ev.x, ev.y - 16, '拦截', '#cbd5e1', 16, null)),
       world.events.on('kill', (ev) => this.onKill(ev)),
       world.events.on('explosion', (ev) => this.onExplosion(ev)),
       world.events.on('lightning', (ev) => this.onLightning(ev)),
@@ -131,18 +131,18 @@ export class FxLayer {
           alive: true,
           x: ev.x,
           y: ev.y,
-          maxR: 70,
+          maxR: 72,
           age: 0,
-          dur: 0.35,
+          dur: 0.36,
           color: PALETTE.gold,
-          fillInk: false,
+          fillGlow: true,
         });
-        this.spawnLabel(ev.x, ev.y - 24, `${ev.icon} ${ev.name}`, PALETTE.gold, 22, null);
+        this.spawnLabel(ev.x, ev.y - 24, `${ev.icon} ${ev.name}`, PALETTE.gold, 21, null);
       }),
       world.events.on('fusionUnlocked', (ev) => {
-        this.levelUpFlashT = 0.8;
+        this.levelUpFlashT = 0.85;
         this.addShake(7);
-        this.spawnLabel(270, this.wallYRef - 240, `✨ 元素融合 · ${ev.name}！`, PALETTE.gold, 26, null);
+        this.spawnLabel(270, this.wallYRef - 240, `元素融合 · ${ev.name}`, PALETTE.gold, 26, null);
       }),
       world.events.on('bossIntro', (ev) => {
         this.addShake(10);
@@ -198,8 +198,8 @@ export class FxLayer {
     const k = clamp(this.shakeT / 0.25, 0, 1);
     const amp = this.shakeMag * k;
     return {
-      x: (Math.random() * 2 - 1) * amp,
-      y: (Math.random() * 2 - 1) * amp,
+      x: Math.round((Math.random() * 2 - 1) * amp),
+      y: Math.round((Math.random() * 2 - 1) * amp),
     };
   }
 
@@ -222,7 +222,6 @@ export class FxLayer {
       this.bossIntroT = Math.max(0, this.bossIntroT - dt);
     }
 
-    // Update lightning bolts
     let bi = 0;
     while (bi < this.bolts.length) {
       const b = this.bolts[bi]!;
@@ -235,7 +234,6 @@ export class FxLayer {
       }
     }
 
-    // Update particles (swap-remove)
     let i = 0;
     while (i < this.particles.length) {
       const p = this.particles[i]!;
@@ -246,13 +244,12 @@ export class FxLayer {
       } else {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        p.vx *= 0.94;
-        p.vy *= 0.94;
+        p.vx *= 0.93;
+        p.vy *= 0.93;
         i++;
       }
     }
 
-    // Update rings
     i = 0;
     while (i < this.rings.length) {
       const r = this.rings[i]!;
@@ -265,7 +262,6 @@ export class FxLayer {
       }
     }
 
-    // Update floating texts
     i = 0;
     while (i < this.texts.length) {
       const t = this.texts[i]!;
@@ -282,63 +278,67 @@ export class FxLayer {
   }
 
   drawTopEffects(ctx: CanvasRenderingContext2D): void {
-    // Explosion & shockwave rings
+    // Luminous explosion & shockwave rings
     for (let i = 0; i < this.rings.length; i++) {
       const r = this.rings[i]!;
       const k = clamp(r.age / r.dur, 0, 1);
       const curR = r.maxR * (0.35 + 0.65 * Math.sqrt(k));
       ctx.save();
-      ctx.globalAlpha = (1 - k) * 0.85;
-      if (r.fillInk && k < 0.45) {
-        ctx.fillStyle = PALETTE.ink;
+      ctx.globalAlpha = (1 - k) * 0.88;
+      if (r.fillGlow && k < 0.5) {
+        ctx.fillStyle = r.color;
+        ctx.globalAlpha = (0.5 - k) * 0.45;
         ctx.beginPath();
-        ctx.arc(r.x, r.y, curR * 0.72, 0, TAU);
+        ctx.arc(r.x, r.y, curR * 0.88, 0, TAU);
         ctx.fill();
+        ctx.globalAlpha = (1 - k) * 0.88;
       }
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 6 * (1 - k * 0.5);
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = 5 * (1 - k * 0.5);
       ctx.beginPath();
       ctx.arc(r.x, r.y, curR, 0, TAU);
       ctx.stroke();
 
-      ctx.strokeStyle = r.color;
-      ctx.lineWidth = 3 * (1 - k * 0.5);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2 * (1 - k * 0.6);
       ctx.beginPath();
       ctx.arc(r.x, r.y, curR, 0, TAU);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Ink / spark / ice shard particles
+    // Crisp pixel-snapped square burst particles
     for (let i = 0; i < this.particles.length; i++) {
       const p = this.particles[i]!;
       const k = clamp(p.age / p.dur, 0, 1);
+      const sz = Math.max(2, Math.round(p.r * 2 * (1 - k * 0.45)));
+      const px = Math.round(p.x - sz * 0.5);
+      const py = Math.round(p.y - sz * 0.5);
       ctx.save();
       ctx.globalAlpha = 1 - k;
+      ctx.fillStyle = PALETTE.ink;
+      ctx.fillRect(px - 1, py - 1, sz + 2, sz + 2);
       ctx.fillStyle = p.color;
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, Math.max(1.2, p.r * (1 - k * 0.4)), 0, TAU);
-      ctx.fill();
-      if (p.color !== PALETTE.ink) ctx.stroke();
+      ctx.fillRect(px, py, sz, sz);
       ctx.restore();
     }
 
-    // Jagged lightning bolts (sky bolts + sympathy/orb arcs)
+    // Jagged electric lightning bolts
     for (let i = 0; i < this.bolts.length; i++) {
       const b = this.bolts[i]!;
       const alpha = 1 - clamp(b.age / b.dur, 0, 1);
-      this.drawJaggedBolt(ctx, b.x1, b.y1, b.x2, b.y2, alpha, b.isSkyBolt ? 1 : 0.7);
+      this.drawJaggedBolt(ctx, b.x1, b.y1, b.x2, b.y2, alpha, b.isSkyBolt ? 1.05 : 0.78);
     }
 
-    // Level-up golden light beam behind/over wizard
+    // Level-up golden arcane beam behind/over wizard
     if (this.levelUpFlashT > 0) {
       const k = clamp(this.levelUpFlashT / 0.65, 0, 1);
       ctx.save();
-      ctx.globalAlpha = k * 0.45;
-      ctx.fillStyle = PALETTE.gold;
+      ctx.globalAlpha = k * 0.32;
+      ctx.fillStyle = '#f59e0b';
       ctx.fillRect(220, 0, 100, 1200);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(245, 0, 50, 1200);
       ctx.restore();
     }
   }
@@ -364,7 +364,7 @@ export class FxLayer {
       }
 
       ctx.font = `900 ${fontSize}px ${FONT_STACK}`;
-      ctx.lineWidth = Math.max(3, fontSize * 0.18);
+      ctx.lineWidth = Math.max(3.5, fontSize * 0.2);
       ctx.strokeText(t.text, t.x, t.y);
       ctx.fillStyle = t.color;
       ctx.fillText(t.text, t.x, t.y);
@@ -374,7 +374,7 @@ export class FxLayer {
   }
 
   drawPostFx(ctx: CanvasRenderingContext2D, w: number, h: number, wallRatio: number, time: number): void {
-    // Boss intro dramatic vignette + banner (04 §4: 1.2s slowmo + vignette + banner)
+    // Boss intro dramatic vignette + dark pixel banner
     if (this.bossIntroT > 0) {
       const k = clamp(this.bossIntroT / 1.25, 0, 1);
       const fade = k < 0.25 ? k / 0.25 : 1;
@@ -382,32 +382,27 @@ export class FxLayer {
       if (this.enablePostFx) {
         const grad = ctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.18, w * 0.5, h * 0.45, h * 0.72);
         grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(1, `rgba(18,10,14,${(0.56 * fade).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(9,13,22,${(0.62 * fade).toFixed(3)})`);
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, w, h);
       }
 
       ctx.globalAlpha = fade;
-      ctx.fillStyle = 'rgba(26,26,26,0.92)';
+      ctx.fillStyle = 'rgba(15, 20, 34, 0.94)';
       ctx.fillRect(0, h * 0.37, w, 92);
-      ctx.strokeStyle = PALETTE.hurt;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.moveTo(0, h * 0.37);
-      ctx.lineTo(w, h * 0.37);
-      ctx.moveTo(0, h * 0.37 + 92);
-      ctx.lineTo(w, h * 0.37 + 92);
-      ctx.stroke();
+      ctx.fillStyle = PALETTE.hurt;
+      ctx.fillRect(0, h * 0.37, w, 3);
+      ctx.fillRect(0, h * 0.37 + 89, w, 3);
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `900 18px ${FONT_STACK}`;
+      ctx.font = `900 17px ${FONT_STACK}`;
       ctx.fillStyle = PALETTE.hurt;
-      ctx.fillText('⚠ BOSS 来袭！ ⚠', w * 0.5, h * 0.37 + 28);
+      ctx.fillText('— BOSS 来袭 —', w * 0.5, h * 0.37 + 27);
 
       ctx.font = `900 32px ${FONT_STACK}`;
       ctx.fillStyle = PALETTE.gold;
-      ctx.fillText(this.bossIntroName, w * 0.5, h * 0.37 + 64);
+      ctx.fillText(this.bossIntroName, w * 0.5, h * 0.37 + 63);
       ctx.restore();
     }
 
@@ -415,13 +410,12 @@ export class FxLayer {
 
     if (this.whiteFlashT > 0) {
       ctx.save();
-      ctx.fillStyle = PALETTE.white;
-      ctx.globalAlpha = clamp(this.whiteFlashT / 0.22, 0, 1) * 0.55;
+      ctx.fillStyle = '#e0f2fe';
+      ctx.globalAlpha = clamp(this.whiteFlashT / 0.22, 0, 1) * 0.42;
       ctx.fillRect(0, 0, w, h);
       ctx.restore();
     }
 
-    // Low-wall red pulse vignette (< 25% HP) or wall hit flash
     let alpha = this.wallRedFlash * 0.45;
     if (wallRatio > 0 && wallRatio < 0.25) {
       alpha = Math.max(alpha, 0.16 + 0.12 * Math.sin(time * 5.5));
@@ -431,13 +425,12 @@ export class FxLayer {
     ctx.save();
     ctx.strokeStyle = PALETTE.hurt;
     ctx.globalAlpha = clamp(alpha, 0, 0.55);
-    ctx.lineWidth = 22;
+    ctx.lineWidth = 20;
     ctx.strokeRect(0, 0, w, h);
     ctx.restore();
   }
 
   private onHit(ev: SimEvents['hit']): void {
-    // Merge damage numbers on the same target within 0.15s (05 §6)
     for (let i = this.texts.length - 1; i >= 0; i--) {
       const t = this.texts[i]!;
       if (t.targetId === ev.targetId && t.age <= MERGE_WINDOW_SEC && t.isDot === ev.isDot) {
@@ -494,31 +487,27 @@ export class FxLayer {
       isDot: ev.isDot,
     });
 
-    // Small hit chip particle
     if (!ev.isDot) {
-      const pColor =
-        ev.element === 'ice'
-          ? PALETTE.ice
-          : ev.element === 'fire'
-            ? PALETTE.fire
-            : PALETTE.white;
-      this.spawnBurst(ev.x, ev.y, ev.element === 'ice' ? 4 : 2, pColor, 95, 0.24, 3);
+      const pColor = this.elementColor(ev.element);
+      this.spawnBurst(ev.x, ev.y, ev.element === 'ice' ? 4 : 2, pColor, 105, 0.24, 2.8);
     }
   }
 
   private onKill(ev: SimEvents['kill']): void {
-    const count = ev.rank === 'boss' ? 22 : ev.rank === 'elite' ? 12 : 6;
-    this.spawnBurst(ev.x, ev.y, count, PALETTE.ink, 150, 0.42, 4.5);
+    const count = ev.rank === 'boss' ? 26 : ev.rank === 'elite' ? 14 : 7;
+    const burstColor =
+      ev.rank === 'boss' ? PALETTE.gold : ev.rank === 'elite' ? '#c084fc' : '#86efac';
+    this.spawnBurst(ev.x, ev.y, count, burstColor, 165, 0.42, 3.8);
     if (ev.rank === 'elite' || ev.rank === 'boss') {
       this.rings.push({
         alive: true,
         x: ev.x,
         y: ev.y,
-        maxR: ev.rank === 'boss' ? 140 : 65,
+        maxR: ev.rank === 'boss' ? 150 : 68,
         age: 0,
-        dur: 0.36,
-        color: PALETTE.white,
-        fillInk: false,
+        dur: 0.38,
+        color: ev.rank === 'boss' ? PALETTE.gold : '#c084fc',
+        fillGlow: true,
       });
       if (ev.rank === 'boss') this.addShake(14);
     }
@@ -532,11 +521,11 @@ export class FxLayer {
       y: ev.y,
       maxR: ev.r,
       age: 0,
-      dur: 0.28,
+      dur: 0.3,
       color,
-      fillInk: ev.element === 'fire' || ev.element === 'arcane',
+      fillGlow: ev.element === 'fire' || ev.element === 'arcane' || ev.element === 'ice',
     });
-    this.spawnBurst(ev.x, ev.y, 7, color, 160, 0.34, 4);
+    this.spawnBurst(ev.x, ev.y, 8, color, 170, 0.34, 3.6);
   }
 
   private onLightning(ev: SimEvents['lightning']): void {
@@ -547,10 +536,10 @@ export class FxLayer {
       y2: ev.y2,
       isSkyBolt: ev.isSkyBolt,
       age: 0,
-      dur: ev.isSkyBolt ? 0.22 : 0.16,
+      dur: ev.isSkyBolt ? 0.24 : 0.17,
     });
     if (ev.isSkyBolt) {
-      this.spawnBurst(ev.x2, ev.y2, 6, PALETTE.volt, 150, 0.26, 3.5);
+      this.spawnBurst(ev.x2, ev.y2, 7, '#c084fc', 160, 0.28, 3.4);
     }
     if (ev.flash) {
       this.whiteFlashT = 0.22;
@@ -574,51 +563,50 @@ export class FxLayer {
     if (len < 1) return;
     const nx = -dy / len;
     const ny = dx / len;
-    const jitter = Math.min(18, len * 0.12) * scale;
+    const jitter = Math.min(20, len * 0.13) * scale;
 
     const ptsX: number[] = [x1];
     const ptsY: number[] = [y1];
     for (let i = 1; i < segs; i++) {
       const t = i / segs;
       const off = ((i & 1) === 0 ? 1 : -1) * jitter * (0.5 + 0.5 * Math.sin(x1 + y2 + i * 3.1));
-      ptsX.push(x1 + dx * t + nx * off);
-      ptsY.push(y1 + dy * t + ny * off);
+      ptsX.push(Math.round(x1 + dx * t + nx * off));
+      ptsY.push(Math.round(y1 + dy * t + ny * off));
     }
     ptsX.push(x2);
     ptsY.push(y2);
 
     ctx.save();
     ctx.globalAlpha = clamp(alpha, 0, 1);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
 
-    // Yellow outer glow
-    ctx.strokeStyle = PALETTE.volt;
-    ctx.lineWidth = 9 * scale;
+    // Electric violet outer aura (vivid on dark stone)
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.65)';
+    ctx.lineWidth = 11 * scale;
     ctx.beginPath();
     ctx.moveTo(ptsX[0]!, ptsY[0]!);
     for (let i = 1; i < ptsX.length; i++) ctx.lineTo(ptsX[i]!, ptsY[i]!);
     ctx.stroke();
 
-    // Ink outline
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 5.5 * scale;
+    // Bright lavender-cyan core
+    ctx.strokeStyle = '#d8b4fe';
+    ctx.lineWidth = 5 * scale;
     ctx.stroke();
 
-    // Crisp white core
-    ctx.strokeStyle = PALETTE.white;
-    ctx.lineWidth = 2.6 * scale;
+    // Razor white inner bolt
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.4 * scale;
     ctx.stroke();
     ctx.restore();
   }
 
   private onWallHit(ev: SimEvents['wallHit']): void {
     if (ev.damage <= 0) return;
-    const ratioBoost = clamp(ev.damage / Math.max(1, ev.maxHp) * 5, 0.25, 0.85);
+    const ratioBoost = clamp((ev.damage / Math.max(1, ev.maxHp)) * 5, 0.25, 0.85);
     this.wallRedFlash = Math.min(1, this.wallRedFlash + ratioBoost);
     if (ev.damage >= 40) this.addShake(4);
-    // Stone debris chips bursting from wall face (05 §6)
-    this.spawnBurst(60 + Math.random() * 420, this.wallYRef + 4, 5, '#c8c4bc', 130, 0.34, 3.6);
+    this.spawnBurst(60 + Math.random() * 420, this.wallYRef + 4, 6, '#94a3b8', 135, 0.34, 3.2);
   }
 
   private spawnLabel(
@@ -639,7 +627,7 @@ export class FxLayer {
       y,
       vy: -32,
       age: 0,
-      dur: 0.65,
+      dur: 0.72,
       amount: 0,
       text,
       color,
@@ -686,9 +674,15 @@ export class FxLayer {
       case 'ice':
         return PALETTE.ice;
       case 'lightning':
-        return PALETTE.volt;
+        return '#c084fc';
+      case 'wind':
+        return '#2dd4bf';
+      case 'light':
+        return PALETTE.gold;
+      case 'arcane':
+        return '#38bdf8';
       default:
-        return PALETTE.white;
+        return '#e2e8f0';
     }
   }
 }

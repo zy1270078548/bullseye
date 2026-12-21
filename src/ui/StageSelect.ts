@@ -12,7 +12,8 @@ import {
 import type { SaveManager } from '../meta/save';
 import { THEME_PAPER } from '../render/palette';
 import { getMonsterPortraitUrl } from '../render/spriteCache';
-import type { StageDef } from '../sim/types';
+import type { StageDef, StageModifierId } from '../sim/types';
+import { pxIcon, type PixelIconName } from './pixelIcons';
 
 export interface StageSelectHandlers {
   onStartStage: (stageId: number, ascension: number) => void;
@@ -20,17 +21,30 @@ export interface StageSelectHandlers {
   onBack: () => void;
 }
 
+const MODIFIER_ICONS: Readonly<Record<StageModifierId, PixelIconName>> = {
+  air_raid: 'wing',
+  iron_wall: 'shield',
+  swift_march: 'bolt',
+  twin_elites: 'crown',
+  shielded_horde: 'gem',
+  regen_mist: 'leaf',
+  glass_cannon: 'sword',
+  arcane_surge: 'sparkle',
+  vanguard_rush: 'clock',
+  boss_frenzy: 'flame',
+};
+
 function renderStars(stars: number): string {
   let out = '';
   for (let i = 1; i <= 3; i++) {
-    out += `<span class="stage-star${i <= stars ? ' on' : ''}">★</span>`;
+    out += pxIcon(i <= stars ? 'star' : 'star_off', 14);
   }
   return out;
 }
 
 /**
  * Campaign Stages 1..30 (5 Chapters) + Endless Mode selector with chapter filter tabs,
- * Stage Modifier badges, Ascension 0..10 stepper, monster lineup preview, and Boss tips.
+ * pixel SVG Stage Modifier badges, Ascension 0..10 stepper, monster lineup preview, and Boss tips.
  */
 export class StageSelect {
   readonly el: HTMLDivElement;
@@ -52,9 +66,9 @@ export class StageSelect {
     this.el.innerHTML = `
       <div class="stage-shell">
         <div class="sheet-top">
-          <button type="button" class="btn small" data-action="back">返回</button>
+          <button type="button" class="btn small" data-action="back">${pxIcon('back', 14)} 返回</button>
           <div class="sheet-title">选择关卡</div>
-          <button type="button" class="btn small primary" data-action="codex">📖 图鉴</button>
+          <button type="button" class="btn small primary" data-action="codex">${pxIcon('codex', 15)} 图鉴</button>
         </div>
         <div class="chapter-tabs" data-role="tabs"></div>
         <div class="stage-list" data-role="list"></div>
@@ -148,7 +162,7 @@ export class StageSelect {
       (ch) =>
         `<button type="button" class="chapter-tab${this.selectedChapter === ch.id ? ' active' : ''}" data-chapter="${ch.id}">第${ch.id}章</button>`,
     ).join('');
-    const endlessTab = `<button type="button" class="chapter-tab${this.selectedChapter === 'endless' ? ' active' : ''}" data-chapter="endless">∞ 无尽</button>`;
+    const endlessTab = `<button type="button" class="chapter-tab${this.selectedChapter === 'endless' ? ' active' : ''}" data-chapter="endless">无尽</button>`;
     this.tabsEl.innerHTML = tabHtml + endlessTab;
 
     const visibleStages: StageDef[] =
@@ -163,7 +177,6 @@ export class StageSelect {
   private renderStageCard(st: StageDef): string {
     const unlocked = this.progress.isStageUnlocked(st.id);
     const active = st.id === this.selectedId;
-    const isDark = st.theme === 'throne';
     const swatch = THEME_PAPER[st.theme];
     const recPower = RECOMMENDED_POWER[st.id] ?? 0;
     const myPower = this.progress.getPlayerPower();
@@ -178,7 +191,7 @@ export class StageSelect {
     const modBadges = (st.modifiers ?? [])
       .map((mid) => {
         const m = STAGE_MODIFIERS[mid];
-        return `<span class="mod-pill" title="${m.desc}">${m.badge}</span>`;
+        return `<span class="mod-pill" title="${m.desc}">${pxIcon(MODIFIER_ICONS[mid], 12)} ${m.name}</span>`;
       })
       .join('');
 
@@ -186,10 +199,12 @@ export class StageSelect {
       ? `<span class="stage-endless-best">最高 第${this.progress.getEndlessBestWave()}波</span>`
       : `<div class="stage-stars">${bestAsc > 0 ? `<span class="asc-pill">苦难${bestAsc}</span>` : ''}${renderStars(this.progress.getStageStars(st.id))}</div>`;
 
+    const swatchContent = st.endless ? '∞' : unlocked ? String(st.id) : pxIcon('lock', 18);
+
     return `
       <div class="stage-card${active ? ' active' : ''}${unlocked ? '' : ' locked'}${st.endless ? ' endless' : ''}" data-stage-id="${st.id}">
-        <div class="stage-swatch" style="background:${swatch};color:${isDark ? '#fff' : '#1a1a1a'}">
-          ${st.endless ? '∞' : unlocked ? st.id : '🔒'}
+        <div class="stage-swatch" style="background:${swatch}">
+          ${swatchContent}
         </div>
         <div class="stage-meta">
           <div class="stage-name-row">
@@ -224,7 +239,7 @@ export class StageSelect {
         ? `<div class="detail-mods">${st.modifiers
             .map((mid) => {
               const m = STAGE_MODIFIERS[mid];
-              return `<span class="mod-detail-chip">${m.badge} <strong>${m.name}</strong>：${m.desc}</span>`;
+              return `<span class="mod-detail-chip">${pxIcon(MODIFIER_ICONS[mid], 13)} <strong>${m.name}</strong>：${m.desc}</span>`;
             })
             .join('')}</div>`
         : '';
@@ -243,7 +258,7 @@ export class StageSelect {
       ascHtml = `
         <div class="asc-bar">
           <div class="asc-controls">
-            <span class="asc-label">🔥 苦难阶级</span>
+            <span class="asc-label">${pxIcon('flame', 14)} 苦难阶级</span>
             <button type="button" class="btn small asc-step" data-action="asc-dec" ${asc <= 0 ? 'disabled' : ''}>-</button>
             <strong class="asc-val">${asc} / ${maxAsc}</strong>
             <button type="button" class="btn small asc-step" data-action="asc-inc" ${asc >= maxAsc ? 'disabled' : ''}>+</button>
@@ -294,7 +309,7 @@ export class StageSelect {
       ${bossHtml}
       ${ascHtml}
       <button type="button" class="btn primary" style="width:100%" data-action="launch">
-        开始挑战 · ${st.shortName}${launchSuffix}
+        ${pxIcon('play', 15)} 开始挑战 · ${st.shortName}${launchSuffix}
       </button>
     `;
   }

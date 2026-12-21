@@ -91,7 +91,9 @@ export type FusionId =
   | 'frost_thunder'
   | 'cluster_meteor';
 
-export type IconId = SkillId | 'repair' | 'fortify' | 'star';
+export type FusionIconId = `fusion_${FusionId}`;
+
+export type IconId = SkillId | FusionIconId | 'repair' | 'fortify' | 'star';
 
 export type TargetingKind = 'threat' | 'densest' | 'column' | 'random' | 'elite' | 'nearWall';
 

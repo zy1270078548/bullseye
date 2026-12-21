@@ -6,6 +6,7 @@ import {
   type RunRewardBreakdown,
 } from '../data/upgrades';
 import type { SkillId, WorldReadonlyView } from '../sim/types';
+import { pxIcon } from './pixelIcons';
 
 export interface ResultOverlayHandlers {
   onNextStage: () => void;
@@ -47,10 +48,10 @@ export class ResultOverlay {
           <div class="dmg-chart" data-role="chart"></div>
         </div>
         <div class="modal-btns result-btns">
-          <button class="btn primary" data-action="next" style="display:none">下一关</button>
+          <button type="button" class="btn primary" data-action="next" style="display:none">下一关</button>
           <div class="result-btn-row">
-            <button class="btn small primary" data-action="retry">再来一次</button>
-            <button class="btn small" data-action="menu">返回主菜单</button>
+            <button type="button" class="btn small primary" data-action="retry">${pxIcon('retry', 14)} 再来一次</button>
+            <button type="button" class="btn small" data-action="menu">${pxIcon('home', 14)} 主菜单</button>
           </div>
         </div>
       </div>
@@ -87,27 +88,22 @@ export class ResultOverlay {
 
     this.starsEl.innerHTML =
       !isEndless && won
-        ? [1, 2, 3]
-            .map(
-              (i) =>
-                `<span style="color:${i <= stars ? '#ffe066' : '#bbb'};-webkit-text-stroke:2px #1a1a1a">★</span>`,
-            )
-            .join('')
+        ? [1, 2, 3].map((i) => pxIcon(i <= stars ? 'star' : 'star_off', 26)).join('')
         : isEndless
-          ? `<span style="font-size:16px;font-weight:900">历史最高：第 ${Math.max(endlessBestWave, world.wave.current)} 波</span>`
+          ? `<span class="endless-best-label">历史最高：第 ${Math.max(endlessBestWave, world.wave.current)} 波</span>`
           : '';
 
     if (reward) {
       const notes: string[] = [];
       if (reward.unlockedSkills.length > 0) {
         const names = reward.unlockedSkills.map((id) => getSkillDef(id)?.name ?? id).join('、');
-        notes.push(`✨ 新解锁技能：${names}`);
+        notes.push(`${pxIcon('sparkle', 13)} 新解锁技能：${names}`);
       }
       if (reward.stage1FreeGift) {
-        notes.push('🎁 首通第 1 关赠礼：回主菜单前往「法术书」免费升 1 本至 Lv.2！');
+        notes.push(`${pxIcon('gift', 13)} 首通第 1 关赠礼：前往「法术书」免费升 1 本至 Lv.2`);
       }
       if (reward.unlockedGemSlot) {
-        notes.push('💎 解锁 1 个新宝石槽！');
+        notes.push(`${pxIcon('gem', 13)} 解锁 1 个新宝石槽`);
       }
       if (reward.gemDrops && reward.gemDrops.length > 0) {
         const dropText = reward.gemDrops
@@ -117,13 +113,13 @@ export class ResultOverlay {
             return `[${rMeta.label}]${gName}`;
           })
           .join('、');
-        notes.push(`🎁 掉落宝石：${dropText}`);
+        notes.push(`${pxIcon('gem', 13)} 掉落宝石：${dropText}`);
       }
       this.rewardEl.style.display = 'flex';
       this.rewardEl.innerHTML = `
         <div class="reward-main">
-          <span>🪙 +${reward.coins} 金币${reward.firstClearDouble ? ' <em class="first-clear-pill">首通×2</em>' : ''}</span>
-          ${reward.runestones > 0 ? `<span>💎 +${reward.runestones} 符石</span>` : ''}
+          <span class="cur-item">${pxIcon('coin', 15)} +${reward.coins} 金币${reward.firstClearDouble ? ' <em class="first-clear-pill">首通×2</em>' : ''}</span>
+          ${reward.runestones > 0 ? `<span class="cur-item">${pxIcon('gem', 15)} +${reward.runestones} 符石</span>` : ''}
         </div>
         ${notes.map((n) => `<div class="reward-note">${n}</div>`).join('')}
       `;
@@ -138,7 +134,7 @@ export class ResultOverlay {
       retryBtn.classList.toggle('primary', !hasNext);
     }
     if (hasNext) {
-      this.nextBtn.textContent = `挑战第 ${world.stage.id + 1} 关`;
+      this.nextBtn.innerHTML = `${pxIcon('play', 15)} 挑战第 ${world.stage.id + 1} 关`;
     }
 
     const wallPct = world.wall.max > 0 ? Math.round((world.wall.hp / world.wall.max) * 100) : 0;
@@ -153,7 +149,6 @@ export class ResultOverlay {
       <div class="stat-cell"><span>等级 / 城墙</span><strong>Lv.${world.progression.level} · ${wallPct}%</strong></div>
     `;
 
-    // Per-skill damage share bar chart (02 §12)
     const entries: Array<{ id: SkillId; name: string; dmg: number }> = [];
     let totalDmg = 0;
     for (const [k, v] of Object.entries(world.stats.damageBySkill)) {

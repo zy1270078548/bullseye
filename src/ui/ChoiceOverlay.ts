@@ -1,7 +1,9 @@
 import { OFFER_BALANCE } from '../data/balance';
-import { getTalentDef } from '../data/skills';
+import { getSkillRangeDef } from '../data/skillRanges';
+import { getSkillDef, getTalentDef } from '../data/skills';
 import { getCachedIconDataUrl } from '../render/icons';
 import type { Offer, WorldReadonlyView } from '../sim/types';
+import { pxIcon } from './pixelIcons';
 
 export interface ChoiceOverlayHandlers {
   onChoose: (index: number) => void;
@@ -11,10 +13,9 @@ export interface ChoiceOverlayHandlers {
 const PICK_ANIM_MS = 180;
 
 /**
- * Three-choice upgrade overlay (05 §6 & §8, 01 §6.2-6.3):
- * Real CSS-pixel responsive cards (>=13px body text), 350ms input lock,
- * evolution gold highlight, cross-skill badge, 180ms pick scale-pulse animation,
- * optional two-tap confirmation (`confirmPick`), reroll button, and collapsible build summary.
+ * Three-choice upgrade overlay (Phase D sleek dark pixel style):
+ * Real CSS-pixel responsive cards, 350ms input lock, defense-tier & anti-air badges,
+ * evolution gold & fusion mythic highlights, 180ms pick scale-pulse, and zero emojis.
  */
 export class ChoiceOverlay {
   readonly el: HTMLDivElement;
@@ -50,7 +51,7 @@ export class ChoiceOverlay {
       <div class="cards-row"></div>
       <div class="choice-footer">
         <div class="choice-actions">
-          <button class="btn small" data-action="reroll">刷新</button>
+          <button type="button" class="btn small" data-action="reroll">${pxIcon('dice', 15)} 刷新</button>
         </div>
         <div class="build-strip">
           <div class="build-strip-toggle">
@@ -99,8 +100,8 @@ export class ChoiceOverlay {
     this.pendingConfirmIdx = null;
 
     if (tutorialHint) {
-      this.tutEl.textContent = `${tutorialHint}（点击关闭）`;
-      this.tutEl.style.display = 'block';
+      this.tutEl.innerHTML = `${pxIcon('info', 14)} ${tutorialHint}（点击关闭）`;
+      this.tutEl.style.display = 'flex';
     } else {
       this.tutEl.style.display = 'none';
     }
@@ -113,10 +114,9 @@ export class ChoiceOverlay {
         ? `Lv.${world.progression.level} · 还有 ${pending} 次选择`
         : `Lv.${world.progression.level} · ${hint}`;
 
-    this.rerollBtn.textContent = `刷新 ×${world.progression.rerolls}`;
+    this.rerollBtn.innerHTML = `${pxIcon('dice', 15)} 刷新 ×${world.progression.rerolls}`;
     this.rerollBtn.disabled = world.progression.rerolls <= 0;
 
-    // Ensure overlay is visible before appending cards so iOS Safari never drops keyframe 0 on Card 0
     this.el.classList.add('show');
 
     this.cardsEl.innerHTML = '';
@@ -124,7 +124,8 @@ export class ChoiceOverlay {
       const offer = offers[i]!;
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = `offer-card entering locked${offer.isEvolution ? ' evo' : ''}`;
+      const isFusion = offer.kind === 'fusion';
+      card.className = `offer-card entering locked${isFusion ? ' fusion' : offer.isEvolution ? ' evo' : ''}`;
       card.style.animationDelay = `${20 + i * 65}ms`;
 
       const iconUrl = getCachedIconDataUrl(offer.icon, 128);
@@ -132,18 +133,30 @@ export class ChoiceOverlay {
         ? `<div class="cross-badge"><img src="${getCachedIconDataUrl(offer.crossSkillIcon, 64)}" alt="" /></div>`
         : '';
 
+      // Show concise range tier & anti-air metadata on skill learn cards
+      let rangeMetaHtml = '';
+      if (offer.kind === 'learn') {
+        const sDef = getSkillDef(offer.skillId);
+        const rDef = getSkillRangeDef(offer.skillId);
+        if (sDef && rDef) {
+          rangeMetaHtml = `
+            <div class="card-range-meta">
+              <span>${pxIcon('target', 11)} ${rDef.tierLabel}</span>
+              <span>${pxIcon(sDef.canHitAir ? 'air' : 'ground', 11)} ${sDef.canHitAir ? '对空' : '地面'}</span>
+            </div>
+          `;
+        }
+      }
+
       card.innerHTML = `
-        <span class="rivet r1"></span>
-        <span class="rivet r2"></span>
-        <span class="rivet r3"></span>
-        <span class="rivet r4"></span>
-        <div class="card-ribbon">${offer.ribbon}</div>
+        <div class="card-ribbon">${isFusion ? pxIcon('sparkle', 11) : ''} ${offer.ribbon}</div>
         <div class="card-icon-wrap">
           <img src="${iconUrl}" alt="" />
           ${crossHtml}
         </div>
         <div class="card-tag">${offer.tag}</div>
         <div class="card-title">${offer.title}</div>
+        ${rangeMetaHtml}
         <div class="card-desc">${offer.desc}</div>
         <div class="card-confirm-badge">再次点击确认</div>
       `;
@@ -162,7 +175,6 @@ export class ChoiceOverlay {
       cards.forEach((c) => c.classList.remove('locked'));
     }, OFFER_BALANCE.inputLockMs);
 
-    // Safety cleanup in case any browser skips animationend
     this.enterTimer = window.setTimeout(() => {
       this.enterTimer = null;
       const cards = this.cardsEl.querySelectorAll('.offer-card');
@@ -187,7 +199,6 @@ export class ChoiceOverlay {
       return;
     }
 
-    // Play 180ms scale 1.08 + golden pulse fade-out juice before applying offer (05 §6)
     this.picking = true;
     card.classList.remove('confirming');
     card.classList.add('picked');
