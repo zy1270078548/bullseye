@@ -184,5 +184,8 @@ describe('M6-3 Procedural BGM, Tutorial Flags & Achievements', () => {
     expect(mapExplosionSfx('thunder', 'lightning')).toBe('zap');
     expect(mapExplosionSfx('tornado', 'wind')).toBe('hurricane');
     expect(mapExplosionSfx('fireball', 'fire')).toBe('boom');
+
+    const audio = new AudioManager();
+    expect(audio.totalSampleCount).toBe(27);
   });
 });

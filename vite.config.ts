@@ -9,7 +9,7 @@ export default defineConfig({
       manifest: false,
       includeAssets: ['manifest.webmanifest', 'icons/*.png'],
       workbox: {
-        globPatterns: ['**/*.{js,css,html,webmanifest,png,svg}'],
+        globPatterns: ['**/*.{js,css,html,webmanifest,png,svg,m4a}'],
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
       },

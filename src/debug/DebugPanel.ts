@@ -43,6 +43,7 @@ export class DebugPanel {
   private getQualityLabel: () => string = () => '高';
   private onGrantMeta?: () => void;
   private onUnlockAllMeta?: () => void;
+  private onOpenSoundboard?: () => void;
   private open = false;
   private lastRefreshMs = 0;
 
@@ -52,10 +53,11 @@ export class DebugPanel {
     this.el.innerHTML = `
       <button type="button" class="debug-pill" data-role="pill">DBG</button>
       <div class="debug-drawer" data-role="drawer">
-        <div class="debug-sec-title">局外养成调试 (06 §6)</div>
+        <div class="debug-sec-title">局外养成 & 音效调试</div>
         <div class="debug-row">
           <button type="button" class="debug-btn" data-act="grant_meta">+1万金/+20石</button>
           <button type="button" class="debug-btn" data-act="unlock_all">全解锁/满书</button>
+          <button type="button" class="debug-btn" data-act="sfx_board">音效试听台</button>
         </div>
 
         <div class="debug-sec-title">技能与进化测试</div>
@@ -153,6 +155,10 @@ export class DebugPanel {
         if (this.battle) this.battle.world.devUnlockAll = true;
         return;
       }
+      if (act === 'sfx_board') {
+        this.onOpenSoundboard?.();
+        return;
+      }
       if (!this.battle) return;
       const w = this.battle.world;
       const sid = this.skillSel.value as SkillId;
@@ -202,9 +208,14 @@ export class DebugPanel {
     this.getQualityLabel = fn;
   }
 
-  setMetaCallbacks(onGrantMeta: () => void, onUnlockAllMeta: () => void): void {
+  setMetaCallbacks(
+    onGrantMeta: () => void,
+    onUnlockAllMeta: () => void,
+    onOpenSoundboard?: () => void,
+  ): void {
     this.onGrantMeta = onGrantMeta;
     this.onUnlockAllMeta = onUnlockAllMeta;
+    this.onOpenSoundboard = onOpenSoundboard;
   }
 
   update(nowMs: number): void {

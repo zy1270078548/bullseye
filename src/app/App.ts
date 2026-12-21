@@ -24,6 +24,7 @@ import { MenuScreen } from '../ui/MenuScreen';
 import { PauseOverlay } from '../ui/PauseOverlay';
 import { ResultOverlay } from '../ui/ResultOverlay';
 import { SettingsOverlay } from '../ui/SettingsOverlay';
+import { isSoundboardEnabled, SfxSoundboard } from '../ui/SfxSoundboard';
 import { SpellbookScreen } from '../ui/SpellbookScreen';
 import { StageSelect } from '../ui/StageSelect';
 import { TalentsScreen } from '../ui/TalentsScreen';
@@ -64,6 +65,7 @@ export class App {
   private readonly pauseOverlay: PauseOverlay;
   private readonly resultOverlay: ResultOverlay;
   private readonly toastBanner: ToastBanner;
+  private readonly sfxSoundboard: SfxSoundboard;
   private debugPanel: DebugPanel | null;
 
   private scene: AppScene = 'menu';
@@ -342,6 +344,10 @@ export class App {
     });
 
     this.toastBanner = new ToastBanner(uiRoot);
+    this.sfxSoundboard = new SfxSoundboard(uiRoot, this.audio);
+    if (isSoundboardEnabled()) {
+      this.sfxSoundboard.show();
+    }
 
     this.debugPanel = isDebugEnabled() ? this.createDebugPanel() : null;
 
@@ -408,6 +414,9 @@ export class App {
         this.save.debugUnlockAllMeta();
         if (this.scene === 'menu') this.menuScreen.show(this.currentStageId, this.save);
         if (this.scene === 'stages') this.stageSelect.show(this.currentStageId);
+      },
+      () => {
+        this.sfxSoundboard.show();
       },
     );
     if (this.battle) panel.setBattle(this.battle);
