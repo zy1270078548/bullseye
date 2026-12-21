@@ -440,9 +440,9 @@ export class BgmPlayer {
         osc.detune.setValueAtTime((i - 1) * (isBoss ? 7 : 4), t);
 
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(isBoss ? 1450 : isMenu ? 850 : 1050, t);
+        filter.frequency.setValueAtTime(isBoss ? 1850 : isMenu ? 1200 : 1400, t);
 
-        const vol = isBoss ? 0.038 : isMenu ? 0.046 : 0.032;
+        const vol = isBoss ? 0.08 : isMenu ? 0.095 : 0.068;
         gain.gain.setValueAtTime(0.0001, t);
         gain.gain.linearRampToValueAtTime(vol, t + (isBoss ? 0.03 : 0.12));
         gain.gain.setValueAtTime(vol * 0.85, t + chordDur * 0.72);
@@ -465,10 +465,10 @@ export class BgmPlayer {
       osc.frequency.setValueAtTime(notes.bassHz, t);
 
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(isBoss ? 680 : isMenu ? 420 : 620, t);
-      filter.frequency.exponentialRampToValueAtTime(isBoss ? 260 : 210, t + stepDur * 0.85);
+      filter.frequency.setValueAtTime(isBoss ? 1050 : isMenu ? 720 : 960, t);
+      filter.frequency.exponentialRampToValueAtTime(isBoss ? 420 : 340, t + stepDur * 0.85);
 
-      const vol = isBoss ? 0.14 : isMenu ? 0.14 : 0.16;
+      const vol = isBoss ? 0.28 : isMenu ? 0.26 : 0.3;
       const dur = stepDur * (isBoss ? 0.76 : isMenu ? 2.4 : 1.15);
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.linearRampToValueAtTime(vol, t + 0.01);
@@ -505,9 +505,9 @@ export class BgmPlayer {
       osc.start(startAt);
       osc.stop(startAt + dur + 0.02);
     };
-    playArp(notes.arpHz, t, isMenu ? 0.068 : isBoss ? 0.038 : 0.042);
+    playArp(notes.arpHz, t, isMenu ? 0.135 : isBoss ? 0.082 : 0.09);
     if (notes.arp2Hz > 0) {
-      playArp(notes.arp2Hz, t + stepDur * 0.5, isBoss ? 0.032 : 0.035);
+      playArp(notes.arp2Hz, t + stepDur * 0.5, isBoss ? 0.072 : 0.078);
     }
 
     // 4. Detuned Dual-Oscillator 16-bit Heroic Lead (warm console pulse + echo!)
@@ -515,11 +515,11 @@ export class BgmPlayer {
       const dur = stepDur * (isMenu ? 1.85 : isBoss ? 0.85 : 1.15);
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(isBoss ? 2400 : isMenu ? 2800 : 2200, t);
-      filter.frequency.exponentialRampToValueAtTime(isBoss ? 1150 : 1200, t + dur);
+      filter.frequency.setValueAtTime(isBoss ? 3000 : isMenu ? 3400 : 2800, t);
+      filter.frequency.exponentialRampToValueAtTime(isBoss ? 1500 : 1600, t + dur);
 
       const gain = ctx.createGain();
-      const vol = isBoss ? 0.088 : isMenu ? 0.082 : 0.092;
+      const vol = isBoss ? 0.19 : isMenu ? 0.175 : 0.2;
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.linearRampToValueAtTime(vol, t + 0.014);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -557,7 +557,7 @@ export class BgmPlayer {
       osc.frequency.setValueAtTime(startFreq, t);
       osc.frequency.exponentialRampToValueAtTime(38, t + 0.095);
 
-      const vol = isMenu ? 0.11 : notes.accent ? 0.24 : 0.18;
+      const vol = isMenu ? 0.22 : notes.accent ? 0.42 : 0.34;
       gain.gain.setValueAtTime(vol, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
 
@@ -576,7 +576,7 @@ export class BgmPlayer {
       filter.Q.setValueAtTime(1.1, t);
 
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(isBoss ? 0.12 : 0.095, t);
+      gain.gain.setValueAtTime(isBoss ? 0.22 : 0.18, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
 
       src.connect(filter);
@@ -593,7 +593,7 @@ export class BgmPlayer {
       filter.frequency.setValueAtTime(isBoss ? 4800 : 6200, t);
 
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(isMenu ? 0.022 : isBoss ? 0.055 : 0.042, t);
+      gain.gain.setValueAtTime(isMenu ? 0.048 : isBoss ? 0.11 : 0.085, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
 
       src.connect(filter);

@@ -50,6 +50,7 @@ export class AudioManager {
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private musicInputGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
 
   private sfxVolume = 0.8;
@@ -73,8 +74,8 @@ export class AudioManager {
   }
 
   getMusicBus(): { ctx: AudioContext; gain: GainNode; noiseBuffer: AudioBuffer | null } | null {
-    if (!this.ctx || !this.musicGain) return null;
-    return { ctx: this.ctx, gain: this.musicGain, noiseBuffer: this.noiseBuffer };
+    if (!this.ctx || !this.musicInputGain) return null;
+    return { ctx: this.ctx, gain: this.musicInputGain, noiseBuffer: this.noiseBuffer };
   }
 
   unlock(): boolean {
@@ -86,6 +87,21 @@ export class AudioManager {
         this.masterGain = this.ctx.createGain();
         this.sfxGain = this.ctx.createGain();
         this.musicGain = this.ctx.createGain();
+        this.musicInputGain = this.ctx.createGain();
+        // Drive music into a clean studio limiter/compressor so mobile phone speakers sound full & loud without clipping
+        this.musicInputGain.gain.setValueAtTime(1.65, this.ctx.currentTime);
+        if (typeof this.ctx.createDynamicsCompressor === 'function') {
+          const comp = this.ctx.createDynamicsCompressor();
+          comp.threshold.setValueAtTime(-14, this.ctx.currentTime);
+          comp.knee.setValueAtTime(12, this.ctx.currentTime);
+          comp.ratio.setValueAtTime(4.5, this.ctx.currentTime);
+          comp.attack.setValueAtTime(0.005, this.ctx.currentTime);
+          comp.release.setValueAtTime(0.14, this.ctx.currentTime);
+          this.musicInputGain.connect(comp);
+          comp.connect(this.musicGain);
+        } else {
+          this.musicInputGain.connect(this.musicGain);
+        }
         this.sfxGain.connect(this.masterGain);
         this.musicGain.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
@@ -249,7 +265,8 @@ export class AudioManager {
     const t = this.ctx.currentTime;
     this.masterGain.gain.setValueAtTime(this.muted || this.bgSuspended ? 0 : 1, t);
     this.sfxGain.gain.setValueAtTime(this.sfxVolume, t);
-    this.musicGain.gain.setValueAtTime(this.musicVolume, t);
+    // Boost music bus makeup gain (1.45x) so mobile speakers sound clearly audible even at low media volume
+    this.musicGain.gain.setValueAtTime(this.musicVolume * 1.45, t);
   }
 
   private buildNoiseBuffer(ctx: AudioContext): AudioBuffer {
