@@ -5,7 +5,7 @@ import { drawGroundAreasLayer, drawTopAreasLayer } from './layers/areas';
 import { BackgroundLayer } from './layers/background';
 import { DecalLayer } from './layers/decal';
 import { FxLayer } from './layers/fx';
-import { drawHudLayer } from './layers/hud';
+import { drawHudLayer, drawSkillRangePreview } from './layers/hud';
 import { MonstersLayer } from './layers/monsters';
 import { drawProjectilesLayer } from './layers/projectiles';
 import { WallLayer } from './layers/wall';
@@ -101,7 +101,14 @@ export class Renderer {
     drawWizard(this.ctx, layout, time, 0);
   }
 
-  drawBattle(world: WorldReadonlyView, alpha: number, renderTime: number, speed: 1 | 2 | 3): void {
+  drawBattle(
+    world: WorldReadonlyView,
+    alpha: number,
+    renderTime: number,
+    speed: 1 | 2 | 3,
+    previewSkillIndex = -1,
+    previewAlpha = 0,
+  ): void {
     const { dpr, isLandscape } = this.viewport.current;
     const layout = world.layout;
     const theme = world.stage.theme;
@@ -157,8 +164,20 @@ export class Renderer {
 
     this.ctx.restore();
 
-    // 13. Unshaken HUD
-    drawHudLayer(this.ctx, world, speed, this.fx.levelUpFlashT, isLandscape);
+    // 13. Live skill attack range preview (on hold / tap of bottom skill slot)
+    if (previewSkillIndex >= 0 && previewAlpha > 0.01) {
+      drawSkillRangePreview(this.ctx, world, previewSkillIndex, renderTime, previewAlpha);
+    }
+
+    // 14. Unshaken HUD
+    drawHudLayer(
+      this.ctx,
+      world,
+      speed,
+      this.fx.levelUpFlashT,
+      isLandscape,
+      previewAlpha > 0.01 ? previewSkillIndex : -1,
+    );
 
     // 14. Screen post-FX (wall hit red edge & low-HP heartbeat pulse)
     const wallRatio = world.wall.max > 0 ? world.wall.hp / world.wall.max : 0;

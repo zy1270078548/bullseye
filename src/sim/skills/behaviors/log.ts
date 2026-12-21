@@ -1,4 +1,5 @@
 import { clamp } from '../../../core/math';
+import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { World } from '../../World';
@@ -64,8 +65,9 @@ function pickNonOverlappingColumn(
   logWidth: number,
   avoidX: number,
 ): number | null {
+  const range = SKILL_RANGES.log.baseRange;
   if (avoidX < 0) {
-    return findDensestColumnX(world, false, logWidth);
+    return findDensestColumnX(world, false, logWidth, range);
   }
 
   // Pick densest column that does not overlap the previous log's footprint
@@ -82,7 +84,7 @@ function pickNonOverlappingColumn(
     let w = 0;
     for (let i = 0; i < world.monsters.length; i++) {
       const m = world.monsters[i]!;
-      if (!isTargetable(world, m, false)) continue;
+      if (!isTargetable(world, m, false, range)) continue;
       if (Math.abs(m.x - cx) <= logWidth * 0.5) {
         w += m.rank === 'boss' ? 5 : m.rank === 'elite' ? 3 : 1;
       }
@@ -93,7 +95,7 @@ function pickNonOverlappingColumn(
     }
   }
   if (bestWeight > 0 && bestX >= 0) return bestX;
-  return findDensestColumnX(world, false, logWidth);
+  return findDensestColumnX(world, false, logWidth, range);
 }
 
 export function castLog(world: World, inst: SkillInstance, isExtraCast = false): boolean {

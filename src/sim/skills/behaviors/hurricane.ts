@@ -1,5 +1,6 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { angle, DEG2RAD, TAU } from '../../../core/math';
+import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Monster, Projectile } from '../../types';
@@ -20,7 +21,7 @@ export const PFLAG_HURRICANE_GATHER_DONE = 1 << 24;
 
 export function castHurricane(world: World, inst: SkillInstance): boolean {
   const s = inst.stats;
-  const colX = findDensestColumnX(world, true, s.width);
+  const colX = findDensestColumnX(world, true, s.width, SKILL_RANGES.hurricane.baseRange);
   if (colX === null) return false;
 
   const ox = world.layout.CAST_ORIGIN_X;

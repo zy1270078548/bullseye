@@ -1,5 +1,6 @@
 import { angle, DEG2RAD } from '../../../core/math';
 import { SKILL_SCHEDULE } from '../../../data/balance';
+import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { World } from '../../World';
@@ -61,7 +62,7 @@ function spawnIceShard(
 }
 
 export function castIce(world: World, inst: SkillInstance): boolean {
-  const target = findThreatTarget(world, true);
+  const target = findThreatTarget(world, true, SKILL_RANGES.ice.baseRange);
   if (!target) return false;
 
   const s = inst.stats;

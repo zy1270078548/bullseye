@@ -517,6 +517,8 @@ export class World implements WorldReadonlyView {
 
   castAnimT = 0;
   godMode = false;
+  monsterGodMode = false;
+  suppressOffers = false;
   devUnlockAll: boolean;
 
   private entitySeq = 1;
@@ -841,6 +843,10 @@ export class World implements WorldReadonlyView {
 
   setGodMode(enabled: boolean): void {
     this.godMode = enabled;
+  }
+
+  setMonsterGodMode(enabled: boolean): void {
+    this.monsterGodMode = enabled;
   }
 
   openOffers(): boolean {

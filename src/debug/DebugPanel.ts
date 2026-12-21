@@ -5,6 +5,7 @@ import type { MonsterId, SkillId } from '../sim/types';
 import {
   cheatAddTalent,
   cheatClearMonsters,
+  cheatEquipEvolvedSkill,
   cheatHealWall,
   cheatJumpWave,
   cheatLearnSkill,
@@ -35,6 +36,7 @@ export class DebugPanel {
   private readonly monsterSel: HTMLSelectElement;
   private readonly bossSel: HTMLSelectElement;
   private readonly godBtn: HTMLButtonElement;
+  private readonly mobGodBtn: HTMLButtonElement;
   private readonly speed3Btn: HTMLButtonElement;
 
   private battle: BattleController | null = null;
@@ -56,10 +58,12 @@ export class DebugPanel {
           <button type="button" class="debug-btn" data-act="unlock_all">全解锁/满书</button>
         </div>
 
-        <div class="debug-sec-title">技能与词条</div>
+        <div class="debug-sec-title">技能与进化测试</div>
         <div class="debug-row">
           <select class="debug-select" data-role="skill"></select>
           <button type="button" class="debug-btn" data-act="learn">+学习</button>
+          <button type="button" class="debug-btn" data-act="evo_solo">★单测进化</button>
+          <button type="button" class="debug-btn" data-act="evo_add">+加进化</button>
         </div>
         <div class="debug-row">
           <select class="debug-select" data-role="talent"></select>
@@ -89,7 +93,8 @@ export class DebugPanel {
           <button type="button" class="debug-btn" data-act="w20">第20波</button>
         </div>
         <div class="debug-row">
-          <button type="button" class="debug-btn" data-act="god">无敌:关</button>
+          <button type="button" class="debug-btn" data-act="god">城墙无敌:关</button>
+          <button type="button" class="debug-btn" data-act="mob_god">怪无敌:关</button>
           <button type="button" class="debug-btn" data-act="spd3">3×加速</button>
           <button type="button" class="debug-btn" data-act="heal">满血</button>
           <button type="button" class="debug-btn" data-act="clear">清怪</button>
@@ -105,6 +110,7 @@ export class DebugPanel {
     this.monsterSel = this.el.querySelector('[data-role="monster"]') as HTMLSelectElement;
     this.bossSel = this.el.querySelector('[data-role="boss"]') as HTMLSelectElement;
     this.godBtn = this.el.querySelector('[data-act="god"]') as HTMLButtonElement;
+    this.mobGodBtn = this.el.querySelector('[data-act="mob_god"]') as HTMLButtonElement;
     this.speed3Btn = this.el.querySelector('[data-act="spd3"]') as HTMLButtonElement;
 
     for (const s of ALL_SKILLS) {
@@ -155,6 +161,8 @@ export class DebugPanel {
       const bid = this.bossSel.value as MonsterId;
 
       if (act === 'learn') cheatLearnSkill(w, sid);
+      else if (act === 'evo_solo') cheatEquipEvolvedSkill(w, sid, true);
+      else if (act === 'evo_add') cheatEquipEvolvedSkill(w, sid, false);
       else if (act === 'talent') cheatAddTalent(w, sid, tid);
       else if (act === 'sp_m1') cheatSpawn(w, mid, 1);
       else if (act === 'sp_m5') cheatSpawn(w, mid, 5);
@@ -172,6 +180,9 @@ export class DebugPanel {
         this.syncToggleButtons();
       } else if (act === 'god') {
         w.setGodMode(!w.godMode);
+        this.syncToggleButtons();
+      } else if (act === 'mob_god') {
+        w.setMonsterGodMode(!w.monsterGodMode);
         this.syncToggleButtons();
       } else if (act === 'spd3') {
         this.battle.setSpeed(this.battle.speed === 3 ? 1 : 3);
@@ -225,8 +236,12 @@ export class DebugPanel {
 
   private syncToggleButtons(): void {
     const god = this.battle?.world.godMode ?? false;
-    this.godBtn.textContent = god ? '无敌:开' : '无敌:关';
+    this.godBtn.textContent = god ? '城墙无敌:开' : '城墙无敌:关';
     this.godBtn.classList.toggle('active', god);
+
+    const mobGod = this.battle?.world.monsterGodMode ?? false;
+    this.mobGodBtn.textContent = mobGod ? '怪无敌:开' : '怪无敌:关';
+    this.mobGodBtn.classList.toggle('active', mobGod);
 
     const spd3 = this.battle?.speed === 3;
     this.speed3Btn.classList.toggle('active', spd3);

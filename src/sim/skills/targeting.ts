@@ -12,10 +12,19 @@ const densitySumX = new Float32Array(DENS_COLS * DENS_ROWS);
 const densitySumY = new Float32Array(DENS_COLS * DENS_ROWS);
 const colBuckets = new Float32Array(32);
 
-export function isTargetable(world: World, m: Monster, canHitAir: boolean): boolean {
+export function isTargetable(
+  world: World,
+  m: Monster,
+  canHitAir: boolean,
+  maxDistFromWall = Number.POSITIVE_INFINITY,
+): boolean {
   if (!m.alive) return false;
   if (m.flying && !canHitAir) return false;
-  return m.y >= world.layout.SPAWN_Y + WAVE_BALANCE.targetableMarginBelowSpawn;
+  if (m.y < world.layout.SPAWN_Y + WAVE_BALANCE.targetableMarginBelowSpawn) return false;
+  if (maxDistFromWall < Number.POSITIVE_INFINITY && m.y < world.layout.WALL_Y - maxDistFromWall) {
+    return false;
+  }
+  return true;
 }
 
 function monsterWeight(m: Monster): number {
@@ -27,12 +36,16 @@ function monsterWeight(m: Monster): number {
 /**
  * Closest to wall (max y); tie-break lowest hp (02 §6).
  */
-export function findThreatTarget(world: World, canHitAir: boolean): Monster | null {
+export function findThreatTarget(
+  world: World,
+  canHitAir: boolean,
+  maxDistFromWall = Number.POSITIVE_INFINITY,
+): Monster | null {
   let best: Monster | null = null;
   const list = world.monsters;
   for (let i = 0; i < list.length; i++) {
     const m = list[i]!;
-    if (!isTargetable(world, m, canHitAir)) continue;
+    if (!isTargetable(world, m, canHitAir, maxDistFromWall)) continue;
     if (
       !best ||
       m.y > best.y + 0.5 ||
@@ -52,6 +65,7 @@ export function findTopThreatTargets(
   canHitAir: boolean,
   maxCount: number,
   out: Monster[],
+  maxDistFromWall = Number.POSITIVE_INFINITY,
 ): Monster[] {
   out.length = 0;
   if (maxCount <= 0) return out;
@@ -59,7 +73,7 @@ export function findTopThreatTargets(
 
   for (let i = 0; i < list.length; i++) {
     const m = list[i]!;
-    if (!isTargetable(world, m, canHitAir)) continue;
+    if (!isTargetable(world, m, canHitAir, maxDistFromWall)) continue;
 
     let pos = out.length;
     while (pos > 0) {
@@ -172,6 +186,7 @@ export function findDensestColumnX(
   world: World,
   canHitAir: boolean,
   columnWidth: number,
+  maxDistFromWall = Number.POSITIVE_INFINITY,
 ): number | null {
   const fieldW = world.layout.FIELD_RIGHT - world.layout.FIELD_LEFT;
   const bw = Math.max(24, columnWidth);
@@ -182,7 +197,7 @@ export function findDensestColumnX(
   const list = world.monsters;
   for (let i = 0; i < list.length; i++) {
     const m = list[i]!;
-    if (!isTargetable(world, m, canHitAir)) continue;
+    if (!isTargetable(world, m, canHitAir, maxDistFromWall)) continue;
     found = true;
     const idx = clamp(Math.floor(((m.x - world.layout.FIELD_LEFT) / fieldW) * bins), 0, bins - 1);
     colBuckets[idx] = colBuckets[idx]! + monsterWeight(m);
@@ -204,13 +219,14 @@ export function findRandomTarget(
   world: World,
   canHitAir: boolean,
   excludeId = 0,
+  maxDistFromWall = Number.POSITIVE_INFINITY,
 ): Monster | null {
   let chosen: Monster | null = null;
   let count = 0;
   const list = world.monsters;
   for (let i = 0; i < list.length; i++) {
     const m = list[i]!;
-    if (!isTargetable(world, m, canHitAir)) continue;
+    if (!isTargetable(world, m, canHitAir, maxDistFromWall)) continue;
     if (m.id === excludeId) continue;
     count++;
     if (world.rng.combat.next() * count < 1) {
@@ -220,13 +236,17 @@ export function findRandomTarget(
   return chosen;
 }
 
-export function findEliteTarget(world: World, canHitAir: boolean): Monster | null {
+export function findEliteTarget(
+  world: World,
+  canHitAir: boolean,
+  maxDistFromWall = Number.POSITIVE_INFINITY,
+): Monster | null {
   let best: Monster | null = null;
   let bestPriority = -1;
   const list = world.monsters;
   for (let i = 0; i < list.length; i++) {
     const m = list[i]!;
-    if (!isTargetable(world, m, canHitAir)) continue;
+    if (!isTargetable(world, m, canHitAir, maxDistFromWall)) continue;
     const prio = m.rank === 'boss' ? 2 : m.rank === 'elite' ? 1 : 0;
     if (
       prio > bestPriority ||

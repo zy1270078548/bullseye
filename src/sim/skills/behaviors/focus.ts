@@ -1,5 +1,6 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { dist2 } from '../../../core/math';
+import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
@@ -15,7 +16,8 @@ export const AFLAG_FOCUS_TUNE = 1 << 19;
 export const AFLAG_FOCUS_GUIDED = 1 << 20;
 
 function pickFocusTarget(world: World, useElite: boolean): Monster | null {
-  return useElite ? findEliteTarget(world, true) : findThreatTarget(world, true);
+  const range = SKILL_RANGES.focus.baseRange;
+  return useElite ? findEliteTarget(world, true, range) : findThreatTarget(world, true, range);
 }
 
 export function castFocus(world: World, inst: SkillInstance): boolean {

@@ -9,6 +9,7 @@ const LEVEL_UP_SIM_DELAY_SEC = JUICE_TIMING.levelUpSlowMoSec * JUICE_TIMING.leve
  * and opens three-choice offers after brief level-up slow-mo (02 §10).
  */
 export function updateProgressionSystem(world: World, dt: number): void {
+  if (world.suppressOffers) return;
   const prog = world.progression;
   let gained = 0;
 
@@ -30,7 +31,7 @@ export function updateProgressionSystem(world: World, dt: number): void {
     }
   }
 
-  if (prog.pendingPicks > 0 && world.state === 'playing') {
+  if (prog.pendingPicks > 0 && world.state === 'playing' && !world.suppressOffers) {
     if (prog.levelUpDelayT > 0) {
       prog.levelUpDelayT = Math.max(0, prog.levelUpDelayT - dt);
     }

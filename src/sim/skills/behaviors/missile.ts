@@ -1,4 +1,5 @@
 import { DEG2RAD } from '../../../core/math';
+import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Monster, Projectile } from '../../types';
@@ -86,7 +87,13 @@ export function spawnSingleMissile(
 
 export function castMissile(world: World, inst: SkillInstance): boolean {
   const count = Math.max(1, Math.round(inst.stats.count));
-  const targets = findTopThreatTargets(world, true, count, world.scratchMonstersB);
+  const targets = findTopThreatTargets(
+    world,
+    true,
+    count,
+    world.scratchMonstersB,
+    SKILL_RANGES.missile.baseRange,
+  );
   if (targets.length === 0) return false;
 
   for (let i = 0; i < count; i++) {

@@ -1,5 +1,6 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { clamp, dist2 } from '../../../core/math';
+import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
@@ -56,7 +57,7 @@ export function spawnTornadoAt(
 }
 
 export function castTornado(world: World, inst: SkillInstance): boolean {
-  const dest = findDensestPoint(world, false, 400);
+  const dest = findDensestPoint(world, false, SKILL_RANGES.tornado.baseRange);
   if (!dest) return false;
 
   const count = Math.max(1, Math.round(inst.stats.count));

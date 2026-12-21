@@ -187,6 +187,7 @@ export function applyDamage(world: World, target: Monster, ev: DamageEvent): Dam
   // Executioner gem (处决者): crits have a chance to instantly execute non-Boss enemies
   let executed = false;
   if (
+    !world.monsterGodMode &&
     !ev.isDot &&
     isCrit &&
     target.rank !== 'boss' &&
@@ -197,6 +198,11 @@ export function applyDamage(world: World, target: Monster, ev: DamageEvent): Dam
     target.shield = 0;
     target.hp = 0;
     executed = true;
+  }
+
+  // Debug Monster God Mode: preserve all damage numbers, crits & effects, never die
+  if (world.monsterGodMode && target.hp <= 0) {
+    target.hp = 1;
   }
 
   // Hit visual flash & squash (not triggered by DoT)

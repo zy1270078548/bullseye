@@ -9,6 +9,7 @@ export interface HitZoneRect {
   h: number;
   onTap?: () => void;
   onLongPress?: () => void;
+  onHoldEnd?: () => void;
 }
 
 export interface HitZoneCircle {
@@ -19,6 +20,7 @@ export interface HitZoneCircle {
   r: number;
   onTap?: () => void;
   onLongPress?: () => void;
+  onHoldEnd?: () => void;
 }
 
 export type HitZone = HitZoneRect | HitZoneCircle;
@@ -34,8 +36,8 @@ export interface InputCallbacks {
   onTap?: (ev: PointerLogicEvent) => void;
 }
 
-const LONG_PRESS_MS = 380;
-const DRAG_CANCEL_DIST = 18;
+const LONG_PRESS_MS = 180;
+const DRAG_CANCEL_DIST = 20;
 
 /**
  * Pointer-events input router: maps screen pointers to logical coordinates,
@@ -140,7 +142,11 @@ export class InputManager {
     const dy = pt.y - this.downY;
     if (dx * dx + dy * dy > DRAG_CANCEL_DIST * DRAG_CANCEL_DIST) {
       this.clearLongPress();
+      if (this.longPressFired) {
+        this.activeZone?.onHoldEnd?.();
+      }
       this.activeZone = null;
+      this.longPressFired = false;
     }
   };
 
@@ -155,7 +161,10 @@ export class InputManager {
     this.activeZone = null;
     this.longPressFired = false;
 
-    if (wasLongPress) return;
+    if (wasLongPress) {
+      zone?.onHoldEnd?.();
+      return;
+    }
 
     if (zone && this.hitTest(pt.x, pt.y)?.id === zone.id) {
       zone.onTap?.();
@@ -172,6 +181,9 @@ export class InputManager {
   private readonly onPointerCancel = (e: PointerEvent): void => {
     if (this.activePointerId !== e.pointerId) return;
     this.clearLongPress();
+    if (this.longPressFired) {
+      this.activeZone?.onHoldEnd?.();
+    }
     this.activePointerId = null;
     this.activeZone = null;
     this.longPressFired = false;

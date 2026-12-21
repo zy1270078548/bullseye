@@ -1,5 +1,6 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { dist2, pointToSegmentDist2 } from '../../../core/math';
+import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import { CHAIN_SKILL } from '../../../data/skills/chain';
 import type { SkillInstance } from '../SkillInstance';
@@ -208,10 +209,11 @@ function runChainFrom(
 
 export function castChain(world: World, inst: SkillInstance): boolean {
   const count = Math.max(1, Math.round(inst.stats.count));
+  const range = SKILL_RANGES.chain.baseRange;
   const candidates: Monster[] = [];
   for (let i = 0; i < world.monsters.length; i++) {
     const m = world.monsters[i]!;
-    if (isTargetable(world, m, true)) candidates.push(m);
+    if (isTargetable(world, m, true, range)) candidates.push(m);
   }
   if (candidates.length === 0) return false;
 

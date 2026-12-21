@@ -1,4 +1,5 @@
 import { angle } from '../../../core/math';
+import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Monster } from '../../types';
@@ -11,7 +12,7 @@ import { PFLAG_FIREBALL_PIERCE_EXPLODE, PFLAG_FIREBALL_SPARKS } from './missile'
 const FIREBALL_RADIUS = 12;
 
 export function castFireball(world: World, inst: SkillInstance): boolean {
-  const dest = findDensestPoint(world, false);
+  const dest = findDensestPoint(world, false, SKILL_RANGES.fireball.baseRange);
   if (!dest) return false;
 
   const s = inst.stats;

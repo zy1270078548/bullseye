@@ -1,5 +1,6 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { clamp, dist2 } from '../../../core/math';
+import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
@@ -48,19 +49,20 @@ function spawnMeteorAt(
 }
 
 export function castMeteor(world: World, inst: SkillInstance): boolean {
-  const firstDest = findDensestPoint(world, false);
+  const range = SKILL_RANGES.meteor.baseRange;
+  const firstDest = findDensestPoint(world, false, range);
   if (!firstDest) return false;
 
   const count = Math.max(1, Math.round(inst.stats.count));
   spawnMeteorAt(world, inst, firstDest.x, firstDest.y, false, 0);
 
-  // Additional meteors from Meteor Rain target other ground enemies away from firstDest
+  // Additional meteors from Meteor Rain target other ground enemies within range away from firstDest
   for (let i = 1; i < count; i++) {
     let best: Monster | null = null;
     let bestScore = -1;
     for (let k = 0; k < world.monsters.length; k++) {
       const m = world.monsters[k]!;
-      if (!isTargetable(world, m, false)) continue;
+      if (!isTargetable(world, m, false, range)) continue;
       const d = Math.hypot(m.x - firstDest.x, m.y - firstDest.y);
       const score = (d > 80 ? 10 : 1) + (m.rank === 'boss' ? 5 : m.rank === 'elite' ? 3 : 0);
       if (score > bestScore) {

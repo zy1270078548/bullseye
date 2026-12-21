@@ -1,5 +1,6 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { clamp, lerp } from '../../../core/math';
+import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
@@ -58,7 +59,7 @@ function spawnPulseColumn(
 
 export function castPulse(world: World, inst: SkillInstance): boolean {
   const s = inst.stats;
-  const colX = findDensestColumnX(world, true, s.width);
+  const colX = findDensestColumnX(world, true, s.width, SKILL_RANGES.pulse.baseRange);
   if (colX === null) return false;
 
   // Evolution: full-width advancing pulse wave from wall upward

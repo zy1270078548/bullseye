@@ -71,6 +71,10 @@ export class App {
   private currentStageId = 1;
   private currentAscension = 0;
   private buildPanelOpen = false;
+  private buildOpenedFromPause = false;
+  private rangePreviewSkillIdx = -1;
+  private rangePreviewHolding = false;
+  private rangePreviewTimer = 0;
   private worldUnsubs: Array<() => void> = [];
 
   private rafId = 0;
@@ -288,6 +292,10 @@ export class App {
         this.audio.play('select');
         this.resumeBattle();
       },
+      onOpenBuild: () => {
+        this.audio.play('select');
+        this.openBuildPanel(true);
+      },
       onOpenCodex: () => {
         this.audio.play('select');
         this.codexScreen.show(this.currentStageId);
@@ -444,7 +452,23 @@ export class App {
             this.lowHpHeartbeatAcc = 0;
           }
         }
-        this.renderer.drawBattle(w, alpha, this.renderTime, this.battle.speed);
+        if (this.rangePreviewTimer > 0 && !this.rangePreviewHolding) {
+          this.rangePreviewTimer = Math.max(0, this.rangePreviewTimer - dt);
+          if (this.rangePreviewTimer <= 0) {
+            this.rangePreviewSkillIdx = -1;
+          }
+        }
+        const previewAlpha = this.rangePreviewHolding
+          ? 1
+          : Math.min(1, this.rangePreviewTimer / 0.35);
+        this.renderer.drawBattle(
+          w,
+          alpha,
+          this.renderTime,
+          this.battle.speed,
+          this.rangePreviewSkillIdx,
+          previewAlpha,
+        );
       }
 
       this.debugPanel?.update(nowMs);
@@ -704,12 +728,13 @@ export class App {
       }),
     );
 
-    // Wire HUD hit zones (Pause, 2x Speed, 5 Skill slots)
+    // Wire HUD hit zones (Pause, 2x Speed, Leftmost Build button, 5 Skill slots with range preview)
     this.input.setZones(
       buildBattleHitZones(world, {
         onPause: () => {
           if (world.state === 'playing') {
             this.audio.play('select');
+            this.clearRangePreview();
             this.pauseBattle();
           }
         },
@@ -719,11 +744,33 @@ export class App {
             controller.toggleSpeed();
           }
         },
-        onInspectSkill: (idx) => {
+        onOpenBuild: () => {
+          if (world.state === 'playing') {
+            this.audio.play('select');
+            this.clearRangePreview();
+            this.openBuildPanel(false);
+          }
+        },
+        onSkillTap: (idx) => {
           if (world.state === 'playing' && world.skills[idx]) {
             this.audio.play('select');
-            this.openBuildPanel();
+            this.rangePreviewSkillIdx = idx;
+            this.rangePreviewHolding = false;
+            this.rangePreviewTimer = 1.6;
           }
+        },
+        onSkillHoldStart: (idx) => {
+          if (world.state === 'playing' && world.skills[idx]) {
+            this.haptics.tap();
+            this.rangePreviewSkillIdx = idx;
+            this.rangePreviewHolding = true;
+            this.rangePreviewTimer = 0.25;
+          }
+        },
+        onSkillHoldEnd: () => {
+          this.rangePreviewHolding = false;
+          this.rangePreviewTimer = 0;
+          this.rangePreviewSkillIdx = -1;
         },
       }),
     );
@@ -789,19 +836,31 @@ export class App {
     void this.lifecycle.setWakeLock(true);
   }
 
-  private openBuildPanel(): void {
-    if (!this.battle || this.battle.world.state !== 'playing') return;
+  private clearRangePreview(): void {
+    this.rangePreviewSkillIdx = -1;
+    this.rangePreviewHolding = false;
+    this.rangePreviewTimer = 0;
+  }
+
+  private openBuildPanel(fromPause = false): void {
+    if (!this.battle) return;
+    if (!fromPause && this.battle.world.state !== 'playing') return;
     this.buildPanelOpen = true;
-    this.bgm.pause();
-    this.battle.setPaused(true);
-    this.buildPanel.show(this.battle.world);
+    this.buildOpenedFromPause = fromPause;
+    if (!fromPause) {
+      this.bgm.pause();
+      this.battle.setPaused(true);
+    }
+    this.buildPanel.show(this.battle.world, 0);
   }
 
   private closeBuildPanel(): void {
     if (!this.buildPanelOpen) return;
+    const fromPause = this.buildOpenedFromPause;
     this.buildPanelOpen = false;
+    this.buildOpenedFromPause = false;
     this.buildPanel.hide();
-    if (this.battle && this.battle.world.state === 'paused') {
+    if (!fromPause && this.battle && this.battle.world.state === 'paused') {
       this.battle.setPaused(false);
       this.bgm.resume();
       this.lastMs = performance.now();

@@ -1,4 +1,5 @@
 import { SIM_LIMITS } from '../../../config/quality';
+import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
@@ -67,6 +68,7 @@ export function spawnThunderStrike(
 }
 
 export function castThunder(world: World, inst: SkillInstance): boolean {
+  const range = SKILL_RANGES.thunder.baseRange;
   const isJudgment =
     inst.flags.has('thunder.evoJudge') &&
     (inst.castCount + 1) % (getTalentDef('thunder', 'evo_judge')?.params?.everyNthCast ?? 5) === 0;
@@ -76,10 +78,10 @@ export function castThunder(world: World, inst: SkillInstance): boolean {
     const list = world.monsters;
     let struckAny = false;
 
-    // Strike every elite/Boss on field
+    // Strike every elite/Boss within range
     for (let i = 0; i < list.length; i++) {
       const m = list[i]!;
-      if (!isTargetable(world, m, true)) continue;
+      if (!isTargetable(world, m, true, range)) continue;
       if (m.rank === 'boss' || m.rank === 'elite') {
         picked.add(m.id);
         spawnThunderStrike(world, inst, m, false, !struckAny, 0);
@@ -87,12 +89,12 @@ export function castThunder(world: World, inst: SkillInstance): boolean {
       }
     }
 
-    // Plus up to 6 random other enemies
+    // Plus up to 6 random other enemies within range
     const extraCount = getTalentDef('thunder', 'evo_judge')?.params?.extraTargets ?? 6;
     const pool: Monster[] = [];
     for (let i = 0; i < list.length; i++) {
       const m = list[i]!;
-      if (isTargetable(world, m, true) && !picked.has(m.id)) {
+      if (isTargetable(world, m, true, range) && !picked.has(m.id)) {
         pool.push(m);
       }
     }
@@ -113,14 +115,14 @@ export function castThunder(world: World, inst: SkillInstance): boolean {
   for (let i = 0; i < count; i++) {
     let target: Monster | null = null;
     if (useElite && i === 0) {
-      target = findEliteTarget(world, true);
+      target = findEliteTarget(world, true, range);
     }
     if (!target || chosenIds.has(target.id)) {
-      // Pick random distinct target
+      // Pick random distinct target within range
       const candidates: Monster[] = [];
       for (let k = 0; k < world.monsters.length; k++) {
         const m = world.monsters[k]!;
-        if (isTargetable(world, m, true) && !chosenIds.has(m.id)) {
+        if (isTargetable(world, m, true, range) && !chosenIds.has(m.id)) {
           candidates.push(m);
         }
       }

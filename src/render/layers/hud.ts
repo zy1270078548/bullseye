@@ -1,5 +1,6 @@
 import { clamp, TAU } from '../../core/math';
 import { PLAYER_BASE } from '../../data/balance';
+import { getSkillEffectiveRange, getSkillRangeDef } from '../../data/skillRanges';
 import { STRINGS } from '../../data/strings.zh';
 import type { HitZone } from '../../platform/input';
 import type { SkillInstanceView, WorldReadonlyView } from '../../sim/types';
@@ -10,10 +11,16 @@ import { PALETTE } from '../palette';
 export interface HudHitHandlers {
   onPause: () => void;
   onToggleSpeed: () => void;
-  onInspectSkill: (skillIndex: number) => void;
+  onOpenBuild: () => void;
+  onSkillTap: (skillIndex: number) => void;
+  onSkillHoldStart: (skillIndex: number) => void;
+  onSkillHoldEnd: () => void;
 }
 
-const SKILL_SLOT_RADIUS = 27;
+const BUILD_BTN_CX = 60;
+const BUILD_BTN_SIZE = 52;
+const SKILL_SLOT_RADIUS = 26;
+const SKILL_SLOT_FIRST_X = 144;
 const SKILL_SLOT_SPACING = 84;
 
 function formatTimer(sec: number): string {
@@ -52,10 +59,20 @@ export function buildBattleHitZones(
     onTap: handlers.onToggleSpeed,
   });
 
-  // 5 Skill slots (tap or long-press opens BuildPanel)
-  const startX = layout.W * 0.5 - ((PLAYER_BASE.maxSkills - 1) * SKILL_SLOT_SPACING) * 0.5;
+  // Leftmost Build Panel button on skill bar
+  zones.push({
+    kind: 'rect',
+    id: 'hud_build',
+    x: BUILD_BTN_CX - BUILD_BTN_SIZE * 0.5 - 4,
+    y: layout.SKILLBAR_Y - BUILD_BTN_SIZE * 0.5 - 4,
+    w: BUILD_BTN_SIZE + 8,
+    h: BUILD_BTN_SIZE + 8,
+    onTap: handlers.onOpenBuild,
+  });
+
+  // 5 Skill slots (long-press holds range preview; quick tap flashes range briefly)
   for (let i = 0; i < PLAYER_BASE.maxSkills; i++) {
-    const sx = startX + i * SKILL_SLOT_SPACING;
+    const sx = SKILL_SLOT_FIRST_X + i * SKILL_SLOT_SPACING;
     const idx = i;
     zones.push({
       kind: 'circle',
@@ -63,12 +80,130 @@ export function buildBattleHitZones(
       cx: sx,
       cy: layout.SKILLBAR_Y,
       r: SKILL_SLOT_RADIUS + 6,
-      onTap: () => handlers.onInspectSkill(idx),
-      onLongPress: () => handlers.onInspectSkill(idx),
+      onTap: () => handlers.onSkillTap(idx),
+      onLongPress: () => handlers.onSkillHoldStart(idx),
+      onHoldEnd: () => handlers.onSkillHoldEnd(),
     });
   }
 
   return zones;
+}
+
+/**
+ * Draws the live battlefield attack range preview when holding/tapping a bottom skill icon.
+ */
+export function drawSkillRangePreview(
+  ctx: CanvasRenderingContext2D,
+  world: WorldReadonlyView,
+  skillIndex: number,
+  renderTime: number,
+  alpha = 1,
+): void {
+  const skill = world.skills[skillIndex];
+  if (!skill || alpha <= 0.01) return;
+
+  const layout = world.layout;
+  const rDef = getSkillRangeDef(skill.id);
+  const rangePx = getSkillEffectiveRange(skill);
+  const topY = Math.max(layout.SPAWN_Y + 8, layout.WALL_Y - rangePx);
+
+  ctx.save();
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+
+  if (rDef.shape === 'ellipse') {
+    const cx = layout.NOVA_X;
+    const cy = layout.NOVA_Y;
+    const rx = rangePx;
+    const ry = rangePx * 0.75;
+
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, Math.PI, TAU);
+    ctx.lineTo(cx + rx, layout.WALL_Y);
+    ctx.lineTo(cx - rx, layout.WALL_Y);
+    ctx.closePath();
+    ctx.fillStyle = `${rDef.color}24`;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, Math.PI, TAU);
+    ctx.strokeStyle = rDef.color;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 7]);
+    ctx.lineDashOffset = -renderTime * 28;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else {
+    const left = layout.FIELD_LEFT;
+    const right = layout.FIELD_RIGHT;
+    const w = right - left;
+    const h = Math.max(10, layout.WALL_Y - topY);
+
+    // Translucent defense zone fill
+    const grad = ctx.createLinearGradient(0, topY, 0, layout.WALL_Y);
+    grad.addColorStop(0, `${rDef.color}2e`);
+    grad.addColorStop(1, `${rDef.color}0a`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(left, topY, w, h);
+
+    // Vertical guide rails for column/band skills
+    if (rDef.shape === 'band') {
+      ctx.strokeStyle = `${rDef.color}55`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(left + 2, topY);
+      ctx.lineTo(left + 2, layout.WALL_Y);
+      ctx.moveTo(right - 2, topY);
+      ctx.lineTo(right - 2, layout.WALL_Y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Main range frontier line (gentle arc for 'arc' skills, straight defense line for 'band')
+    ctx.strokeStyle = rDef.color;
+    ctx.lineWidth = 3.2;
+    ctx.setLineDash([12, 7]);
+    ctx.lineDashOffset = -renderTime * 30;
+    ctx.beginPath();
+    if (rDef.shape === 'arc') {
+      const sag = Math.min(24, rangePx * 0.045);
+      ctx.moveTo(left, topY + sag);
+      ctx.quadraticCurveTo(layout.W * 0.5, topY - sag * 0.6, right, topY + sag);
+    } else {
+      ctx.moveTo(left, topY);
+      ctx.lineTo(right, topY);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Floating range pill label
+  const airTag = skill.def.canHitAir ? '可对空' : '仅地面';
+  const label = `${skill.def.name} · 射程 ${rangePx} · ${rDef.tierLabel} · ${airTag}`;
+  ctx.font = `900 13.5px ${FONT_STACK}`;
+  const textW = ctx.measureText(label).width;
+  const pillW = Math.min(layout.W - 36, textW + 26);
+  const pillH = 30;
+  const pillX = (layout.W - pillW) * 0.5;
+  const pillY = clamp(
+    rDef.shape === 'ellipse' ? layout.NOVA_Y - rangePx * 0.75 - 38 : topY - 38,
+    layout.HUD_TOP + 76,
+    layout.WALL_Y - 46,
+  );
+
+  ctx.fillStyle = 'rgba(26,26,26,0.9)';
+  ctx.strokeStyle = rDef.color;
+  ctx.lineWidth = 2.4;
+  roundedRect(ctx, pillX, pillY, pillW, pillH, 15);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = PALETTE.white;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, layout.W * 0.5, pillY + pillH * 0.5 + 0.5);
+
+  ctx.restore();
 }
 
 /**
@@ -81,6 +216,7 @@ export function drawHudLayer(
   speed: 1 | 2 | 3,
   levelUpFlashT: number,
   isLandscape: boolean,
+  previewSkillIndex = -1,
 ): void {
   const layout = world.layout;
   const hudY = layout.HUD_TOP;
@@ -231,12 +367,40 @@ export function drawHudLayer(
   ctx.textBaseline = 'middle';
   ctx.fillText(`${speed}×`, spX + spW * 0.5, spY + spH * 0.5 + 1);
 
-  // 5. Five circular skill slots at bottom
-  const startX = layout.W * 0.5 - ((PLAYER_BASE.maxSkills - 1) * SKILL_SLOT_SPACING) * 0.5;
+  // 5. Leftmost Build button + Five circular skill slots at bottom
+  {
+    const bx = BUILD_BTN_CX - BUILD_BTN_SIZE * 0.5;
+    const by = layout.SKILLBAR_Y - BUILD_BTN_SIZE * 0.5;
+    ctx.save();
+    // Hard ink shadow
+    ctx.fillStyle = PALETTE.ink;
+    roundedRect(ctx, bx, by + 3, BUILD_BTN_SIZE, BUILD_BTN_SIZE, 13);
+    ctx.fill();
+    // Paper button face
+    ctx.fillStyle = world.fusions.size > 0 ? '#fff6cc' : PALETTE.white;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2.8;
+    roundedRect(ctx, bx, by, BUILD_BTN_SIZE, BUILD_BTN_SIZE, 13);
+    ctx.fill();
+    ctx.stroke();
+
+    // Mini list icon + label
+    ctx.fillStyle = PALETTE.ink;
+    ctx.font = `900 13px ${FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('构筑', BUILD_BTN_CX, layout.SKILLBAR_Y - 7);
+    ctx.font = `800 11.5px ${FONT_STACK}`;
+    ctx.fillStyle = '#555';
+    ctx.fillText(`${world.skills.length}/${PLAYER_BASE.maxSkills}`, BUILD_BTN_CX, layout.SKILLBAR_Y + 11);
+    ctx.restore();
+  }
+
   for (let i = 0; i < PLAYER_BASE.maxSkills; i++) {
-    const sx = startX + i * SKILL_SLOT_SPACING;
+    const sx = SKILL_SLOT_FIRST_X + i * SKILL_SLOT_SPACING;
     const sy = layout.SKILLBAR_Y;
     const skill: SkillInstanceView | undefined = world.skills[i];
+    const isPreviewing = i === previewSkillIndex && Boolean(skill);
 
     if (!skill) {
       ctx.save();
@@ -260,6 +424,11 @@ export function drawHudLayer(
 
     // Owned skill slot
     ctx.save();
+    if (isPreviewing) {
+      ctx.translate(sx, sy - 4);
+      ctx.scale(1.09, 1.09);
+      ctx.translate(-sx, -sy);
+    }
     ctx.beginPath();
     ctx.arc(sx, sy, SKILL_SLOT_RADIUS, 0, TAU);
     ctx.fillStyle = skill.evolved ? '#fff6cc' : PALETTE.white;
@@ -281,8 +450,14 @@ export function drawHudLayer(
       ctx.fill();
     }
 
-    // Evolution gold halo + thick ink border
-    if (skill.evolved) {
+    // Active range preview ring or evolution gold halo
+    if (isPreviewing) {
+      ctx.strokeStyle = getSkillRangeDef(skill.id).color;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, SKILL_SLOT_RADIUS + 3, 0, TAU);
+      ctx.stroke();
+    } else if (skill.evolved) {
       ctx.strokeStyle = PALETTE.gold;
       ctx.lineWidth = 5.5;
       ctx.beginPath();

@@ -1,57 +1,151 @@
+import { PLAYER_BASE } from '../data/balance';
 import { getFusionDef } from '../data/fusions';
+import { getSkillEffectiveRange, getSkillRangeDef } from '../data/skillRanges';
 import { getTalentDef } from '../data/skills';
 import { getCachedIconDataUrl } from '../render/icons';
 import type { WorldReadonlyView } from '../sim/types';
 
+/**
+ * Unified 5-skill horizontal swipe BuildPanel shared by the bottom-left HUD "构筑" button
+ * and the Pause Menu's "查看当前构筑" button.
+ */
 export class BuildPanel {
   readonly el: HTMLDivElement;
-  private readonly listEl: HTMLDivElement;
+  private readonly fusionsEl: HTMLDivElement;
+  private readonly tabsEl: HTMLDivElement;
+  private readonly trackEl: HTMLDivElement;
+  private readonly dotsEl: HTMLDivElement;
+  private activeIdx = 0;
 
   constructor(parent: HTMLElement, onClose: () => void) {
     this.el = document.createElement('div');
     this.el.className = 'overlay modal-overlay';
     this.el.innerHTML = `
-      <div class="modal-panel">
-        <div class="ink-title"><span>当前构筑</span></div>
-        <div class="build-detail-list"></div>
-        <button class="btn primary small" data-action="close">关闭</button>
+      <div class="modal-panel build-modal">
+        <div class="ink-title small"><span>当前构筑</span></div>
+        <div class="build-fusions-bar" data-role="fusions"></div>
+        <div class="build-slot-tabs" data-role="tabs"></div>
+        <div class="build-carousel" data-role="track"></div>
+        <div class="build-dots-row" data-role="dots"></div>
+        <div class="build-swipe-hint">← 左右滑动查看 5 个技能槽 →</div>
+        <button type="button" class="btn primary small" data-action="close">关闭</button>
       </div>
     `;
 
-    this.listEl = this.el.querySelector('.build-detail-list') as HTMLDivElement;
+    this.fusionsEl = this.el.querySelector('[data-role="fusions"]') as HTMLDivElement;
+    this.tabsEl = this.el.querySelector('[data-role="tabs"]') as HTMLDivElement;
+    this.trackEl = this.el.querySelector('[data-role="track"]') as HTMLDivElement;
+    this.dotsEl = this.el.querySelector('[data-role="dots"]') as HTMLDivElement;
+
     this.el.querySelector('[data-action="close"]')?.addEventListener('click', onClose);
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) onClose();
     });
 
+    this.tabsEl.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-slot-idx]');
+      if (!btn) return;
+      const idx = Number(btn.dataset.slotIdx);
+      this.scrollToSlot(idx, true);
+    });
+
+    this.trackEl.addEventListener(
+      'scroll',
+      () => {
+        const w = this.trackEl.clientWidth;
+        if (w <= 0) return;
+        const idx = Math.max(
+          0,
+          Math.min(PLAYER_BASE.maxSkills - 1, Math.round(this.trackEl.scrollLeft / w)),
+        );
+        if (idx !== this.activeIdx) {
+          this.activeIdx = idx;
+          this.syncActiveIndicators();
+        }
+      },
+      { passive: true },
+    );
+
     parent.appendChild(this.el);
   }
 
-  show(world: WorldReadonlyView): void {
-    this.listEl.innerHTML = '';
+  private scrollToSlot(idx: number, smooth: boolean): void {
+    this.activeIdx = Math.max(0, Math.min(PLAYER_BASE.maxSkills - 1, idx));
+    const w = this.trackEl.clientWidth;
+    if (w > 0) {
+      this.trackEl.scrollTo({
+        left: this.activeIdx * w,
+        behavior: smooth ? 'smooth' : 'auto',
+      });
+    }
+    this.syncActiveIndicators();
+  }
 
+  private syncActiveIndicators(): void {
+    const tabs = this.tabsEl.querySelectorAll<HTMLElement>('[data-slot-idx]');
+    tabs.forEach((t, i) => t.classList.toggle('active', i === this.activeIdx));
+    const dots = this.dotsEl.querySelectorAll<HTMLElement>('.build-dot');
+    dots.forEach((d, i) => d.classList.toggle('active', i === this.activeIdx));
+  }
+
+  show(world: WorldReadonlyView, initialSlot = 0): void {
+    // 1. Element Fusions bar
     if (world.fusions.size > 0) {
-      const fItem = document.createElement('div');
-      fItem.className = 'build-detail-item';
-      let fHtml = '<strong>✨ 已激活元素融合</strong><div class="build-skill-row">';
+      let fHtml = '<span class="build-fusion-label">✨ 元素融合：</span>';
       for (const fid of world.fusions) {
         const def = getFusionDef(fid);
         fHtml += `<span class="build-chip evo">${def?.name ?? fid}</span>`;
       }
-      fHtml += '</div>';
-      fItem.innerHTML = fHtml;
-      this.listEl.appendChild(fItem);
+      this.fusionsEl.innerHTML = fHtml;
+      this.fusionsEl.style.display = 'flex';
+    } else {
+      this.fusionsEl.innerHTML = '';
+      this.fusionsEl.style.display = 'none';
     }
 
-    for (let i = 0; i < world.skills.length; i++) {
-      const s = world.skills[i]!;
-      const item = document.createElement('div');
-      item.className = 'build-detail-item';
+    // Compute total battle damage for share %
+    let totalDmg = 0;
+    for (const v of Object.values(world.stats.damageBySkill)) {
+      totalDmg += v ?? 0;
+    }
+
+    // 2. Build 5 slot tabs + 5 swipeable slides + 5 pagination dots
+    let tabsHtml = '';
+    let slidesHtml = '';
+    let dotsHtml = '';
+
+    for (let i = 0; i < PLAYER_BASE.maxSkills; i++) {
+      const s = world.skills[i];
+      dotsHtml += `<span class="build-dot${i === initialSlot ? ' active' : ''}${s ? ' filled' : ''}"></span>`;
+
+      if (!s) {
+        tabsHtml += `<button type="button" class="build-slot-tab empty${i === initialSlot ? ' active' : ''}" data-slot-idx="${i}">+</button>`;
+        slidesHtml += `
+          <div class="build-slide">
+            <div class="build-card-empty">
+              <div class="build-empty-plus">+</div>
+              <strong>技能槽 ${i + 1} · 未学习</strong>
+              <p>升级触发三选一时可学习新技能，凑齐 5 个技能后将专精强化词条与进化大招。</p>
+            </div>
+          </div>
+        `;
+        continue;
+      }
 
       const iconUrl = getCachedIconDataUrl(s.def.icon, 64);
+      const rDef = getSkillRangeDef(s.id);
+      const rangePx = getSkillEffectiveRange(s);
+      const airTag = s.def.canHitAir ? '可对空' : '仅地面';
       const dmg = world.stats.damageBySkill[s.id] ?? 0;
       const dmgTxt = dmg >= 10000 ? `${(dmg / 10000).toFixed(1)}万` : String(Math.round(dmg));
-      const statLine = `冷却 ${s.finalCd.toFixed(2)}s · 系数 ${(s.stats.coef * s.skillAmp).toFixed(2)} · 累计伤害 ${dmgTxt}`;
+      const pct = totalDmg > 0 ? Math.round((dmg / totalDmg) * 100) : 0;
+
+      tabsHtml += `
+        <button type="button" class="build-slot-tab${s.evolved ? ' evo' : ''}${i === initialSlot ? ' active' : ''}" data-slot-idx="${i}">
+          <img src="${iconUrl}" alt="${s.def.name}" />
+          <span>${s.totalTalents + 1}</span>
+        </button>
+      `;
 
       let chips = '';
       if (s.talents.size === 0) {
@@ -64,19 +158,48 @@ export class BuildPanel {
         }
       }
 
-      item.innerHTML = `
-        <div class="build-detail-head">
-          <img src="${iconUrl}" alt="" />
-          <div>
-            <strong>${s.def.name}${s.evolved ? ' ★已进化' : ''}</strong>
-            <div class="build-detail-meta">${statLine}</div>
+      slidesHtml += `
+        <div class="build-slide">
+          <div class="build-detail-item build-slide-card">
+            <div class="build-detail-head">
+              <img src="${iconUrl}" alt="" />
+              <div class="build-head-info">
+                <div class="build-title-row">
+                  <strong>${s.def.name}</strong>
+                  ${s.evolved ? '<span class="build-evo-pill">★ 已进化</span>' : ''}
+                </div>
+                <div class="build-range-row">
+                  <span class="build-range-badge" style="border-color:${rDef.color};color:${rDef.color}">
+                    🎯 射程 ${rangePx} · ${rDef.tierLabel}
+                  </span>
+                  <span class="build-air-badge">${airTag}</span>
+                </div>
+              </div>
+            </div>
+            <div class="build-stat-strip">
+              <div><span>冷却</span><strong>${s.finalCd.toFixed(2)}s</strong></div>
+              <div><span>倍率</span><strong>${(s.stats.coef * s.skillAmp).toFixed(2)}×</strong></div>
+              <div><span>累计伤害</span><strong>${dmgTxt} (${pct}%)</strong></div>
+            </div>
+            <div class="build-talents-box">
+              <div class="build-talents-title">已选词条（${s.totalTalents}）</div>
+              <div class="build-skill-row">${chips}</div>
+            </div>
           </div>
         </div>
-        <div class="build-skill-row">${chips}</div>
       `;
-      this.listEl.appendChild(item);
     }
+
+    this.tabsEl.innerHTML = tabsHtml;
+    this.trackEl.innerHTML = slidesHtml;
+    this.dotsEl.innerHTML = dotsHtml;
     this.el.classList.add('show');
+
+    const safeIdx = Math.max(0, Math.min(PLAYER_BASE.maxSkills - 1, initialSlot));
+    this.activeIdx = safeIdx;
+    window.requestAnimationFrame(() => {
+      this.scrollToSlot(safeIdx, false);
+    });
   }
 
   hide(): void {

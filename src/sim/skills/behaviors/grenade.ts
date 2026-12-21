@@ -1,3 +1,4 @@
+import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { World } from '../../World';
@@ -9,7 +10,7 @@ const GRENADE_ARC_HEIGHT = 120;
 const GRENADE_FUSE_DELAY = 0.05;
 
 export function castGrenade(world: World, inst: SkillInstance): boolean {
-  const dest = findDensestPoint(world, false);
+  const dest = findDensestPoint(world, false, SKILL_RANGES.grenade.baseRange);
   if (!dest) return false;
 
   const s = inst.stats;
