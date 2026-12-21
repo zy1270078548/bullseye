@@ -2,7 +2,6 @@ import { clamp, lerp, TAU } from '../../core/math';
 import { PFLAG_LOG_IGNITE } from '../../sim/skills/behaviors/log';
 import type { Projectile, WorldReadonlyView } from '../../sim/types';
 import { PALETTE } from '../palette';
-import { getLoadedVfxImage } from '../spriteAssets';
 
 /**
  * Renders player & enemy projectiles in high-craft modern dark indie pixel-art style:
@@ -46,16 +45,18 @@ export function drawProjectilesLayer(
     }
   }
 
-  // Enemy ranged projectiles (high contrast on dark slate floor)
+  // Enemy ranged projectiles (rotated strictly along travel trajectory)
   const eList = world.enemyProjectiles;
   for (let i = 0; i < eList.length; i++) {
     const ep = eList[i]!;
     if (!ep.alive) continue;
     const ex = Math.round(lerp(ep.prevX, ep.x, alpha));
     const ey = Math.round(lerp(ep.prevY, ep.y, alpha));
+    const travelAng = Math.atan2(ep.destY - ep.startY, ep.destX - ep.startX);
     ctx.save();
     ctx.translate(ex, ey);
     if (ep.kind === 'arrow') {
+      ctx.rotate(travelAng - Math.PI * 0.5);
       ctx.fillStyle = PALETTE.ink;
       ctx.fillRect(-3, -15, 6, 26);
       ctx.fillStyle = '#e2e8f0';
@@ -64,26 +65,45 @@ export function drawProjectilesLayer(
       ctx.fillRect(-4, 4, 8, 4);
       ctx.fillRect(-2, 8, 4, 4);
     } else if (ep.kind === 'ice_breath') {
+      ctx.rotate(travelAng - Math.PI * 0.5);
       ctx.fillStyle = PALETTE.ink;
-      ctx.fillRect(-7, -9, 14, 22);
+      ctx.beginPath();
+      ctx.moveTo(0, 14);
+      ctx.lineTo(-7, -8);
+      ctx.lineTo(7, -8);
+      ctx.closePath();
+      ctx.fill();
       ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(-5, -7, 10, 14);
+      ctx.beginPath();
+      ctx.moveTo(0, 12);
+      ctx.lineTo(-5, -6);
+      ctx.lineTo(5, -6);
+      ctx.closePath();
+      ctx.fill();
       ctx.fillStyle = '#e0f2fe';
-      ctx.fillRect(-2, -5, 4, 14);
+      ctx.fillRect(-1.5, -5, 3, 13);
     } else if (ep.kind === 'acid') {
       ctx.fillStyle = PALETTE.ink;
-      ctx.fillRect(-8, -8, 16, 16);
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, TAU);
+      ctx.fill();
       ctx.fillStyle = '#84cc16';
-      ctx.fillRect(-6, -6, 12, 12);
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.2, 0, TAU);
+      ctx.fill();
       ctx.fillStyle = '#ecfccb';
-      ctx.fillRect(-3, -4, 4, 4);
+      ctx.fillRect(-3, -4, 3.5, 3.5);
     } else {
       ctx.fillStyle = PALETTE.ink;
-      ctx.fillRect(-8, -8, 16, 16);
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, TAU);
+      ctx.fill();
       ctx.fillStyle = '#0ea5e9';
-      ctx.fillRect(-6, -6, 12, 12);
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.2, 0, TAU);
+      ctx.fill();
       ctx.fillStyle = '#bae6fd';
-      ctx.fillRect(-3, -4, 5, 5);
+      ctx.fillRect(-3, -4, 4, 4);
     }
     ctx.restore();
   }
@@ -157,6 +177,11 @@ function drawMissile(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y:
   ctx.restore();
 }
 
+/**
+ * Sleek blazing pixel fire comet strictly aligned with travel angle `p.angle`
+ * (nose at +x, flickering flame tongues & ember sparks trailing strictly behind along -x).
+ * Impact explosion uses the dedicated `vfx_fireball` blast sprite in FxLayer.
+ */
 function drawFireball(
   ctx: CanvasRenderingContext2D,
   p: Projectile,
@@ -164,42 +189,71 @@ function drawFireball(
   y: number,
   time: number,
 ): void {
-  const r = Math.max(9, p.r);
-  const pulse = 1 + Math.sin(time * 26 + p.id) * 0.08;
-  const img = getLoadedVfxImage('fireball');
+  const r = Math.max(8, p.r) * (p.evolved ? 1.18 : 1.0);
+  const flk1 = Math.sin(time * 28 + p.id * 1.7) * 3.2;
+  const flk2 = Math.cos(time * 22 + p.id * 2.3) * 2.4;
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
+  ctx.rotate(p.angle);
 
-  if (img) {
-    // Blit concept-art pixel fireball sprite aligned with travel angle!
-    // Source fireball sprite points bottom-left -> top-right (~-135deg), so rotate to match p.angle
-    ctx.rotate(p.angle + Math.PI * 0.75);
-    const size = Math.round(r * (p.evolved ? 4.4 : 3.7) * pulse);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, -size * 0.5, -size * 0.5, size, size);
+  // Additive outer heat halo
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const aura = ctx.createRadialGradient(0, 0, r * 0.2, -r * 0.4, 0, r * 2.4);
+  aura.addColorStop(0, p.evolved ? 'rgba(254, 240, 138, 0.72)' : 'rgba(251, 146, 60, 0.62)');
+  aura.addColorStop(0.5, 'rgba(234, 88, 12, 0.35)');
+  aura.addColorStop(1, 'rgba(234, 88, 12, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(-r * 0.35, 0, r * 2.4, 0, TAU);
+  ctx.fill();
+  ctx.restore();
 
-    // Extra additive supernova glow core when evolved
-    if (p.evolved) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.48;
-      ctx.drawImage(img, -size * 0.58, -size * 0.58, size * 1.16, size * 1.16);
-    }
-    ctx.restore();
-    return;
+  // Outer crimson-orange flame comet body (nose at +r*1.1, tail streaming backward to -r*2.6)
+  ctx.fillStyle = p.evolved ? '#dc2626' : '#c2410c';
+  ctx.beginPath();
+  ctx.moveTo(r * 1.12, 0);
+  ctx.quadraticCurveTo(r * 0.4, r * 1.15, -r * 1.35, r * 0.72 + flk2);
+  ctx.lineTo(-r * 0.95, r * 0.28);
+  ctx.lineTo(-r * 2.6, flk1 * 0.65);
+  ctx.lineTo(-r * 0.95, -r * 0.28);
+  ctx.lineTo(-r * 1.35, -r * 0.72 - flk2);
+  ctx.quadraticCurveTo(r * 0.4, -r * 1.15, r * 1.12, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Mid bright orange flame layer
+  ctx.fillStyle = '#fb923c';
+  ctx.beginPath();
+  ctx.moveTo(r * 0.92, 0);
+  ctx.quadraticCurveTo(r * 0.25, r * 0.85, -r * 1.05, r * 0.45 + flk1 * 0.4);
+  ctx.lineTo(-r * 1.85, flk2 * 0.4);
+  ctx.lineTo(-r * 1.05, -r * 0.45 - flk1 * 0.4);
+  ctx.quadraticCurveTo(r * 0.25, -r * 0.85, r * 0.92, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Hot golden-yellow inner core at leading head
+  ctx.fillStyle = p.evolved ? '#fef08a' : '#fde047';
+  ctx.beginPath();
+  ctx.arc(r * 0.12, 0, r * 0.56, 0, TAU);
+  ctx.fill();
+
+  // Crisp pixel white-hot center
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(Math.round(-r * 0.15), Math.round(-r * 0.25), Math.round(r * 0.55), Math.round(r * 0.5));
+
+  // Trailing pixel ember sparks flying strictly backward (-x)
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(Math.round(-r * 2.2), Math.round(flk1 * 0.8 - 2), 4, 4);
+  ctx.fillStyle = '#fb923c';
+  ctx.fillRect(Math.round(-r * 2.8), Math.round(-flk2 - 1), 3, 3);
+  if (p.evolved) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(-r * 1.75), Math.round(-r * 0.65 + flk1 * 0.3), 3, 3);
   }
 
-  // Fallback pixel fireball before PNG decodes
-  const wob = Math.round(Math.sin(time * 24 + p.id) * 2.5);
-  ctx.rotate(p.angle);
-  ctx.fillStyle = p.evolved ? '#fbbf24' : '#ea580c';
-  ctx.fillRect(-r * 2.1, -3 + wob, r * 1.2, 6);
-  ctx.fillStyle = PALETTE.ink;
-  ctx.fillRect(-r - 2, -r - 2, r * 2 + 4, r * 2 + 4);
-  ctx.fillStyle = '#fb923c';
-  ctx.fillRect(-r, -r, r * 2, r * 2);
-  ctx.fillStyle = '#fef08a';
-  ctx.fillRect(-r * 0.45, -r * 0.45, r * 0.95, r * 0.95);
   ctx.restore();
 }
 

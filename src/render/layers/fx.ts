@@ -4,6 +4,7 @@ import type { Element, SimEvents, WorldReadonlyView } from '../../sim/types';
 import { FONT_STACK } from '../doodle';
 import { NumberAtlas, type NumberColorKey } from '../numberAtlas';
 import { PALETTE } from '../palette';
+import { getLoadedVfxImage } from '../spriteAssets';
 
 interface Particle {
   alive: boolean;
@@ -43,6 +44,7 @@ interface RingFx {
   dur: number;
   color: string;
   fillGlow: boolean;
+  isFireBlast?: boolean;
 }
 
 interface LightningBoltFx {
@@ -298,6 +300,18 @@ export class FxLayer {
         ctx.fill();
         ctx.globalAlpha = (1 - k) * 0.9;
       }
+      // Concept-art fireball blast sprite at fire impact center!
+      if (r.isFireBlast && k < 0.85) {
+        const fbImg = getLoadedVfxImage('fireball');
+        if (fbImg) {
+          const blastSize = Math.round(r.maxR * (1.2 + k * 0.75));
+          ctx.save();
+          ctx.globalAlpha = clamp((0.85 - k) / 0.65, 0, 1) * 0.92;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(fbImg, r.x - blastSize * 0.5, r.y - blastSize * 0.5, blastSize, blastSize);
+          ctx.restore();
+        }
+      }
       // Outer bloom ring
       ctx.strokeStyle = r.color;
       ctx.lineWidth = 7 * (1 - k * 0.45);
@@ -545,9 +559,10 @@ export class FxLayer {
       y: ev.y,
       maxR: ev.r,
       age: 0,
-      dur: 0.3,
+      dur: ev.element === 'fire' ? 0.34 : 0.3,
       color,
       fillGlow: ev.element === 'fire' || ev.element === 'arcane' || ev.element === 'ice',
+      isFireBlast: ev.element === 'fire',
     });
     this.spawnBurst(ev.x, ev.y, 8, color, 170, 0.34, 3.6);
   }
@@ -571,6 +586,10 @@ export class FxLayer {
     }
   }
 
+  /**
+   * Organic deterministic midpoint-displacement lightning with natural tapering forks
+   * (no rigid left-right sawtooth zigzag or miter spikes).
+   */
   drawJaggedBolt(
     ctx: CanvasRenderingContext2D,
     x1: number,
@@ -580,92 +599,124 @@ export class FxLayer {
     alpha: number,
     scale = 1,
   ): void {
-    const segs = 8;
     const dx = x2 - x1;
     const dy = y2 - y1;
     const len = Math.hypot(dx, dy);
-    if (len < 1) return;
-    const nx = -dy / len;
-    const ny = dx / len;
-    const jitter = Math.min(24, len * 0.14) * scale;
+    if (len < 2) return;
+
+    // Deterministic pseudo-random per bolt so it holds steady without wild jitter
+    let seed = ((Math.round(x1) * 73856093) ^ (Math.round(y2) * 19349663) ^ 0x5bd1e995) >>> 0;
+    const nextRand = (): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return (seed >>> 8) / 16777216 - 0.5; // [-0.5, 0.5)
+    };
+
+    // Build 9 organic vertices via 3-level midpoint displacement
+    const subdivide = (
+      ax: number,
+      ay: number,
+      bx: number,
+      by: number,
+      disp: number,
+      depth: number,
+      outX: number[],
+      outY: number[],
+    ): void => {
+      if (depth <= 0) {
+        outX.push(bx);
+        outY.push(by);
+        return;
+      }
+      const sdx = bx - ax;
+      const sdy = by - ay;
+      const slen = Math.hypot(sdx, sdy) || 1;
+      const nx = -sdy / slen;
+      const ny = sdx / slen;
+      const offset = nextRand() * disp;
+      const mx = (ax + bx) * 0.5 + nx * offset;
+      const my = (ay + by) * 0.5 + ny * offset;
+      subdivide(ax, ay, mx, my, disp * 0.58, depth - 1, outX, outY);
+      subdivide(mx, my, bx, by, disp * 0.58, depth - 1, outX, outY);
+    };
 
     const ptsX: number[] = [x1];
     const ptsY: number[] = [y1];
-    for (let i = 1; i < segs; i++) {
-      const t = i / segs;
-      const wave = Math.sin(x1 * 0.13 + y2 * 0.17 + i * 2.9);
-      const off = ((i & 1) === 0 ? 1 : -1) * jitter * (0.45 + 0.55 * Math.abs(wave));
-      ptsX.push(Math.round(x1 + dx * t + nx * off));
-      ptsY.push(Math.round(y1 + dy * t + ny * off));
-    }
-    ptsX.push(x2);
-    ptsY.push(y2);
+    const baseDisp = Math.min(72, len * 0.26) * Math.min(1.15, scale);
+    subdivide(x1, y1, x2, y2, baseDisp, len > 140 ? 3 : 2, ptsX, ptsY);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = clamp(alpha, 0, 1);
-    ctx.lineCap = 'butt';
-    ctx.lineJoin = 'miter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
 
-    const strokeMain = (color: string, width: number) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
+    const tracePath = (xs: readonly number[], ys: readonly number[]) => {
       ctx.beginPath();
-      ctx.moveTo(ptsX[0]!, ptsY[0]!);
-      for (let i = 1; i < ptsX.length; i++) ctx.lineTo(ptsX[i]!, ptsY[i]!);
+      ctx.moveTo(xs[0]!, ys[0]!);
+      for (let i = 1; i < xs.length; i++) ctx.lineTo(xs[i]!, ys[i]!);
       ctx.stroke();
     };
 
-    // Concept-art layered electric violet bloom + white core
-    strokeMain('rgba(168, 85, 247, 0.45)', 15 * scale);
-    strokeMain('rgba(192, 132, 252, 0.85)', 7 * scale);
-    strokeMain('#f5d0fe', 3.5 * scale);
-    strokeMain('#ffffff', 1.8 * scale);
+    // Clean electric violet glow -> bright lavender -> crisp white core
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.42)';
+    ctx.lineWidth = 9.5 * scale;
+    tracePath(ptsX, ptsY);
 
-    // 2-3 crackling forked sub-branches off main lightning spine
-    if (len > 48) {
+    ctx.strokeStyle = 'rgba(216, 180, 254, 0.85)';
+    ctx.lineWidth = 4.4 * scale;
+    tracePath(ptsX, ptsY);
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.9 * scale;
+    tracePath(ptsX, ptsY);
+
+    // 2 natural tapering forked sub-branches on longer sky bolts
+    if (len > 120 && ptsX.length >= 7) {
+      const ux = dx / len;
+      const uy = dy / len;
+      const pnx = -uy;
+      const pny = ux;
       for (const bi of [2, 5]) {
-        const bx = ptsX[bi]!;
-        const by = ptsY[bi]!;
+        const sx = ptsX[bi]!;
+        const sy = ptsY[bi]!;
         const side = bi === 2 ? 1 : -1;
-        const bLen = Math.min(54, len * 0.24) * scale;
-        const mx = Math.round(bx + (dx / len) * bLen * 0.55 + nx * side * bLen * 0.48);
-        const my = Math.round(by + (dy / len) * bLen * 0.55 + ny * side * bLen * 0.48);
-        const ex = Math.round(mx + (dx / len) * bLen * 0.45 + nx * side * bLen * 0.35);
-        const ey = Math.round(my + (dy / len) * bLen * 0.45 + ny * side * bLen * 0.35);
+        const bLen = Math.min(95, len * 0.25) * scale;
+        const ex = sx + (ux * 0.72 + pnx * side * 0.65) * bLen;
+        const ey = sy + (uy * 0.72 + pny * side * 0.65) * bLen;
+        const bX: number[] = [sx];
+        const bY: number[] = [sy];
+        subdivide(sx, sy, ex, ey, bLen * 0.34, 2, bX, bY);
 
-        ctx.strokeStyle = 'rgba(192, 132, 252, 0.72)';
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.58)';
         ctx.lineWidth = 3.2 * scale;
-        ctx.beginPath();
-        ctx.moveTo(bx, by);
-        ctx.lineTo(mx, my);
-        ctx.lineTo(ex, ey);
-        ctx.stroke();
+        tracePath(bX, bY);
 
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.4 * scale;
-        ctx.stroke();
+        ctx.lineWidth = 1.2 * scale;
+        tracePath(bX, bY);
       }
     }
 
-    // Radiant violet-white impact starburst at strike point (x2, y2)
-    const starR = Math.round(16 * scale);
-    ctx.fillStyle = 'rgba(192, 132, 252, 0.55)';
+    // Crisp tight violet-white impact sparkle (no giant circle/spokes)
+    const sparkR = Math.round(10 * scale);
+    const g = ctx.createRadialGradient(x2, y2, 1, x2, y2, sparkR * 1.5);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    g.addColorStop(0.4, 'rgba(216, 180, 254, 0.65)');
+    g.addColorStop(1, 'rgba(168, 85, 247, 0)');
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(x2, y2, starR, 0, TAU);
+    ctx.arc(x2, y2, sparkR * 1.5, 0, TAU);
     ctx.fill();
-    ctx.strokeStyle = '#f5d0fe';
-    ctx.lineWidth = 2.4 * scale;
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * TAU + (x2 * 0.05);
-      const rLen = starR * (k % 2 === 0 ? 1.45 : 0.95);
-      ctx.beginPath();
-      ctx.moveTo(x2, y2);
-      ctx.lineTo(Math.round(x2 + Math.cos(a) * rLen), Math.round(y2 + Math.sin(a) * rLen));
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(Math.round(x2 - 4 * scale), Math.round(y2 - 4 * scale), Math.round(8 * scale), Math.round(8 * scale));
+
+    // Small 4-point electric cross glint
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.8 * scale;
+    ctx.beginPath();
+    ctx.moveTo(x2 - sparkR, y2);
+    ctx.lineTo(x2 + sparkR, y2);
+    ctx.moveTo(x2, y2 - sparkR);
+    ctx.lineTo(x2, y2 + sparkR);
+    ctx.stroke();
 
     ctx.restore();
   }

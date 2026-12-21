@@ -121,32 +121,37 @@ function drawChainArc(ctx: CanvasRenderingContext2D, a: Area, fx: FxLayer): void
   for (let i = 0; i < a.segments.length; i++) {
     const seg = a.segments[i]!;
     if (a.age < seg.revealAt) continue;
-    fx.drawJaggedBolt(ctx, seg.x1, seg.y1, seg.x2, seg.y2, fade, a.evolved ? 1.0 : 0.82);
-    // Crisp pixel impact spark
-    ctx.fillStyle = '#e9d5ff';
-    ctx.fillRect(Math.round(seg.x2 - 4), Math.round(seg.y2 - 4), 8, 8);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(Math.round(seg.x2 - 2), Math.round(seg.y2 - 2), 4, 4);
+    fx.drawJaggedBolt(ctx, seg.x1, seg.y1, seg.x2, seg.y2, fade, a.evolved ? 0.78 : 0.62);
   }
 }
 
 function drawLightningOrb(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
   const fade = Math.min(1, (a.duration - a.age) / 0.35);
-  const pulse = Math.round(Math.sin(time * 18) * 2);
+  const pulse = 1 + Math.sin(time * 18) * 0.12;
   ctx.save();
   ctx.globalAlpha = clamp(fade, 0, 1);
   ctx.translate(Math.round(a.x), Math.round(a.y));
+  ctx.globalCompositeOperation = 'lighter';
 
-  ctx.fillStyle = 'rgba(168, 85, 247, 0.32)';
-  ctx.fillRect(-18 - pulse, -18 - pulse, 36 + pulse * 2, 36 + pulse * 2);
-  ctx.fillStyle = PALETTE.ink;
-  ctx.fillRect(-13, -13, 26, 26);
-  ctx.fillStyle = '#a855f7';
-  ctx.fillRect(-11, -11, 22, 22);
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(-7, -7, 14, 14);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(-4, -4, 8, 8);
+  const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 22 * pulse);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.35, '#e879f9');
+  g.addColorStop(0.7, 'rgba(168, 85, 247, 0.5)');
+  g.addColorStop(1, 'rgba(168, 85, 247, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, 22 * pulse, 0, TAU);
+  ctx.fill();
+
+  // Crackling orbiting mini-arcs
+  ctx.strokeStyle = '#f5d0fe';
+  ctx.lineWidth = 1.8;
+  for (let i = 0; i < 3; i++) {
+    const ang = time * 5.5 + (i * TAU) / 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 13 * pulse, ang, ang + 0.9);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -367,18 +372,44 @@ function drawFallingMeteor(ctx: CanvasRenderingContext2D, a: Area): void {
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  // Cracked magma pixel meteor boulder
+  // Craggy glowing magma boulder (irregular rock polygon + fiery fissures)
   ctx.fillStyle = PALETTE.ink;
-  ctx.fillRect(mx - mr - 2, my - mr - 2, mr * 2 + 4, mr * 2 + 4);
-  ctx.fillStyle = '#ea580c';
-  ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+  ctx.beginPath();
+  ctx.moveTo(mx + mr * 0.2, my - mr * 1.12);
+  ctx.lineTo(mx + mr * 1.08, my - mr * 0.35);
+  ctx.lineTo(mx + mr * 0.85, my + mr * 0.82);
+  ctx.lineTo(mx - mr * 0.25, my + mr * 1.1);
+  ctx.lineTo(mx - mr * 1.05, my + mr * 0.35);
+  ctx.lineTo(mx - mr * 0.82, my - mr * 0.78);
+  ctx.closePath();
+  ctx.fill();
+
   ctx.fillStyle = '#475569';
-  ctx.fillRect(mx - mr + 3, my - mr + 3, mr * 2 - 6, mr * 2 - 6);
-  ctx.fillStyle = '#fb923c';
-  ctx.fillRect(mx - mr + 5, my - 2, mr * 2 - 10, 4);
-  ctx.fillRect(mx - 2, my - mr + 5, 4, mr * 2 - 10);
+  ctx.beginPath();
+  ctx.moveTo(mx + mr * 0.16, my - mr * 0.92);
+  ctx.lineTo(mx + mr * 0.88, my - mr * 0.28);
+  ctx.lineTo(mx + mr * 0.68, my + mr * 0.68);
+  ctx.lineTo(mx - mr * 0.2, my + mr * 0.9);
+  ctx.lineTo(mx - mr * 0.86, my + mr * 0.26);
+  ctx.lineTo(mx - mr * 0.66, my - mr * 0.62);
+  ctx.closePath();
+  ctx.fill();
+
+  // Glowing molten magma rim & core cracks
+  ctx.strokeStyle = '#fb923c';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(mx - mr * 0.55, my - mr * 0.2);
+  ctx.lineTo(mx, my + mr * 0.1);
+  ctx.lineTo(mx + mr * 0.5, my - mr * 0.35);
+  ctx.moveTo(mx, my + mr * 0.1);
+  ctx.lineTo(mx - mr * 0.15, my + mr * 0.65);
+  ctx.stroke();
+
   ctx.fillStyle = '#fef08a';
-  ctx.fillRect(mx - 3, my - 3, 6, 6);
+  ctx.beginPath();
+  ctx.arc(mx - mr * 0.1, my + mr * 0.08, mr * 0.26, 0, TAU);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -451,12 +482,25 @@ function drawFocusBeam(
   ctx.lineWidth = 2.4 * pulse * evoMul;
   ctx.stroke();
 
-  // Impact pixel flare on target
-  const sz = Math.round(11 * pulse * evoMul);
-  ctx.fillStyle = a.evolved ? '#f59e0b' : '#f43f5e';
-  ctx.fillRect(Math.round(tx - sz), Math.round(ty - sz), sz * 2, sz * 2);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(Math.round(tx - sz * 0.45), Math.round(ty - sz * 0.45), Math.round(sz * 0.9), Math.round(sz * 0.9));
+  // Impact ruby-gold crystal starburst flare on target
+  const sz = Math.round(14 * pulse * evoMul);
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(tx, ty, 2, tx, ty, sz * 1.4);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.4, a.evolved ? '#fde047' : '#fb7185');
+  g.addColorStop(1, 'rgba(244, 63, 94, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(tx, ty, sz * 1.4, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(tx - sz, ty);
+  ctx.lineTo(tx + sz, ty);
+  ctx.moveTo(tx, ty - sz);
+  ctx.lineTo(tx, ty + sz);
+  ctx.stroke();
   ctx.restore();
 }
 

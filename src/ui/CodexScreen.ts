@@ -109,6 +109,7 @@ export class CodexScreen {
 
     this.el = document.createElement('div');
     this.el.className = 'overlay modal-overlay codex-overlay';
+    this.el.style.zIndex = '36';
     this.el.innerHTML = `
       <div class="modal-panel codex-panel">
         <div class="sheet-top">

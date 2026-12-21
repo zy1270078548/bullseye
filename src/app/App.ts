@@ -348,8 +348,21 @@ export class App {
     this.input = new InputManager(canvas, this.viewport, {
       onFirstGesture: () => {
         this.audio.unlock();
+        if ((this.scene === 'menu' || this.scene === 'stages') && this.bgm.currentMode === 'stopped') {
+          this.bgm.start('menu');
+        }
       },
     });
+
+    // Also unlock audio & kick off menu BGM on the very first DOM button tap (since #ui overlays canvas)
+    const onFirstDomGesture = (): void => {
+      this.audio.unlock();
+      if ((this.scene === 'menu' || this.scene === 'stages') && this.bgm.currentMode === 'stopped') {
+        this.bgm.start('menu');
+      }
+      uiRoot.removeEventListener('pointerdown', onFirstDomGesture, true);
+    };
+    uiRoot.addEventListener('pointerdown', onFirstDomGesture, true);
 
     this.lifecycle = new LifecycleManager({
       onBackground: () => {
@@ -365,6 +378,9 @@ export class App {
         this.renderer.invalidateCaches();
         this.viewport.update();
         this.audio.resumeFromBackground();
+        if (this.scene === 'menu' || this.scene === 'stages') {
+          this.bgm.resume();
+        }
       },
       onPageHide: () => {
         this.bgm.pause();
@@ -495,6 +511,9 @@ export class App {
     this.buildPanel.hide();
     this.resultOverlay.hide();
     this.menuScreen.show(this.currentStageId, this.save);
+    if (this.audio.isUnlocked) {
+      this.bgm.start('menu');
+    }
     void this.lifecycle.setWakeLock(false);
   }
 

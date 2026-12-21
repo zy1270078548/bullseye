@@ -21,6 +21,7 @@ export class BuildPanel {
   constructor(parent: HTMLElement, onClose: () => void) {
     this.el = document.createElement('div');
     this.el.className = 'overlay modal-overlay';
+    this.el.style.zIndex = '38';
     this.el.innerHTML = `
       <div class="modal-panel build-modal">
         <div class="ink-title small"><span>当前构筑</span></div>

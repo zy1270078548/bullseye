@@ -13,9 +13,20 @@ import {
 describe('M6-3 Procedural BGM, Tutorial Flags & Achievements', () => {
   it('generates valid 8-bar (64-step) BGM patterns with faster tempo in Boss mode and clean state transitions', () => {
     expect(BGM_STEPS_PER_LOOP).toBe(64);
+    const menuDur = getBgmStepDurationSec('menu');
     const normalDur = getBgmStepDurationSec('normal');
     const bossDur = getBgmStepDurationSec('boss');
+    expect(normalDur).toBeLessThan(menuDur); // Battle is faster than Menu camp theme
     expect(bossDur).toBeLessThan(normalDur); // Boss tempo is faster & tenser
+
+    // Verify 5-track arpeggio & downbeat pad/organ notes across all 3 themes
+    const menuDownbeat = getBgmStepNotes('menu', 0);
+    expect(menuDownbeat.arpHz).toBeGreaterThan(0);
+    expect(menuDownbeat.padHz.length).toBe(3);
+    const normalDownbeat = getBgmStepNotes('normal', 0);
+    expect(normalDownbeat.arpHz).toBeGreaterThan(0);
+    expect(normalDownbeat.arp2Hz).toBeGreaterThan(0);
+    expect(normalDownbeat.padHz.length).toBe(3);
 
     let normalBassNotes = 0;
     let normalMelodyNotes = 0;

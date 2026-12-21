@@ -17,6 +17,7 @@ export class AchievementsOverlay {
   ) {
     this.el = document.createElement('div');
     this.el.className = 'overlay codex-overlay';
+    this.el.style.zIndex = '34';
     this.el.innerHTML = `
       <div class="panel-box codex-panel">
         <div class="panel-header-row">
