@@ -328,6 +328,29 @@ export function drawHudLayer(
   ctx.textAlign = 'right';
   ctx.fillText(`Lv.${world.progression.level}`, layout.W - 22, expY + 5);
 
+  // Live Supply Crate Overdrive buff badge so players clearly see 15s CD boost in action
+  if (world.overdriveT > 0) {
+    const pulse = 0.85 + 0.15 * Math.sin(renderTime * 10);
+    const pillW = 204;
+    const pillH = 24;
+    const pillX = Math.round((layout.W - pillW) * 0.5);
+    const pillY = hudY + 72;
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = 'rgba(20, 26, 40, 0.92)';
+    roundedRect(ctx, pillX, pillY, pillW, pillH, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#fde047';
+    ctx.font = `900 12px ${FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`奥术过载 ${world.overdriveT.toFixed(1)}s · 冷却×1.6`, layout.W * 0.5, pillY + pillH * 0.5 + 0.5);
+    ctx.restore();
+  }
+
   // 3. Boss HP Bars (up to 2 stacked)
   let bossSlot = 0;
   for (let i = 0; i < world.monsters.length && bossSlot < 2; i++) {

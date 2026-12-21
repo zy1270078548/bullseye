@@ -1,4 +1,4 @@
-import { SKILL_SCHEDULE } from '../data/balance';
+import { SKILL_SCHEDULE, STATUS_BALANCE } from '../data/balance';
 import { FIREBALL_SKILL } from '../data/skills/fireball';
 import { ICE_SKILL } from '../data/skills/ice';
 import { LOG_SKILL } from '../data/skills/log';
@@ -59,10 +59,13 @@ export function createBattleWorld(
     },
     onMonsterKilled: (w, dead, ev) => {
       const depth = ev.depth ?? 0;
-      handleFireballSpreadOnKill(w, dead, depth);
-      handleNovaCrystalOnKill(w, dead, depth);
-      handleMonsterTraitsOnKill(w, dead, ev);
-      handleGemsOnKill(w, dead);
+      if (depth < STATUS_BALANCE.maxDerivedDepth) {
+        handleFireballSpreadOnKill(w, dead, depth);
+        handleNovaCrystalOnKill(w, dead, depth);
+        handleMonsterTraitsOnKill(w, dead, ev);
+        handleGemsOnKill(w, dead);
+      }
+      // Elite Supply Crates must ALWAYS drop even if the killing blow was a deeply chained hit
       handleCrateOnEliteKill(w, dead);
     },
     ...extraHooks,

@@ -2,6 +2,7 @@ import { clamp, lerp, TAU } from '../../core/math';
 import { PFLAG_LOG_IGNITE } from '../../sim/skills/behaviors/log';
 import type { Projectile, WorldReadonlyView } from '../../sim/types';
 import { PALETTE } from '../palette';
+import { getLoadedVfxImage } from '../spriteAssets';
 
 /**
  * Renders player & enemy projectiles in high-craft modern dark indie pixel-art style:
@@ -41,7 +42,7 @@ export function drawProjectilesLayer(
     } else if (p.kind === 'grenade_shrapnel') {
       drawShrapnel(ctx, p, x, y);
     } else if (p.kind === 'hurricane' || p.kind === 'hurricane_mini') {
-      drawHurricaneBlade(ctx, p, x, y, hasPrismGale);
+      drawHurricaneBlade(ctx, p, x, y, time, hasPrismGale);
     }
   }
 
@@ -478,37 +479,74 @@ function drawShrapnel(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y
   ctx.restore();
 }
 
+/**
+ * Hurricane projectile rendered as a brisk spinning mini-tornado vortex
+ * (using the swirling pixel vortex sprite `vfx_tornado.png` scaled down cleanly).
+ */
 function drawHurricaneBlade(
   ctx: CanvasRenderingContext2D,
   p: Projectile,
   x: number,
   y: number,
+  time: number,
   hasPrismGale: boolean,
 ): void {
-  const r = p.width * 0.5;
+  const isMini = p.kind === 'hurricane_mini';
+  const baseSize = isMini ? p.width * 0.72 : p.width * (p.evolved ? 0.96 : 0.82);
+  const miniSize = Math.round(clamp(baseSize, isMini ? 34 : 46, isMini ? 60 : 88));
+  const spin = time * (p.evolved ? 16 : 13) + p.id * 1.7;
+  const img = getLoadedVfxImage('tornado');
+
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
-  ctx.rotate(p.angle + Math.PI * 0.5);
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.lineCap = 'butt';
 
-  const outerCol = hasPrismGale ? '#facc15' : p.evolved ? '#38bdf8' : '#14b8a6';
-  const midCol = hasPrismGale ? '#67e8f9' : p.evolved ? '#bae6fd' : '#5eead4';
+  // Subtle ground shadow beneath flying mini-vortex
+  ctx.fillStyle = 'rgba(4, 8, 16, 0.34)';
+  ctx.beginPath();
+  ctx.ellipse(0, Math.round(miniSize * 0.36), miniSize * 0.34, miniSize * 0.12, 0, 0, TAU);
+  ctx.fill();
 
-  for (let i = 0; i < 3; i++) {
-    const offY = i * 7;
-    const rad = Math.max(12, r * (1 - i * 0.14));
-    ctx.strokeStyle = i === 0 ? outerCol : midCol;
-    ctx.lineWidth = i === 0 ? 6.5 : 3.2;
+  if (img) {
+    // Rotating mini-tornado sprite
+    ctx.save();
+    ctx.rotate(spin);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -Math.round(miniSize * 0.5), -Math.round(miniSize * 0.5), miniSize, miniSize);
+    if (p.evolved || hasPrismGale) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.42;
+      const gSize = Math.round(miniSize * 1.12);
+      ctx.drawImage(img, -Math.round(gSize * 0.5), -Math.round(gSize * 0.5), gSize, gSize);
+    }
+    ctx.restore();
+
+    // Crisp outer swirling wind rim & orbiting pixel flecks
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = hasPrismGale ? '#fde047' : p.evolved ? '#38bdf8' : '#2dd4bf';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(0, offY, rad, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.arc(0, 0, miniSize * 0.44, spin, spin + Math.PI * 1.15);
     ctx.stroke();
 
-    if (i === 0) {
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      const ang = spin * 1.2 + (i * TAU) / 3;
+      const rx = Math.round(Math.cos(ang) * miniSize * 0.48);
+      const ry = Math.round(Math.sin(ang) * miniSize * 0.48);
+      ctx.fillStyle = hasPrismGale && i === 0 ? '#fde047' : '#e0f2fe';
+      ctx.fillRect(rx - 2, ry - 2, 4, 4);
     }
+    ctx.restore();
+    ctx.restore();
+    return;
   }
+
+  // Pre-decode spiral fallback
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = hasPrismGale ? '#facc15' : '#2dd4bf';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, miniSize * 0.36, spin, spin + Math.PI * 1.5);
+  ctx.stroke();
   ctx.restore();
 }

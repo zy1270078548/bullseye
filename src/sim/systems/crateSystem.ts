@@ -26,7 +26,7 @@ export function applyCrateReward(
       const heal = Math.round(world.wall.max * CRATE_CONSTANTS.wallHealPct);
       const shield = Math.round(world.wall.max * CRATE_CONSTANTS.wallShieldPct);
       world.wall.hp = Math.min(world.wall.max, world.wall.hp + heal);
-      world.wall.shield = Math.max(world.wall.shield, shield);
+      world.wall.shield = Math.min(world.wall.max, world.wall.shield + shield);
       break;
     }
     case 'arcane_overdrive': {

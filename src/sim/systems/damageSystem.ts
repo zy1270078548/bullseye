@@ -278,7 +278,7 @@ export function killMonster(world: World, target: Monster, ev: DamageEvent): voi
   });
 
   const depth = ev.depth ?? 0;
-  if (depth < STATUS_BALANCE.maxDerivedDepth) {
+  if (depth < STATUS_BALANCE.maxDerivedDepth || target.rank === 'elite') {
     world.getHooks().onMonsterKilled?.(world, target, ev);
   }
 }

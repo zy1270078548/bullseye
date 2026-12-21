@@ -2,7 +2,6 @@ import { clamp, TAU } from '../../core/math';
 import type { Area, WorldReadonlyView } from '../../sim/types';
 import { PALETTE } from '../palette';
 import { getLoadedVfxImage } from '../spriteAssets';
-import type { FxLayer } from './fx';
 
 /**
  * Renders ground-level persistent/warning areas (Layer 3) on dark slate dungeon floor.
@@ -42,7 +41,6 @@ export function drawGroundAreasLayer(
 export function drawTopAreasLayer(
   ctx: CanvasRenderingContext2D,
   world: WorldReadonlyView,
-  fx: FxLayer,
   time: number,
 ): void {
   const areas = world.areas;
@@ -52,7 +50,7 @@ export function drawTopAreasLayer(
     if (!a.alive) continue;
 
     if (a.kind === 'chain_arc') {
-      drawChainArc(ctx, a, fx);
+      drawChainArc(ctx, a, time);
     } else if (a.kind === 'lightning_orb') {
       drawLightningOrb(ctx, a, time);
     } else if (a.kind === 'nova_ring') {
@@ -118,13 +116,126 @@ function drawElectricField(ctx: CanvasRenderingContext2D, a: Area, time: number)
   ctx.restore();
 }
 
-function drawChainArc(ctx: CanvasRenderingContext2D, a: Area, fx: FxLayer): void {
-  const fade = 1 - clamp((a.age - 0.14) / Math.max(0.05, a.duration - 0.14), 0, 1);
+/**
+ * High-contrast multi-hop Chain Lightning renderer:
+ * - Distinct neon electric-cyan/white twin crackling arcs (vs. violet vertical Sky Thunder)
+ * - Live ~24Hz animated jitter so arcs visibly crackle while leaping monster-to-monster
+ * - Bright electrified relay orbs + starburst shock rings at every bounced target node
+ */
+function drawChainArc(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
+  const fade = 1 - clamp((a.age - 0.22) / Math.max(0.08, a.duration - 0.22), 0, 1);
+  if (fade <= 0.01 || a.segments.length === 0) return;
+
+  const frameSeed = Math.floor(time * 24) + a.id * 17;
+  const hash1 = (n: number): number => {
+    const s = Math.sin(n * 127.1 + frameSeed * 311.7) * 43758.5453;
+    return (s - Math.floor(s)) * 2 - 1;
+  };
+
+  const traceCracklingArc = (
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    jitterScale: number,
+    seedBase: number,
+  ): void => {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const segs = Math.max(4, Math.min(10, Math.round(len / 24)));
+    const nx = -dy / len;
+    const ny = dx / len;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    for (let s = 1; s < segs; s++) {
+      const t = s / segs;
+      const env = Math.sin(t * Math.PI);
+      const disp = hash1(seedBase + s * 13.7) * Math.min(28, len * 0.2) * jitterScale * env;
+      ctx.lineTo(x1 + dx * t + nx * disp, y1 + dy * t + ny * disp);
+    }
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  };
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const outerGlow = a.evolved ? 'rgba(168, 85, 247, 0.55)' : 'rgba(14, 165, 233, 0.52)';
+  const midArc = a.evolved ? '#c084fc' : '#38bdf8';
+  const subArc = a.evolved ? '#38bdf8' : '#7dd3fc';
+
   for (let i = 0; i < a.segments.length; i++) {
     const seg = a.segments[i]!;
     if (a.age < seg.revealAt) continue;
-    fx.drawJaggedBolt(ctx, seg.x1, seg.y1, seg.x2, seg.y2, fade, a.evolved ? 0.78 : 0.62);
+
+    const hopAge = a.age - seg.revealAt;
+    const surge = hopAge < 0.09 ? 1.28 - (hopAge / 0.09) * 0.28 : 1.0;
+    const isLaunch = i === 0 && a.segments.length > 1;
+    const widthMul = (a.evolved ? 1.18 : 1.0) * (isLaunch ? 0.85 : 1.08) * surge;
+    const hopAlpha = fade * (isLaunch ? 0.82 : 1.0);
+    const seedBase = i * 41.3 + a.id * 7.1;
+
+    // 1. Primary bold electric chain arc (outer glow -> bright cyan -> white core)
+    ctx.globalAlpha = hopAlpha * 0.72;
+    ctx.strokeStyle = outerGlow;
+    ctx.lineWidth = 10.5 * widthMul;
+    traceCracklingArc(seg.x1, seg.y1, seg.x2, seg.y2, 1.0, seedBase);
+
+    ctx.globalAlpha = hopAlpha * 0.96;
+    ctx.strokeStyle = midArc;
+    ctx.lineWidth = 4.2 * widthMul;
+    traceCracklingArc(seg.x1, seg.y1, seg.x2, seg.y2, 1.0, seedBase);
+
+    ctx.globalAlpha = hopAlpha;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.9 * widthMul;
+    traceCracklingArc(seg.x1, seg.y1, seg.x2, seg.y2, 1.0, seedBase);
+
+    // 2. Intertwined secondary crackling filament for unmistakable chain-lightning texture
+    ctx.globalAlpha = hopAlpha * 0.82;
+    ctx.strokeStyle = subArc;
+    ctx.lineWidth = 1.6 * widthMul;
+    traceCracklingArc(seg.x1, seg.y1, seg.x2, seg.y2, 1.55, seedBase + 19.4);
+
+    // 3. Electrified relay node flash + mini shock ring on every bounced monster (seg.x2, seg.y2)
+    const nodeR = (13 + (surge - 1) * 26) * (a.evolved ? 1.15 : 1.0);
+    const g = ctx.createRadialGradient(seg.x2, seg.y2, 1, seg.x2, seg.y2, nodeR * 1.45);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+    g.addColorStop(0.38, a.evolved ? 'rgba(192, 132, 252, 0.78)' : 'rgba(56, 189, 248, 0.82)');
+    g.addColorStop(1, 'rgba(14, 165, 233, 0)');
+    ctx.globalAlpha = hopAlpha;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(seg.x2, seg.y2, nodeR * 1.45, 0, TAU);
+    ctx.fill();
+
+    // Crisp electric relay ring around each chained target
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 1.8;
+    ctx.globalAlpha = hopAlpha * 0.85;
+    ctx.beginPath();
+    ctx.arc(seg.x2, seg.y2, nodeR * 0.78, 0, TAU);
+    ctx.stroke();
+
+    // 4 short crackling sparks radiating from each relay node
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    for (let sp = 0; sp < 4; sp++) {
+      const ang = (sp / 4) * TAU + hash1(seedBase + sp * 5.3) * 0.65;
+      const r0 = nodeR * 0.4;
+      const r1 = nodeR * 1.25;
+      ctx.beginPath();
+      ctx.moveTo(seg.x2 + Math.cos(ang) * r0, seg.y2 + Math.sin(ang) * r0);
+      ctx.lineTo(seg.x2 + Math.cos(ang) * r1, seg.y2 + Math.sin(ang) * r1);
+      ctx.stroke();
+    }
   }
+
+  ctx.restore();
 }
 
 function drawLightningOrb(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
@@ -271,6 +382,11 @@ function drawTornadoShadow(ctx: CanvasRenderingContext2D, a: Area): void {
   ctx.restore();
 }
 
+/**
+ * Tall 3D-perspective rotating vertical CYLINDER / FUNNEL COLUMN Tornado!
+ * Features grounded suction storm ring, semi-translucent swaying wind pillar,
+ * 11 rotating perspective spiral bands (front/back depth), and spiraling pixel debris/embers.
+ */
 function drawTornadoFunnel(
   ctx: CanvasRenderingContext2D,
   a: Area,
@@ -279,88 +395,130 @@ function drawTornadoFunnel(
 ): void {
   const fade = Math.min(1, a.age / 0.25) * Math.min(1, (a.duration - a.age) / 0.3);
   const isFire = hasFlameTornado || a.element === 'fire';
-  const img = getLoadedVfxImage(isFire ? 'flame_tornado' : 'tornado');
+  const isBig = a.evolved || isFire;
+
+  const colH = Math.round(clamp(a.r * (isBig ? 3.15 : 2.8), 112, 210));
+  const baseRx = Math.round(a.r * (isBig ? 0.56 : 0.48));
+  const topRx = Math.round(a.r * (isBig ? 0.96 : 0.84));
+
+  const bodyDark = isFire ? 'rgba(154, 52, 18, 0.55)' : a.evolved ? 'rgba(12, 74, 110, 0.58)' : 'rgba(15, 76, 92, 0.56)';
+  const bodyMid = isFire ? 'rgba(234, 88, 12, 0.52)' : a.evolved ? 'rgba(14, 165, 233, 0.48)' : 'rgba(20, 184, 166, 0.48)';
+  const backRingCol = isFire ? '#9a3412' : a.evolved ? '#0369a1' : '#0f766e';
+  const frontRingCol = isFire ? '#fb923c' : a.evolved ? '#38bdf8' : '#2dd4bf';
+  const hiCol = isFire ? '#fef08a' : '#e0f2fe';
 
   ctx.save();
   ctx.translate(Math.round(a.x), Math.round(a.y));
   ctx.globalAlpha = clamp(fade, 0, 1) * 0.96;
 
-  if (img) {
-    // Concept-art pixel swirling tornado / flame-tornado sprite with dynamic sway & breathing
-    const size = Math.round(a.r * (a.evolved || isFire ? 2.85 : 2.5));
-    const swayX = Math.sin(time * 9 + a.id) * 4;
-    const scaleX = (Math.sin(time * 14 + a.id) >= 0 ? 1 : -1) * (1 + Math.sin(time * 11 + a.id) * 0.06);
-    const scaleY = 1 + Math.cos(time * 9 + a.id) * 0.05;
+  // 1. Grounded suction dust / storm vortex ring at cylinder base
+  ctx.save();
+  ctx.strokeStyle = frontRingCol;
+  ctx.lineWidth = 2.6;
+  ctx.globalAlpha = clamp(fade, 0, 1) * 0.55;
+  ctx.setLineDash([10, 6]);
+  ctx.lineDashOffset = -time * 60;
+  ctx.beginPath();
+  ctx.ellipse(0, 6, a.r * 1.05, a.r * 0.34, 0, 0, TAU);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
 
-    ctx.save();
-    ctx.translate(Math.round(swayX), -Math.round(size * 0.34));
-    ctx.scale(scaleX, scaleY);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, -size * 0.5, -size * 0.5, size, size);
-    if (a.evolved || isFire) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.36;
-      ctx.drawImage(img, -size * 0.55, -size * 0.55, size * 1.1, size * 1.1);
-    }
-    ctx.restore();
+  // Helper for organic S-curve sway along cylinder height (frac 0=bottom -> 1=top)
+  const swayAt = (frac: number): number =>
+    Math.round(Math.sin(time * 7.2 + frac * 3.4 + a.id * 1.3) * (3 + frac * 9));
 
-    // Orbiting luminous pixel wind/ember flecks
-    ctx.globalCompositeOperation = 'lighter';
-    for (let k = 0; k < 5; k++) {
-      const ang = time * 8.5 + k * 1.3 + a.id;
-      const dy = -14 - k * 11;
-      const dx = Math.cos(ang) * (a.r * 0.72 + k * 4);
-      ctx.fillStyle = isFire
-        ? k % 2 === 0
-          ? '#fde047'
-          : '#fb923c'
-        : k % 2 === 0
-          ? '#e0f2fe'
-          : '#2dd4bf';
-      ctx.fillRect(Math.round(dx - 2), Math.round(dy - 2), 4, 4);
-    }
-    ctx.restore();
-    return;
+  // 2. Solid-feeling translucent cylindrical column body (pixel-snapped stacked horizontal bands)
+  const slices = 14;
+  for (let i = 0; i < slices; i++) {
+    const f0 = i / slices;
+    const f1 = (i + 1) / slices;
+    const y0 = Math.round(4 - f0 * colH);
+    const y1 = Math.round(4 - f1 * colH);
+    const rx = Math.round(baseRx + (topRx - baseRx) * Math.pow(f0, 0.85));
+    const ry = Math.max(5, Math.round(rx * 0.28));
+    const sx = swayAt(f0);
+
+    // Outer dark wind wall silhouette
+    ctx.fillStyle = bodyDark;
+    ctx.beginPath();
+    ctx.ellipse(sx, y0, rx + 3, ry + 2, 0, 0, TAU);
+    ctx.fill();
+
+    // Inner bright core body
+    ctx.fillStyle = bodyMid;
+    ctx.fillRect(sx - rx + 2, y1, (rx - 2) * 2, Math.max(2, y0 - y1 + 1));
   }
 
-  // Flame Tornado fusion (or pre-decode fallback): fiery orange-gold pixel vortex + fireball embers!
-  ctx.lineCap = 'butt';
-  const outerCol = isFire ? '#ea580c' : a.evolved ? '#0284c7' : '#0891b2';
-  const midCol = isFire ? '#fb923c' : a.evolved ? '#38bdf8' : '#22d3ee';
-  const hiCol = isFire ? '#fde047' : '#e0f2fe';
-
-  ctx.globalCompositeOperation = 'lighter';
-  const rings = 6;
+  // 3. 11 rotating 3D-perspective spiral wind ribbons wrapping back-to-front around the cylinder!
+  const rings = 11;
+  ctx.lineCap = 'round';
   for (let i = 0; i < rings; i++) {
     const frac = i / (rings - 1);
-    const ry = 10 - frac * 62 * (a.r / 46);
-    const rx = a.r * (0.34 + frac * 0.9);
-    const wob = Math.round(Math.sin(time * 13 + i * 1.4 + a.id) * 6);
+    const cy = Math.round(4 - frac * colH);
+    const rx = Math.round(baseRx + (topRx - baseRx) * Math.pow(frac, 0.85));
+    const ry = Math.max(5, Math.round(rx * 0.29));
+    const sx = swayAt(frac);
+    const phase = time * (isBig ? 13.5 : 11) + i * 0.92 + a.id;
 
-    ctx.strokeStyle = outerCol;
-    ctx.lineWidth = 7.5 - frac * 1.5;
+    // Back half of rotating ring (behind cylinder core)
+    ctx.strokeStyle = backRingCol;
+    ctx.lineWidth = 4.2;
     ctx.beginPath();
-    ctx.ellipse(wob, ry, rx, rx * 0.28, 0, 0, TAU);
+    ctx.ellipse(sx, cy, rx, ry, 0, Math.PI, TAU);
     ctx.stroke();
 
-    ctx.strokeStyle = midCol;
-    ctx.lineWidth = 4 - frac * 0.6;
+    // Bright sweeping front wind ribbon (moves smoothly left-to-right across cylinder front!)
+    const sweepStart = 0.08 + ((Math.sin(phase) * 0.5 + 0.5) * 0.42);
+    const sweepEnd = Math.min(Math.PI - 0.05, sweepStart + Math.PI * 0.62);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = frontRingCol;
+    ctx.lineWidth = 5.4 - frac * 0.8;
+    ctx.beginPath();
+    ctx.ellipse(sx, cy, rx + 2, ry, 0, sweepStart, sweepEnd);
     ctx.stroke();
 
+    // Razor-crisp bright highlight streak on front edge
     ctx.strokeStyle = hiCol;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.ellipse(wob, ry - 1, rx * 0.85, rx * 0.22, 0, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.ellipse(sx, cy - 1, rx * 0.94, ry * 0.85, 0, sweepStart + 0.12, sweepEnd - 0.12);
     ctx.stroke();
+    ctx.restore();
   }
 
-  for (let k = 0; k < 6; k++) {
-    const ang = time * 8 + k * 1.1 + a.id;
-    const dy = -12 - k * 10;
-    const dx = Math.cos(ang) * (a.r * 0.72 + k * 4);
-    ctx.fillStyle = k % 2 === 0 ? hiCol : midCol;
-    ctx.fillRect(Math.round(dx - 2), Math.round(dy - 2), 4, 4);
+  // 4. Swirling open funnel crown at top of cylinder
+  const topSway = swayAt(1);
+  const topCy = 4 - colH;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = hiCol;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.ellipse(topSway, topCy, topRx * 0.88, Math.max(7, topRx * 0.26), 0, 0, TAU);
+  ctx.stroke();
+
+  // 5. 10 pixel wind/debris/ember flecks spiraling upward along the outside of the cylinder
+  for (let k = 0; k < 10; k++) {
+    const rise = ((time * 1.15 + k * 0.1 + a.id * 0.17) % 1 + 1) % 1;
+    const ang = time * 9.5 + k * 1.25 + a.id;
+    const rx = (baseRx + (topRx - baseRx) * rise) * 1.16;
+    const dx = swayAt(rise) + Math.cos(ang) * rx;
+    const dy = 4 - rise * colH + Math.sin(ang) * (rx * 0.25);
+    const sz = k % 3 === 0 ? 5 : 3;
+    ctx.fillStyle = isFire
+      ? k % 2 === 0
+        ? '#fde047'
+        : '#fb923c'
+      : k % 2 === 0
+        ? '#ffffff'
+        : '#5eead4';
+    ctx.fillRect(Math.round(dx - sz * 0.5), Math.round(dy - sz * 0.5), sz, sz);
   }
+  ctx.restore();
+
   ctx.restore();
 }
 

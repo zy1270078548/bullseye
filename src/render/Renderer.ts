@@ -143,20 +143,20 @@ export class Renderer {
     drawGroundAreasLayer(this.ctx, world, renderTime);
     this.monsters.drawAirShadows(this.ctx, alpha);
 
-    // 4. Stone battlement wall + wall HP & shield bar
-    this.wall.draw(this.ctx, layout, world.wall.hp, world.wall.max, world.wall.hitT, world.wall.shield);
-
-    // 5. Ground monsters (y-sorted, offscreen sprite cache)
+    // 4. Ground monsters (y-sorted, offscreen sprite cache) — rendered behind foreground battlements
     this.monsters.drawGround(this.ctx, this.sprites, renderTime, alpha);
 
-    // 7. Flying monsters
+    // 5. Stone battlement wall + wall HP & shield bar (foreground over ground monsters!)
+    this.wall.draw(this.ctx, layout, world.wall.hp, world.wall.max, world.wall.hitT, world.wall.shield);
+
+    // 7. Flying monsters (hover above the battlements)
     this.monsters.drawAir(this.ctx, this.sprites, renderTime, alpha);
 
     // 8. Projectiles
     drawProjectilesLayer(this.ctx, world, renderTime, alpha);
 
     // 9. Top effects (area beams/vortices/chains + explosions, ink bursts, level-up beam)
-    drawTopAreasLayer(this.ctx, world, this.fx, renderTime);
+    drawTopAreasLayer(this.ctx, world, renderTime);
     this.fx.drawTopEffects(this.ctx);
 
     // 10. Merged damage numbers (pre-rendered NumberAtlas)

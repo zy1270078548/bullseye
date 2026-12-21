@@ -11,7 +11,7 @@ import { applyHardCC } from '../../systems/statusSystem';
 import { isTargetable } from '../targeting';
 
 const HOP_DECAY = 0.9;
-const CHAIN_VISUAL_DUR = 0.28;
+const CHAIN_VISUAL_DUR = 0.46;
 
 function findNextBounceTarget(
   world: World,
@@ -84,7 +84,7 @@ function runChainFrom(
         y1: curY,
         x2: tx,
         y2: ty,
-        revealAt: (hop / Math.max(1, totalHops)) * 0.2,
+        revealAt: Math.min(0.16, hop * 0.032),
       });
     }
 
@@ -345,7 +345,7 @@ export function triggerBaseChainFromTarget(
         y1: curY,
         x2: tx,
         y2: ty,
-        revealAt: (hop / Math.max(1, maxBounces)) * 0.18,
+        revealAt: Math.min(0.16, hop * 0.032),
       });
     }
 

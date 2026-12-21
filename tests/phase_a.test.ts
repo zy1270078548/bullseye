@@ -45,6 +45,22 @@ describe('Phase A-1: Elite Supply Crates', () => {
 
     expect(el.alive).toBe(false);
     expect(opened.length).toBe(1);
+
+    // Regression: Elite killed by a deeply chained derived effect (depth >= 3) must STILL drop a supply crate!
+    const el2 = spawnMonster(w, 'big', 270, 380, { elite: true, affixes: ['tough'] });
+    applyDamage(w, el2, {
+      skillId: 'chain',
+      source: 'chain.ion',
+      element: 'lightning',
+      delivery: 'instant',
+      canHitAir: true,
+      isDot: false,
+      isPrimary: false,
+      coef: 800,
+      depth: 3,
+    });
+    expect(el2.alive).toBe(false);
+    expect(opened.length).toBe(2);
   });
 
   it('applies all 4 supply crate rewards accurately (double_pick, triple_pick, wall_bastion shield absorption, arcane_overdrive 1.6x CD)', () => {
