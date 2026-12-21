@@ -383,9 +383,10 @@ function drawTornadoShadow(ctx: CanvasRenderingContext2D, a: Area): void {
 }
 
 /**
- * Tall 3D-perspective rotating vertical CYLINDER / FUNNEL COLUMN Tornado!
- * Features grounded suction storm ring, semi-translucent swaying wind pillar,
- * 11 rotating perspective spiral bands (front/back depth), and spiraling pixel debris/embers.
+ * Studio pixel-art vertical CYLINDER Tornado Pillar!
+ * - Normal Tornado: smooth 2-frame spinning animation (`vfx_tornado_pillar_a` <-> `vfx_tornado_pillar_b`)
+ * - Evolved Super Storm: crackling electric blue-violet cylinder (`vfx_tornado_pillar_evo`)
+ * - Flame Tornado Fusion: blazing molten cylindrical fire pillar (`vfx_flame_tornado`)
  */
 function drawTornadoFunnel(
   ctx: CanvasRenderingContext2D,
@@ -393,132 +394,90 @@ function drawTornadoFunnel(
   time: number,
   hasFlameTornado: boolean,
 ): void {
-  const fade = Math.min(1, a.age / 0.25) * Math.min(1, (a.duration - a.age) / 0.3);
+  const fade = Math.min(1, a.age / 0.22) * Math.min(1, (a.duration - a.age) / 0.28);
   const isFire = hasFlameTornado || a.element === 'fire';
-  const isBig = a.evolved || isFire;
+  const isEvo = a.evolved && !isFire;
 
-  const colH = Math.round(clamp(a.r * (isBig ? 3.15 : 2.8), 112, 210));
-  const baseRx = Math.round(a.r * (isBig ? 0.56 : 0.48));
-  const topRx = Math.round(a.r * (isBig ? 0.96 : 0.84));
-
-  const bodyDark = isFire ? 'rgba(154, 52, 18, 0.55)' : a.evolved ? 'rgba(12, 74, 110, 0.58)' : 'rgba(15, 76, 92, 0.56)';
-  const bodyMid = isFire ? 'rgba(234, 88, 12, 0.52)' : a.evolved ? 'rgba(14, 165, 233, 0.48)' : 'rgba(20, 184, 166, 0.48)';
-  const backRingCol = isFire ? '#9a3412' : a.evolved ? '#0369a1' : '#0f766e';
-  const frontRingCol = isFire ? '#fb923c' : a.evolved ? '#38bdf8' : '#2dd4bf';
-  const hiCol = isFire ? '#fef08a' : '#e0f2fe';
+  const frameToggle = Math.floor(time * 10 + a.id) % 2 === 0;
+  const img = isFire
+    ? getLoadedVfxImage('flame_tornado')
+    : isEvo
+      ? getLoadedVfxImage('tornado_pillar_evo')
+      : getLoadedVfxImage(frameToggle ? 'tornado_pillar_a' : 'tornado_pillar_b');
 
   ctx.save();
   ctx.translate(Math.round(a.x), Math.round(a.y));
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.96;
+  ctx.globalAlpha = clamp(fade, 0, 1) * 0.98;
 
-  // 1. Grounded suction dust / storm vortex ring at cylinder base
-  ctx.save();
-  ctx.strokeStyle = frontRingCol;
-  ctx.lineWidth = 2.6;
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.55;
-  ctx.setLineDash([10, 6]);
-  ctx.lineDashOffset = -time * 60;
-  ctx.beginPath();
-  ctx.ellipse(0, 6, a.r * 1.05, a.r * 0.34, 0, 0, TAU);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.restore();
+  if (img) {
+    // Bold vertical cylinder sizing anchored firmly on the ground swirling collar
+    const size = Math.round(clamp(a.r * (isFire || isEvo ? 3.25 : 2.95), 124, 236));
+    const swayX = Math.round(Math.sin(time * 7.5 + a.id) * 3.5);
+    const lean = Math.sin(time * 6.5 + a.id * 1.3) * 0.045;
+    // Normal uses 2 dedicated animated frames; Evo & Fire use brisk horizontal flip for lively spin
+    const flipX = isFire || isEvo ? (Math.floor(time * 11 + a.id) % 2 === 0 ? 1 : -1) : 1;
+    const scaleX = flipX * (1 + Math.sin(time * 10 + a.id) * 0.045);
+    const scaleY = 1 + Math.cos(time * 8.5 + a.id) * 0.04;
+    const anchorY = Math.round(size * 0.86);
 
-  // Helper for organic S-curve sway along cylinder height (frac 0=bottom -> 1=top)
-  const swayAt = (frac: number): number =>
-    Math.round(Math.sin(time * 7.2 + frac * 3.4 + a.id * 1.3) * (3 + frac * 9));
-
-  // 2. Solid-feeling translucent cylindrical column body (pixel-snapped stacked horizontal bands)
-  const slices = 14;
-  for (let i = 0; i < slices; i++) {
-    const f0 = i / slices;
-    const f1 = (i + 1) / slices;
-    const y0 = Math.round(4 - f0 * colH);
-    const y1 = Math.round(4 - f1 * colH);
-    const rx = Math.round(baseRx + (topRx - baseRx) * Math.pow(f0, 0.85));
-    const ry = Math.max(5, Math.round(rx * 0.28));
-    const sx = swayAt(f0);
-
-    // Outer dark wind wall silhouette
-    ctx.fillStyle = bodyDark;
-    ctx.beginPath();
-    ctx.ellipse(sx, y0, rx + 3, ry + 2, 0, 0, TAU);
-    ctx.fill();
-
-    // Inner bright core body
-    ctx.fillStyle = bodyMid;
-    ctx.fillRect(sx - rx + 2, y1, (rx - 2) * 2, Math.max(2, y0 - y1 + 1));
-  }
-
-  // 3. 11 rotating 3D-perspective spiral wind ribbons wrapping back-to-front around the cylinder!
-  const rings = 11;
-  ctx.lineCap = 'round';
-  for (let i = 0; i < rings; i++) {
-    const frac = i / (rings - 1);
-    const cy = Math.round(4 - frac * colH);
-    const rx = Math.round(baseRx + (topRx - baseRx) * Math.pow(frac, 0.85));
-    const ry = Math.max(5, Math.round(rx * 0.29));
-    const sx = swayAt(frac);
-    const phase = time * (isBig ? 13.5 : 11) + i * 0.92 + a.id;
-
-    // Back half of rotating ring (behind cylinder core)
-    ctx.strokeStyle = backRingCol;
-    ctx.lineWidth = 4.2;
-    ctx.beginPath();
-    ctx.ellipse(sx, cy, rx, ry, 0, Math.PI, TAU);
-    ctx.stroke();
-
-    // Bright sweeping front wind ribbon (moves smoothly left-to-right across cylinder front!)
-    const sweepStart = 0.08 + ((Math.sin(phase) * 0.5 + 0.5) * 0.42);
-    const sweepEnd = Math.min(Math.PI - 0.05, sweepStart + Math.PI * 0.62);
-
+    // Subtle ground vortex dust/glow ring beneath pillar collar
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = frontRingCol;
-    ctx.lineWidth = 5.4 - frac * 0.8;
+    ctx.strokeStyle = isFire ? '#fb923c' : isEvo ? '#38bdf8' : '#2dd4bf';
+    ctx.globalAlpha = clamp(fade, 0, 1) * 0.42;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.ellipse(sx, cy, rx + 2, ry, 0, sweepStart, sweepEnd);
-    ctx.stroke();
-
-    // Razor-crisp bright highlight streak on front edge
-    ctx.strokeStyle = hiCol;
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.ellipse(sx, cy - 1, rx * 0.94, ry * 0.85, 0, sweepStart + 0.12, sweepEnd - 0.12);
+    const gAng = time * 10 + a.id;
+    ctx.ellipse(0, 6, a.r * 0.98, a.r * 0.3, 0, gAng, gAng + Math.PI * 1.45);
     ctx.stroke();
     ctx.restore();
+
+    ctx.save();
+    ctx.translate(swayX, 8);
+    ctx.rotate(lean);
+    ctx.scale(scaleX, scaleY);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -Math.round(size * 0.5), -anchorY, size, size);
+
+    if (isFire || isEvo) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.28 + 0.1 * Math.sin(time * 16 + a.id);
+      const glowSz = Math.round(size * 1.06);
+      ctx.drawImage(img, -Math.round(glowSz * 0.5), -Math.round(anchorY * 1.03), glowSz, glowSz);
+    }
+    ctx.restore();
+
+    // Crisp orbiting pixel wind/lightning/ember flecks spiraling up the exterior
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 6; k++) {
+      const rise = ((time * 1.05 + k * 0.165 + a.id * 0.19) % 1 + 1) % 1;
+      const ang = time * 9.5 + k * 1.2 + a.id;
+      const dx = swayX + Math.cos(ang) * (a.r * 0.72 + rise * 10);
+      const dy = 2 - rise * (size * 0.8);
+      const sz = k % 2 === 0 ? 4 : 3;
+      ctx.fillStyle = isFire
+        ? k % 2 === 0
+          ? '#fde047'
+          : '#fb923c'
+        : isEvo
+          ? k % 2 === 0
+            ? '#ffffff'
+            : '#a855f7'
+          : k % 2 === 0
+            ? '#e0f2fe'
+            : '#5eead4';
+      ctx.fillRect(Math.round(dx - sz * 0.5), Math.round(dy - sz * 0.5), sz, sz);
+    }
+    ctx.restore();
+    ctx.restore();
+    return;
   }
 
-  // 4. Swirling open funnel crown at top of cylinder
-  const topSway = swayAt(1);
-  const topCy = 4 - colH;
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.strokeStyle = hiCol;
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.ellipse(topSway, topCy, topRx * 0.88, Math.max(7, topRx * 0.26), 0, 0, TAU);
-  ctx.stroke();
-
-  // 5. 10 pixel wind/debris/ember flecks spiraling upward along the outside of the cylinder
-  for (let k = 0; k < 10; k++) {
-    const rise = ((time * 1.15 + k * 0.1 + a.id * 0.17) % 1 + 1) % 1;
-    const ang = time * 9.5 + k * 1.25 + a.id;
-    const rx = (baseRx + (topRx - baseRx) * rise) * 1.16;
-    const dx = swayAt(rise) + Math.cos(ang) * rx;
-    const dy = 4 - rise * colH + Math.sin(ang) * (rx * 0.25);
-    const sz = k % 3 === 0 ? 5 : 3;
-    ctx.fillStyle = isFire
-      ? k % 2 === 0
-        ? '#fde047'
-        : '#fb923c'
-      : k % 2 === 0
-        ? '#ffffff'
-        : '#5eead4';
-    ctx.fillRect(Math.round(dx - sz * 0.5), Math.round(dy - sz * 0.5), sz, sz);
-  }
-  ctx.restore();
-
+  // Minimal fallback before PNG decodes
+  const h = Math.round(clamp(a.r * 2.5, 100, 180));
+  ctx.fillStyle = isFire ? 'rgba(234, 88, 12, 0.5)' : 'rgba(20, 184, 166, 0.5)';
+  ctx.fillRect(-Math.round(a.r * 0.5), -h, Math.round(a.r), h);
   ctx.restore();
 }
 

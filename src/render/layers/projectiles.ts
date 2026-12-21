@@ -480,8 +480,9 @@ function drawShrapnel(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y
 }
 
 /**
- * Hurricane projectile rendered as a brisk spinning mini-tornado vortex
- * (using the swirling pixel vortex sprite `vfx_tornado.png` scaled down cleanly).
+ * Hurricane projectile rendered as a crisp UPRIGHT mini-tornado vortex (`vfx_tornado.png`):
+ * - Always keeps its pointed vortex base anchored downward onto the battlefield floor (NEVER flips upside down!)
+ * - Rapid horizontal mirror alternation + subtle forward lean & vertical breathing creates fluid spinning motion
  */
 function drawHurricaneBlade(
   ctx: CanvasRenderingContext2D,
@@ -492,61 +493,76 @@ function drawHurricaneBlade(
   hasPrismGale: boolean,
 ): void {
   const isMini = p.kind === 'hurricane_mini';
-  const baseSize = isMini ? p.width * 0.72 : p.width * (p.evolved ? 0.96 : 0.82);
-  const miniSize = Math.round(clamp(baseSize, isMini ? 34 : 46, isMini ? 60 : 88));
-  const spin = time * (p.evolved ? 16 : 13) + p.id * 1.7;
+  const baseSize = isMini ? p.width * 0.78 : p.width * (p.evolved ? 1.05 : 0.9);
+  const miniSize = Math.round(clamp(baseSize, isMini ? 38 : 52, isMini ? 62 : 90));
   const img = getLoadedVfxImage('tornado');
+
+  // Subtle left/right sway + slight lean toward travel direction (upright, max ±0.14 rad)
+  const lean = clamp(Math.cos(p.angle) * 0.14, -0.14, 0.14) + Math.sin(time * 16 + p.id) * 0.04;
+  // Crisp horizontal mirror flip at ~14Hz simulates fast vortex rotation while staying strictly upright!
+  const flipX = Math.sin(time * 22 + p.id * 2.1) >= 0 ? 1 : -1;
+  const breathX = 1 + Math.sin(time * 15 + p.id) * 0.06;
+  const breathY = 1 + Math.cos(time * 15 + p.id) * 0.05;
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
 
-  // Subtle ground shadow beneath flying mini-vortex
-  ctx.fillStyle = 'rgba(4, 8, 16, 0.34)';
+  // Ground shadow directly beneath the mini-tornado's tip
+  ctx.fillStyle = 'rgba(4, 8, 16, 0.38)';
   ctx.beginPath();
-  ctx.ellipse(0, Math.round(miniSize * 0.36), miniSize * 0.34, miniSize * 0.12, 0, 0, TAU);
+  ctx.ellipse(0, 6, miniSize * 0.34, miniSize * 0.12, 0, 0, TAU);
   ctx.fill();
 
+  // Delicate swirling wind dust ring at the base touching the ground
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = hasPrismGale ? '#fde047' : p.evolved ? '#38bdf8' : '#2dd4bf';
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const baseAng = time * 14 + p.id;
+  ctx.ellipse(0, 4, miniSize * 0.36, miniSize * 0.12, 0, baseAng, baseAng + Math.PI * 1.3);
+  ctx.stroke();
+  ctx.restore();
+
   if (img) {
-    // Rotating mini-tornado sprite
+    // Anchor bottom tip (~88% down sprite) right at (0, 6) so the mini-tornado stands firmly on the ground!
+    const anchorY = Math.round(miniSize * 0.86);
     ctx.save();
-    ctx.rotate(spin);
+    ctx.translate(0, 4);
+    ctx.rotate(lean);
+    ctx.scale(flipX * breathX, breathY);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, -Math.round(miniSize * 0.5), -Math.round(miniSize * 0.5), miniSize, miniSize);
+    ctx.drawImage(img, -Math.round(miniSize * 0.5), -anchorY, miniSize, miniSize);
     if (p.evolved || hasPrismGale) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.42;
-      const gSize = Math.round(miniSize * 1.12);
-      ctx.drawImage(img, -Math.round(gSize * 0.5), -Math.round(gSize * 0.5), gSize, gSize);
+      ctx.globalAlpha = hasPrismGale ? 0.45 : 0.3;
+      const gSize = Math.round(miniSize * 1.1);
+      ctx.drawImage(img, -Math.round(gSize * 0.5), -Math.round(anchorY * 1.04), gSize, gSize);
     }
     ctx.restore();
 
-    // Crisp outer swirling wind rim & orbiting pixel flecks
+    // 3 tiny pixel wind/prism flecks orbiting upright around the mini-funnel
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = hasPrismGale ? '#fde047' : p.evolved ? '#38bdf8' : '#2dd4bf';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, miniSize * 0.44, spin, spin + Math.PI * 1.15);
-    ctx.stroke();
-
     for (let i = 0; i < 3; i++) {
-      const ang = spin * 1.2 + (i * TAU) / 3;
-      const rx = Math.round(Math.cos(ang) * miniSize * 0.48);
-      const ry = Math.round(Math.sin(ang) * miniSize * 0.48);
+      const ang = time * 11 + (i * TAU) / 3 + p.id;
+      const rx = Math.round(Math.cos(ang) * miniSize * 0.44);
+      const ry = Math.round(-miniSize * (0.22 + i * 0.24) + Math.sin(ang) * 4);
       ctx.fillStyle = hasPrismGale && i === 0 ? '#fde047' : '#e0f2fe';
-      ctx.fillRect(rx - 2, ry - 2, 4, 4);
+      ctx.fillRect(rx - 2, ry - 2, 3, 3);
     }
     ctx.restore();
     ctx.restore();
     return;
   }
 
-  // Pre-decode spiral fallback
+  // Pre-decode upright funnel fallback
   ctx.globalCompositeOperation = 'lighter';
   ctx.strokeStyle = hasPrismGale ? '#facc15' : '#2dd4bf';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(0, 0, miniSize * 0.36, spin, spin + Math.PI * 1.5);
+  ctx.ellipse(0, -miniSize * 0.35, miniSize * 0.32, miniSize * 0.12, 0, 0, TAU);
   ctx.stroke();
   ctx.restore();
 }
