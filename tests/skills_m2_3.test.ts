@@ -35,20 +35,21 @@ function stepSec(w: World, sec: number): void {
 }
 
 describe('M2-3 Frost Nova (all 10 talents)', () => {
-  it('only casts when ground enemy is inside nearWall ellipse, sweeps once, freezes & slows, ignores air', () => {
+  it('casts Ice Crystal Cluster on densest ground enemy within mid-long range (~580), freezes & slows, ignores air', () => {
     const w = createSkillWorld(NOVA_SKILL);
-    const far = addDummy(w, 270, 300, 5000, false); // far outside r=190
-    const airNear = addDummy(w, 270, w.layout.WALL_Y - 60, 5000, true);
+    const far = addDummy(w, 270, w.layout.WALL_Y - 680, 5000, false); // outside 580 range
+    const airNear = addDummy(w, 270, w.layout.WALL_Y - 300, 5000, true);
     stepSec(w, 0.3);
     expect(w.skills[0]!.castCount).toBe(0);
     expect(w.skills[0]!.cdLeft).toBe(0);
 
-    const near = addDummy(w, 270, w.layout.WALL_Y - 80, 5000, false);
-    stepSec(w, 0.6);
+    // Ground target at mid-long range (420px from wall, well within 580 range like Thunder!)
+    const target = addDummy(w, 270, w.layout.WALL_Y - 420, 5000, false);
+    stepSec(w, 0.5);
     expect(w.skills[0]!.castCount).toBe(1);
-    expect(near.hp).toBe(4900);
-    expect(near.freezeT).toBeGreaterThan(0.5);
-    expect(near.slowPct).toBeCloseTo(0.4, 4);
+    expect(target.hp).toBe(4900);
+    expect(target.freezeT).toBeGreaterThan(0.5);
+    expect(target.slowPct).toBeCloseTo(0.4, 4);
     expect(far.hp).toBe(5000);
     expect(airNear.hp).toBe(5000);
   });
@@ -66,15 +67,16 @@ describe('M2-3 Frost Nova (all 10 talents)', () => {
     const inst = w.skills[0]!;
     expect(inst.evolved).toBe(true);
     expect(inst.finalCd).toBeCloseTo(NOVA_SKILL.base.cd! * 0.75, 4);
-    expect(inst.stats.radius).toBeCloseTo(190 * 1.8, 4);
+    expect(inst.stats.radius).toBeCloseTo(120 * 1.8, 4);
 
-    // Place inner target (within 40% of 342 = 136 ellipse) and outer target (~240 away)
-    const inner = addDummy(w, 270, w.layout.NOVA_Y - 50, 10000);
-    const outer = addDummy(w, 270, w.layout.NOVA_Y - 190, 10000);
+    // Place a tight cluster at (270, WALL_Y - 300) so nova erupts right on `inner`, with `outer` 145px away (within 216 radius, outside 40% = 86.4 inner core)
+    const inner = addDummy(w, 270, w.layout.WALL_Y - 300, 10000);
+    addDummy(w, 276, w.layout.WALL_Y - 300, 10000); // anchor densest center on inner
+    const outer = addDummy(w, 270 + 145, w.layout.WALL_Y - 300, 10000);
     w.step(1 / 60);
     inst.cdLeft = 99;
     w.pendingCasts.length = 0; // inspect single wave cleanly
-    stepSec(w, 0.5);
+    stepSec(w, 0.45);
 
     // Inner: 100 * 1.8 (amp+deepFreeze) * 2.5 (heart) = 450
     expect(inner.hp).toBe(10000 - 450);

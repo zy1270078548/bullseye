@@ -20,12 +20,14 @@ describe('Skill Attack Ranges & Debug Cheats (Monster God Mode, Solo Evolution, 
     expect(SKILL_RANGES.missile.baseRange).toBeGreaterThan(SKILL_RANGES.meteor.baseRange);
     expect(SKILL_RANGES.meteor.baseRange).toBeGreaterThan(SKILL_RANGES.log.baseRange);
 
-    // Nova effective range scales dynamically with radius talents
+    // Nova matches Thunder's mid-long defense range (~580) while radius talent expands crystal burst AoE
     const w = createBattleWorld({ seed: 1, bare: true });
     const nova = w.learnSkill(getSkillDef('nova')!)!;
-    const baseR = getSkillEffectiveRange(nova);
+    expect(getSkillEffectiveRange(nova)).toBe(SKILL_RANGES.nova.baseRange);
+    expect(Math.abs(SKILL_RANGES.nova.baseRange - SKILL_RANGES.thunder.baseRange)).toBeLessThanOrEqual(40);
+    const baseRadius = nova.stats.radius;
     w.addSkillTalent('nova', 'range');
-    expect(getSkillEffectiveRange(nova)).toBeGreaterThan(baseR);
+    expect(nova.stats.radius).toBeGreaterThan(baseRadius);
   });
 
   it('enforces per-skill attack range when acquiring targets', () => {

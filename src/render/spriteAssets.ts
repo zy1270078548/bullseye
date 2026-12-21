@@ -20,6 +20,8 @@ import stormLordUrl from '../assets/sprites/storm_lord.png';
 import vfxFireballUrl from '../assets/sprites/vfx_fireball.png';
 import vfxFlameTornadoUrl from '../assets/sprites/vfx_flame_tornado.png';
 import vfxMeteorUrl from '../assets/sprites/vfx_meteor.png';
+import vfxNovaUrl from '../assets/sprites/vfx_nova.png';
+import vfxNovaEvoUrl from '../assets/sprites/vfx_nova_evo.png';
 import vfxTornadoUrl from '../assets/sprites/vfx_tornado.png';
 import waterLordUrl from '../assets/sprites/water_lord.png';
 import waterdropUrl from '../assets/sprites/waterdrop.png';
@@ -54,13 +56,15 @@ export const MONSTER_SPRITE_URLS: Record<MonsterId, string> = {
   earth_lord: earthLordUrl,
 };
 
-export type VfxSpriteKey = 'tornado' | 'flame_tornado' | 'fireball' | 'meteor';
+export type VfxSpriteKey = 'tornado' | 'flame_tornado' | 'fireball' | 'meteor' | 'nova' | 'nova_evo';
 
 export const VFX_SPRITE_URLS: Record<VfxSpriteKey, string> = {
   tornado: vfxTornadoUrl,
   flame_tornado: vfxFlameTornadoUrl,
   fireball: vfxFireballUrl,
   meteor: vfxMeteorUrl,
+  nova: vfxNovaUrl,
+  nova_evo: vfxNovaEvoUrl,
 };
 
 export const WIZARD_SPRITE_URL = wizardUrl;

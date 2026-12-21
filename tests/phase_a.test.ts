@@ -206,7 +206,7 @@ describe('Phase A-2: 6 Dual-Skill Element Fusions', () => {
       w.unlockFusion('frost_thunder');
       const m1 = spawnMonster(w, 'big', 270, w.layout.NOVA_Y - 60, { hpOverride: 10000 });
       spawnMonster(w, 'big', 330, w.layout.NOVA_Y - 60, { hpOverride: 10000 });
-      stepSec(w, 0.35);
+      stepSec(w, 0.12);
       expect(w.areas.some((a) => a.kind === 'chain_arc')).toBe(true);
 
       applyHardCC(w, m1, 'freeze', 2.0);

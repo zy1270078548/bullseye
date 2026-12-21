@@ -55,6 +55,8 @@ export function drawTopAreasLayer(
       drawChainArc(ctx, a, fx);
     } else if (a.kind === 'lightning_orb') {
       drawLightningOrb(ctx, a, time);
+    } else if (a.kind === 'nova_ring') {
+      drawNovaCrystalCluster(ctx, a, time);
     } else if (a.kind === 'tornado') {
       drawTornadoFunnel(ctx, a, time, hasFlameTornado);
     } else if (a.kind === 'pulse_beam') {
@@ -155,49 +157,106 @@ function drawLightningOrb(ctx: CanvasRenderingContext2D, a: Area, time: number):
   ctx.restore();
 }
 
+/**
+ * Ground-layer cracked frost zone & expanding shockwave ring underneath the Ice Crystal Cluster.
+ */
 function drawNovaRing(ctx: CanvasRenderingContext2D, a: Area): void {
   const k = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
-  const curR = a.r * k;
-  ctx.save();
-  ctx.globalAlpha = 0.94 * (1 - k * 0.32);
+  const eruptK = clamp(a.age / Math.min(0.28, a.duration * 0.42), 0, 1);
+  const fadeOut = k > 0.68 ? clamp((1 - k) / 0.32, 0, 1) : 1;
+  const curR = a.r * (0.28 + 0.72 * Math.sqrt(eruptK));
 
-  // Subtle icy translucent frost fill
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+  ctx.save();
+  ctx.globalAlpha = 0.88 * fadeOut;
+
+  // Translucent frozen ground ring showing exact AoE coverage
+  const grad = ctx.createRadialGradient(a.x, a.y, curR * 0.1, a.x, a.y, curR);
+  grad.addColorStop(0, a.evolved ? 'rgba(167, 139, 250, 0.35)' : 'rgba(186, 230, 253, 0.32)');
+  grad.addColorStop(0.65, 'rgba(56, 189, 248, 0.18)');
+  grad.addColorStop(1, 'rgba(2, 132, 199, 0)');
+  ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.ellipse(a.x, a.y, curR, curR * 0.75, 0, 0, TAU);
+  ctx.ellipse(a.x, a.y, curR, curR * 0.82, 0, 0, TAU);
   ctx.fill();
 
-  const passes: ReadonlyArray<readonly [number, string]> = a.evolved
-    ? [
-        [9, '#0284c7'],
-        [5, '#38bdf8'],
-        [2.2, '#ffffff'],
-      ]
-    : [
-        [7, '#0369a1'],
-        [3.8, '#38bdf8'],
-        [1.8, '#e0f2fe'],
-      ];
-  for (let p = 0; p < passes.length; p++) {
-    ctx.lineWidth = passes[p]![0];
-    ctx.strokeStyle = passes[p]![1];
+  // Crisp expanding frost shockwave rim
+  ctx.strokeStyle = a.evolved ? '#a78bfa' : '#38bdf8';
+  ctx.lineWidth = a.evolved ? 3.5 : 2.6;
+  ctx.beginPath();
+  ctx.ellipse(a.x, a.y, curR, curR * 0.82, 0, 0, TAU);
+  ctx.stroke();
+
+  if (eruptK < 0.95) {
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.ellipse(a.x, a.y, curR, curR * 0.75, 0, 0, TAU);
+    ctx.ellipse(a.x, a.y, curR * 0.85, curR * 0.7, 0, 0, TAU);
     ctx.stroke();
   }
+  ctx.restore();
+}
 
-  // Pixel ice crystal spikes around perimeter
-  for (let i = 0; i < 12; i++) {
-    const ang = (i / 12) * TAU + 0.25;
-    const px = Math.round(a.x + Math.cos(ang) * curR);
-    const py = Math.round(a.y + Math.sin(ang) * curR * 0.75);
-    ctx.fillStyle = '#0369a1';
-    ctx.fillRect(px - 4, py - 8, 8, 10);
-    ctx.fillStyle = '#7dd3fc';
-    ctx.fillRect(px - 3, py - 9, 6, 8);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(px - 1, py - 10, 2, 5);
+/**
+ * Top-layer erupting Ice Crystal Cluster sprite (Normal vs. Evolved Absolute Zero)
+ * shooting up cleanly from the battlefield floor above monsters!
+ */
+function drawNovaCrystalCluster(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
+  const k = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
+  const popK = clamp(a.age / 0.16, 0, 1);
+  const fadeOut = k > 0.66 ? clamp((1 - k) / 0.34, 0, 1) : 1;
+
+  // Snappy spring overshoot as crystal spires erupt from ground
+  const overshoot = popK < 0.75 ? (popK / 0.75) * 1.12 : 1.12 - ((popK - 0.75) / 0.25) * 0.12;
+  const scaleY = Math.max(0.15, overshoot);
+  const scaleX = 0.78 + 0.22 * Math.min(1, popK * 1.25);
+
+  const img = getLoadedVfxImage(a.evolved ? 'nova_evo' : 'nova');
+  ctx.save();
+  ctx.translate(Math.round(a.x), Math.round(a.y));
+  ctx.globalAlpha = fadeOut;
+
+  if (img) {
+    // Size scales cleanly with a.r (normal r=120 -> ~235px wide cluster, expanded r=216 -> massive ~410px!)
+    const size = Math.round(a.r * (a.evolved ? 2.15 : 1.98));
+    // Anchor base of crystal cluster (~78% down the image) directly onto target ground point (0, 0)
+    const baseAnchorY = Math.round(size * 0.78);
+    ctx.save();
+    ctx.scale(scaleX, scaleY);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -Math.round(size * 0.5), -baseAnchorY, size, size);
+
+    // Brief icy flash burst right as the spires burst out of the ground
+    if (popK < 0.85) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = (1 - popK / 0.85) * 0.65;
+      ctx.drawImage(img, -Math.round(size * 0.54), -Math.round(baseAnchorY * 1.04), Math.round(size * 1.08), Math.round(size * 1.08));
+    }
+    ctx.restore();
+
+    // Floating sparkling ice shards drifting upward during hold/shatter
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * TAU + a.id * 0.7;
+      const dist = a.r * (0.35 + (i % 3) * 0.22);
+      const sx = Math.round(Math.cos(ang) * dist);
+      const sy = Math.round(Math.sin(ang) * dist * 0.55 - k * 28 - (i % 2) * 14);
+      ctx.fillStyle = a.evolved && i % 2 === 0 ? '#c4b5fd' : '#e0f2fe';
+      ctx.fillRect(sx - 2, sy - 2, 4, 4);
+    }
+  } else {
+    // Crisp fallback crystal cluster before PNG decodes
+    const h = Math.round(a.r * 0.9 * scaleY);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(-10, -h, 20, h);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(-4, -h, 8, h);
+    // Subtle shimmer using time so parameter is used cleanly
+    if (Math.sin(time * 20) > 0) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-2, -h - 4, 4, 6);
+    }
   }
+
   ctx.restore();
 }
 

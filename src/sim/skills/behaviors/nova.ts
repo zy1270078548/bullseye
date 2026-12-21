@@ -1,5 +1,6 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { angle, clamp, TAU } from '../../../core/math';
+import { getSkillEffectiveRange } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
@@ -7,16 +8,18 @@ import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { handleFrostThunderOnNovaHit } from '../../systems/fusionSystem';
 import { applyHardCC, applySlow, applyVuln } from '../../systems/statusSystem';
-import { findNearestTarget, hasValidTargetForKind } from '../targeting';
+import { findDensestPoint, findNearestTarget } from '../targeting';
 
 export const AFLAG_NOVA_HEART = 1 << 6;
 export const AFLAG_NOVA_EVO_ZERO = 1 << 7;
 
-const NOVA_Y_SCALE = 0.75;
+const NOVA_Y_SCALE = 0.82;
 
 export function castNova(world: World, inst: SkillInstance): boolean {
   const s = inst.stats;
-  if (!hasValidTargetForKind(world, 'nearWall', false, s.radius)) {
+  const maxRange = getSkillEffectiveRange(inst);
+  const pt = findDensestPoint(world, false, maxRange);
+  if (!pt) {
     return false;
   }
 
@@ -26,10 +29,10 @@ export function castNova(world: World, inst: SkillInstance): boolean {
   a.kind = 'nova_ring';
   a.skillId = 'nova';
   a.element = 'ice';
-  a.x = world.layout.NOVA_X;
-  a.y = world.layout.NOVA_Y;
+  a.x = pt.x;
+  a.y = pt.y;
   a.r = s.radius;
-  a.duration = Math.max(0.15, s.duration || 0.45);
+  a.duration = Math.max(0.45, s.duration || 0.72);
   a.coef = s.coef;
   a.skillAmp = inst.skillAmp;
   a.canHitAir = false;
@@ -46,10 +49,12 @@ export function castNova(world: World, inst: SkillInstance): boolean {
 }
 
 /**
- * Expanding elliptical ice ring: hits each ground monster once when the wave front sweeps over it.
+ * Erupting Ice Crystal Cluster: sweeps outward rapidly during the crystal eruption burst
+ * (first 0.28s) and hits each ground monster once, with inner-spire core bonuses.
  */
 export function updateNovaRing(world: World, a: Area): void {
-  const frac = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
+  const eruptDur = Math.min(0.28, Math.max(0.12, a.duration * 0.42));
+  const frac = clamp(a.age / eruptDur, 0, 1);
   const curR = a.r * frac;
   const heartParams = getTalentDef('nova', 'heart')?.params;
   const zeroParams = getTalentDef('nova', 'evo_zero')?.params;
