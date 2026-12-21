@@ -333,7 +333,21 @@ export function getCachedIconDataUrl(id: IconId, pxSize: 64 | 128 = 128): string
   const key = `${id}:${pxSize}`;
   const cached = iconDataUrlCache.get(key);
   if (cached) return cached;
-  const url = getCachedIconCanvas(id, pxSize).toDataURL('image/png');
+
+  // Render onto a fresh temporary canvas and release GPU memory right after PNG encoding
+  const canvas = document.createElement('canvas');
+  canvas.width = pxSize;
+  canvas.height = pxSize;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.translate(pxSize * 0.5, pxSize * 0.5);
+    const s = pxSize / 84;
+    ctx.scale(s, s);
+    drawSkillIcon(ctx, id);
+  }
+  const url = canvas.toDataURL('image/png');
+  canvas.width = 0;
+  canvas.height = 0;
   iconDataUrlCache.set(key, url);
   return url;
 }

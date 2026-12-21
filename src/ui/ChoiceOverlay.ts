@@ -27,6 +27,7 @@ export class ChoiceOverlay {
 
   private unlockAtMs = 0;
   private unlockTimer: number | null = null;
+  private enterTimer: number | null = null;
   private pickTimer: number | null = null;
   private collapsed = true;
   private confirmPick = false;
@@ -115,13 +116,16 @@ export class ChoiceOverlay {
     this.rerollBtn.textContent = `刷新 ×${world.progression.rerolls}`;
     this.rerollBtn.disabled = world.progression.rerolls <= 0;
 
+    // Ensure overlay is visible before appending cards so iOS Safari never drops keyframe 0 on Card 0
+    this.el.classList.add('show');
+
     this.cardsEl.innerHTML = '';
     for (let i = 0; i < offers.length; i++) {
       const offer = offers[i]!;
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = `offer-card locked${offer.isEvolution ? ' evo' : ''}`;
-      card.style.animationDelay = `${i * 70}ms`;
+      card.className = `offer-card entering locked${offer.isEvolution ? ' evo' : ''}`;
+      card.style.animationDelay = `${20 + i * 65}ms`;
 
       const iconUrl = getCachedIconDataUrl(offer.icon, 128);
       const crossHtml = offer.crossSkillIcon
@@ -145,18 +149,25 @@ export class ChoiceOverlay {
       `;
 
       const pickIdx = i;
+      card.addEventListener('animationend', () => card.classList.remove('entering'), { once: true });
       card.addEventListener('click', () => this.handleCardClick(card, pickIdx));
       this.cardsEl.appendChild(card);
     }
 
     this.renderBuildStrip(world);
-    this.el.classList.add('show');
 
     this.unlockTimer = window.setTimeout(() => {
       this.unlockTimer = null;
       const cards = this.cardsEl.querySelectorAll('.offer-card');
       cards.forEach((c) => c.classList.remove('locked'));
     }, OFFER_BALANCE.inputLockMs);
+
+    // Safety cleanup in case any browser skips animationend
+    this.enterTimer = window.setTimeout(() => {
+      this.enterTimer = null;
+      const cards = this.cardsEl.querySelectorAll('.offer-card');
+      cards.forEach((c) => c.classList.remove('entering'));
+    }, 520);
   }
 
   hide(): void {
@@ -196,6 +207,10 @@ export class ChoiceOverlay {
     if (this.unlockTimer !== null) {
       window.clearTimeout(this.unlockTimer);
       this.unlockTimer = null;
+    }
+    if (this.enterTimer !== null) {
+      window.clearTimeout(this.enterTimer);
+      this.enterTimer = null;
     }
     if (this.pickTimer !== null) {
       window.clearTimeout(this.pickTimer);
