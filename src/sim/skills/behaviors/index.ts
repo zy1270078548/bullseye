@@ -1,6 +1,7 @@
 import type { SkillId } from '../../types';
 import type { SkillInstance } from '../SkillInstance';
 import type { World } from '../../World';
+import { castBallLightning } from './ball';
 import { castChain } from './chain';
 import { castFireball } from './fireball';
 import { castFocus } from './focus';
@@ -31,6 +32,7 @@ const BEHAVIORS: Record<SkillId, SkillCastFn> = {
   tornado: castTornado,
   grenade: castGrenade,
   hurricane: castHurricane,
+  ball: castBallLightning,
 };
 
 export function castSkillBehavior(world: World, inst: SkillInstance, isExtraCast = false): boolean {

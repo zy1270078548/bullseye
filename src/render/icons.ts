@@ -1,3 +1,4 @@
+import ballUrl from '../assets/icons/ball.png';
 import chainUrl from '../assets/icons/chain.png';
 import fireballUrl from '../assets/icons/fireball.png';
 import focusUrl from '../assets/icons/focus.png';
@@ -22,7 +23,7 @@ import type { IconId } from '../sim/types';
 import { PALETTE } from './palette';
 
 /**
- * Bundled 96x96 modern dark indie pixel-art icons (13 skills + 6 element fusions + fortify shield).
+ * Bundled 96x96 modern dark indie pixel-art icons (14 skills + 6 element fusions + fortify shield).
  */
 export const ICON_ASSET_URLS: Partial<Record<IconId, string>> = {
   missile: missileUrl,
@@ -38,6 +39,7 @@ export const ICON_ASSET_URLS: Partial<Record<IconId, string>> = {
   tornado: tornadoUrl,
   grenade: grenadeUrl,
   hurricane: hurricaneUrl,
+  ball: ballUrl,
   fusion_flame_tornado: fusionFlameTornadoUrl,
   fusion_superconduct: fusionSuperconductUrl,
   fusion_blazing_log: fusionBlazingLogUrl,
@@ -127,7 +129,7 @@ function drawPixelFallback(ctx: CanvasRenderingContext2D, id: IconId, size: numb
         ? PALETTE.fire
         : id === 'ice' || id === 'nova' || id === 'tornado' || id === 'hurricane' || id === 'fusion_prism_gale'
           ? PALETTE.ice
-          : id === 'thunder' || id === 'chain' || id === 'fusion_superconduct' || id === 'fusion_frost_thunder'
+          : id === 'thunder' || id === 'chain' || id === 'ball' || id === 'fusion_superconduct' || id === 'fusion_frost_thunder'
             ? PALETTE.volt
             : PALETTE.gold;
     px(7, 2, 2, 12, accent);

@@ -1,5 +1,6 @@
 import { clamp, TAU } from '../../core/math';
 import type { Area, WorldReadonlyView } from '../../sim/types';
+import { AFLAG_BALL_IS_SPLIT } from '../../sim/skills/behaviors/ball';
 import { AFLAG_TORNADO_IS_MINI } from '../../sim/skills/behaviors/tornado';
 import { PALETTE } from '../palette';
 import { getLoadedVfxImage } from '../spriteAssets';
@@ -31,6 +32,10 @@ export function drawGroundAreasLayer(
       drawMeteorWarning(ctx, a);
     } else if (a.kind === 'tornado') {
       drawTornadoShadow(ctx, a);
+    } else if (a.kind === 'ball_lightning') {
+      drawBallLightningField(ctx, a, time);
+    } else if (a.kind === 'singularity') {
+      drawSingularityGroundRing(ctx, a, time);
     }
   }
 }
@@ -66,6 +71,10 @@ export function drawTopAreasLayer(
       drawFocusBeam(ctx, a, world, time);
     } else if (a.kind === 'meteor_fall') {
       drawFallingMeteor(ctx, a);
+    } else if (a.kind === 'ball_lightning') {
+      drawBallLightningOrb(ctx, a, time);
+    } else if (a.kind === 'singularity') {
+      drawSingularityVortex(ctx, a, time);
     }
   }
 }
@@ -730,5 +739,217 @@ function drawFrostStorm(ctx: CanvasRenderingContext2D, a: Area, time: number): v
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(sx - 2, sy - 2, 4, 4);
   }
+  ctx.restore();
+}
+
+/**
+ * Ground-layer electromagnetic discharge & pull zone halo beneath a roaming Ball Lightning orb.
+ */
+function drawBallLightningField(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
+  const fade = Math.min(1, a.age / 0.16) * Math.min(1, (a.duration - a.age) / 0.25);
+  ctx.save();
+  ctx.globalAlpha = clamp(fade, 0, 1);
+
+  // Soft discharge AoE perimeter showing live electric shock range
+  const grad = ctx.createRadialGradient(a.x, a.y, a.r * 0.18, a.x, a.y, a.r);
+  grad.addColorStop(0, a.evolved ? 'rgba(168, 85, 247, 0.22)' : 'rgba(56, 189, 248, 0.18)');
+  grad.addColorStop(0.7, a.evolved ? 'rgba(139, 92, 246, 0.08)' : 'rgba(56, 189, 248, 0.06)');
+  grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(a.x, a.y, a.r, 0, TAU);
+  ctx.fill();
+
+  ctx.strokeStyle = a.evolved ? 'rgba(192, 132, 252, 0.42)' : 'rgba(125, 211, 252, 0.36)';
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([6, 7]);
+  ctx.beginPath();
+  ctx.arc(a.x, a.y, a.r, time * 2.8 + a.id, time * 2.8 + a.id + TAU);
+  ctx.stroke();
+
+  // Optional outer magnetic pull field indicator (`ball.pull`)
+  if (a.pullRadius > a.r + 6) {
+    ctx.strokeStyle = a.evolved ? 'rgba(167, 139, 250, 0.26)' : 'rgba(129, 140, 248, 0.24)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([4, 9]);
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, a.pullRadius, -time * 1.9 + a.id, -time * 1.9 + a.id + TAU);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+/**
+ * Top-layer roaming studio pixel-art Ball Lightning plasma sphere (`vfx_ball_a/b` or `vfx_ball_evo`).
+ */
+function drawBallLightningOrb(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
+  const spawnK = clamp(a.age / 0.14, 0, 1);
+  const fadeOut = clamp((a.duration - a.age) / 0.2, 0, 1);
+  const fade = spawnK * fadeOut;
+  const isChild = (a.flags & AFLAG_BALL_IS_SPLIT) !== 0;
+  const frameToggle = Math.floor(time * 10 + a.id * 3) % 2 === 0;
+  const img = a.evolved
+    ? getLoadedVfxImage('ball_evo')
+    : getLoadedVfxImage(frameToggle ? 'ball_a' : 'ball_b');
+
+  const hoverY = Math.sin(time * 8.5 + a.id * 1.7) * 3.5;
+  const pulse = 1 + Math.sin(time * 16 + a.id) * 0.055;
+  const basePx = isChild ? 78 : a.evolved ? 116 : 94;
+  const size = Math.round(clamp(basePx * Math.max(0.8, a.width) * (0.75 + 0.25 * spawnK), 66, 148));
+
+  ctx.save();
+  ctx.translate(Math.round(a.x), Math.round(a.y + hoverY));
+  ctx.globalAlpha = clamp(fade, 0, 1);
+
+  if (img) {
+    // Subtle luminous plasma aura behind the pixel sphere
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const auraR = size * 0.62 * pulse;
+    const g = ctx.createRadialGradient(0, 0, auraR * 0.15, 0, 0, auraR);
+    g.addColorStop(0, a.evolved ? 'rgba(232, 121, 249, 0.34)' : 'rgba(56, 189, 248, 0.3)');
+    g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, auraR, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(time * (a.evolved ? 1.85 : 1.35) * (a.id % 2 === 0 ? 1 : -1));
+    ctx.scale(pulse, pulse);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -Math.round(size * 0.5), -Math.round(size * 0.5), size, size);
+    ctx.restore();
+
+    // Lively orbiting pixel electric sparks around the plasma rim
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 5; k++) {
+      const ang = time * 6.4 + (k / 5) * TAU + a.id;
+      const distR = size * (0.42 + (k % 2) * 0.1);
+      const sx = Math.round(Math.cos(ang) * distR);
+      const sy = Math.round(Math.sin(ang) * distR);
+      const sz = k % 2 === 0 ? 4 : 3;
+      ctx.fillStyle = a.evolved
+        ? k % 2 === 0
+          ? '#fde047'
+          : '#e879f9'
+        : k % 2 === 0
+          ? '#ffffff'
+          : '#38bdf8';
+      ctx.fillRect(sx - 2, sy - 2, sz, sz);
+    }
+    ctx.restore();
+  } else {
+    // Fallback before PNG decodes
+    ctx.fillStyle = a.evolved ? '#c084fc' : '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.34, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.16, 0, TAU);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Ground-layer gravitational pull ring for evolved Ball Lightning's Singularity Black Hole.
+ */
+function drawSingularityGroundRing(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
+  const k = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
+  const pop = clamp(a.age / 0.18, 0, 1);
+  const collapse = k > 0.84 ? 1 - ((k - 0.84) / 0.16) * 0.48 : 1;
+  const curR = a.r * pop * collapse;
+
+  ctx.save();
+  ctx.globalAlpha = 0.85 * pop;
+
+  const grad = ctx.createRadialGradient(a.x, a.y, curR * 0.12, a.x, a.y, curR);
+  grad.addColorStop(0, 'rgba(15, 6, 35, 0.72)');
+  grad.addColorStop(0.52, 'rgba(126, 34, 206, 0.34)');
+  grad.addColorStop(0.84, 'rgba(56, 189, 248, 0.16)');
+  grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(a.x, a.y, curR, 0, TAU);
+  ctx.fill();
+
+  // Inward-spiraling gravitational event-horizon arcs
+  ctx.strokeStyle = k > 0.78 ? '#fde047' : '#c084fc';
+  ctx.lineWidth = k > 0.78 ? 2.8 : 2.1;
+  for (let i = 0; i < 4; i++) {
+    const startA = -time * 4.8 + (i * TAU) / 4;
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, curR * (0.62 + (i % 2) * 0.24), startA, startA + 1.05);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * Top-layer spinning pixel-art Singularity Black Hole (`vfx_singularity.png`) that pulls enemies
+ * inward and builds critical brightness right before detonating!
+ */
+function drawSingularityVortex(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
+  const k = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
+  const pop = clamp(a.age / 0.18, 0, 1);
+  const squeeze = k > 0.82 ? 1 - ((k - 0.82) / 0.18) * 0.38 : 1;
+  const img = getLoadedVfxImage('singularity');
+  const size = Math.round(clamp(a.r * 1.48 * pop * squeeze, 42, 238));
+
+  ctx.save();
+  ctx.translate(Math.round(a.x), Math.round(a.y));
+
+  if (img) {
+    ctx.save();
+    ctx.rotate(-time * 2.4);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -Math.round(size * 0.5), -Math.round(size * 0.5), size, size);
+
+    // Pre-detonation overload flash in the last 25% of lifetime
+    if (k > 0.72) {
+      const surge = (k - 0.72) / 0.28;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = surge * 0.78;
+      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, size * 0.45);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.45, '#fde047');
+      g.addColorStop(0.8, 'rgba(192, 132, 252, 0.55)');
+      g.addColorStop(1, 'rgba(192, 132, 252, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, size * 0.45, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Inward-sucked pixel energy flecks racing into the black-hole void
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 8; i++) {
+      const pullProg = ((time * 1.65 + i * 0.125 + a.id * 0.31) % 1 + 1) % 1;
+      const distR = a.r * (1 - pullProg * 0.84);
+      const ang = -time * 5.2 + i * 0.785 + pullProg * 2.2;
+      const sx = Math.round(Math.cos(ang) * distR);
+      const sy = Math.round(Math.sin(ang) * distR * 0.75);
+      ctx.fillStyle = i % 2 === 0 ? '#38bdf8' : '#e879f9';
+      ctx.fillRect(sx - 2, sy - 2, 4, 4);
+    }
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#090616';
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.24, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
   ctx.restore();
 }

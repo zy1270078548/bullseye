@@ -15,7 +15,7 @@ export const INITIAL_UNLOCKED_SKILLS: readonly SkillId[] = [
 export const STAGE_UNLOCK_SKILLS: Readonly<Record<number, readonly SkillId[]>> = {
   1: ['nova', 'grenade'],
   2: ['chain', 'tornado'],
-  3: ['pulse', 'meteor'],
+  3: ['pulse', 'meteor', 'ball'],
   4: ['focus', 'hurricane'],
 };
 

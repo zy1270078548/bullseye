@@ -1,0 +1,424 @@
+import { SIM_LIMITS } from '../../../config/quality';
+import { clamp, dist2 } from '../../../core/math';
+import { SKILL_RANGES } from '../../../data/skillRanges';
+import { getTalentDef } from '../../../data/skills';
+import type { SkillInstance } from '../SkillInstance';
+import type { Area, Monster } from '../../types';
+import type { World } from '../../World';
+import { applyDamage } from '../../systems/damageSystem';
+import { applyHardCC, applyPull } from '../../systems/statusSystem';
+import { findDensestPoint, findNearestTarget } from '../targeting';
+
+export const AFLAG_BALL_PULL = 1 << 13;
+export const AFLAG_BALL_HIGH_VOLT = 1 << 14;
+export const AFLAG_BALL_SPLIT = 1 << 15;
+export const AFLAG_BALL_STRIKE = 1 << 16;
+export const AFLAG_BALL_EVO_SINGULARITY = 1 << 17;
+export const AFLAG_BALL_IS_SPLIT = 1 << 18;
+export const AFLAG_BALL_HAS_SPLIT = 1 << 19;
+
+const WALL_PAD_X = 32;
+const WALL_PAD_TOP = 38;
+const WALL_PAD_BOT = 32;
+
+export function spawnBallLightningAt(
+  world: World,
+  inst: SkillInstance,
+  x: number,
+  y: number,
+  angle: number,
+  scale = 1,
+  durOverride?: number,
+  isSplitChild = false,
+  depth = 0,
+): Area | null {
+  if (world.areas.length >= SIM_LIMITS.maxAreas) return null;
+  const s = inst.stats;
+  const a = world.acquireArea();
+  a.kind = 'ball_lightning';
+  a.skillId = 'ball';
+  a.element = 'lightning';
+  a.x = clamp(x, world.layout.FIELD_LEFT + WALL_PAD_X, world.layout.FIELD_RIGHT - WALL_PAD_X);
+  a.y = clamp(y, world.layout.SPAWN_Y + WALL_PAD_TOP, world.layout.WALL_Y - WALL_PAD_BOT);
+
+  const speed = Math.max(40, s.moveSpeed || 98);
+  a.vx = Math.cos(angle) * speed;
+  a.vy = Math.sin(angle) * speed;
+  a.r = Math.max(44, s.radius * scale);
+  a.width = Math.max(0.75, (s.size || 1) * scale); // visual size scale multiplier
+  a.duration = Math.max(0.8, durOverride ?? s.duration);
+  a.tickInterval = Math.max(0.14, s.tick || 0.45);
+  a.tickAcc = a.tickInterval * 0.72; // rapid initial discharge right after appearing
+  a.coef = s.coef * (isSplitChild ? 0.8 : 1);
+  a.skillAmp = inst.skillAmp;
+  a.canHitAir = true;
+  a.depth = depth;
+  a.paralyzeDur = s.paralyze;
+  a.pullRadius = s.pullRadius > 0 ? s.pullRadius * scale : 0;
+  a.pullForce = s.pullForce;
+  a.evolved = inst.evolved;
+
+  let flags = 0;
+  if (inst.flags.has('ball.pull')) flags |= AFLAG_BALL_PULL;
+  if (inst.flags.has('ball.highVolt')) flags |= AFLAG_BALL_HIGH_VOLT;
+  if (inst.flags.has('ball.split')) flags |= AFLAG_BALL_SPLIT;
+  if (inst.flags.has('ball.strike')) flags |= AFLAG_BALL_STRIKE;
+  if (inst.flags.has('ball.evoSingularity')) flags |= AFLAG_BALL_EVO_SINGULARITY;
+  if (isSplitChild) {
+    flags |= AFLAG_BALL_IS_SPLIT | AFLAG_BALL_HAS_SPLIT;
+  }
+  a.flags = flags;
+  return a;
+}
+
+export function spawnSingularityAt(
+  world: World,
+  x: number,
+  y: number,
+  skillAmp: number,
+  scale = 1,
+  depth = 1,
+): Area | null {
+  if (world.areas.length >= SIM_LIMITS.maxAreas) return null;
+  const params = getTalentDef('ball', 'evo_singularity')?.params;
+  const holeDur = (params?.holeDur ?? 1.8) * (scale < 1 ? 0.65 : 1);
+  const holeRadius = (params?.holeRadius ?? 148) * scale;
+  const holePullForce = (params?.holePullForce ?? 295) * (scale < 1 ? 0.82 : 1);
+  const holeTickCoef = (params?.holeTickCoef ?? 0.45) * (scale < 1 ? 0.75 : 1);
+  const blastCoef = (params?.blastCoef ?? 2.6) * (scale < 1 ? 0.65 : 1);
+  const blastStun = (params?.blastStun ?? 0.8) * (scale < 1 ? 0.75 : 1);
+
+  const hole = world.acquireArea();
+  hole.kind = 'singularity';
+  hole.skillId = 'ball';
+  hole.element = 'lightning';
+  hole.x = clamp(x, world.layout.FIELD_LEFT + 36, world.layout.FIELD_RIGHT - 36);
+  hole.y = clamp(y, world.layout.SPAWN_Y + 42, world.layout.WALL_Y - 36);
+  hole.r = holeRadius;
+  hole.pullRadius = holeRadius * 1.18;
+  hole.pullForce = holePullForce;
+  hole.duration = holeDur;
+  hole.tickInterval = 0.3;
+  hole.tickAcc = 0.2;
+  hole.coef = holeTickCoef;
+  hole.explodeCoef = blastCoef;
+  hole.stunDur = blastStun;
+  hole.skillAmp = skillAmp;
+  hole.canHitAir = true;
+  hole.evolved = true;
+  hole.depth = depth;
+  return hole;
+}
+
+export function castBallLightning(world: World, inst: SkillInstance): boolean {
+  const dest = findDensestPoint(world, true, SKILL_RANGES.ball.baseRange);
+  if (!dest) return false;
+
+  const count = Math.max(1, Math.round(inst.stats.count));
+  const centerX = world.layout.W * 0.5;
+  // Launch on an oblique upward diagonal biased toward center so it immediately carves across lanes
+  const baseSide = dest.x >= centerX ? -1 : 1;
+
+  for (let i = 0; i < count; i++) {
+    const offX = count > 1 ? (i - (count - 1) * 0.5) * 68 : 0;
+    const dirSign = count > 1 ? (i % 2 === 0 ? -1 : 1) : baseSide;
+    const tilt = world.rng.combat.range(0.42, 0.92); // radians away from straight-up (-PI/2)
+    const angle = -Math.PI * 0.5 + dirSign * tilt;
+    spawnBallLightningAt(world, inst, dest.x + offX, dest.y + 18, angle, 1, undefined, false, 0);
+  }
+  return true;
+}
+
+function triggerBallSkyStrike(world: World, a: Area, target: Monster): void {
+  const params = getTalentDef('ball', 'strike')?.params;
+  const strikeCoef = params?.strikeCoef ?? 1.1;
+  const strikePara = params?.strikePara ?? 0.3;
+
+  world.events.emit('lightning', {
+    x1: target.x,
+    y1: world.layout.SPAWN_Y - 40,
+    x2: target.x,
+    y2: target.y,
+    isSkyBolt: true,
+    flash: false,
+  });
+
+  const res = applyDamage(world, target, {
+    skillId: 'ball',
+    source: 'ball.strike',
+    element: 'lightning',
+    delivery: 'instant',
+    canHitAir: true,
+    isDot: false,
+    isPrimary: false,
+    coef: strikeCoef,
+    skillAmp: a.skillAmp,
+    depth: a.depth + 1,
+  });
+  if (res.hit && target.alive && strikePara > 0) {
+    applyHardCC(world, target, 'paralyze', strikePara);
+  }
+}
+
+export function updateBallLightningArea(world: World, a: Area, dt: number): void {
+  // 1. Subtle magnetic steering toward nearby targets so the orb naturally curves through packs
+  const speed = Math.hypot(a.vx, a.vy);
+  if (speed > 1) {
+    const nearest = findNearestTarget(world, a.x, a.y, true, 0, 230);
+    if (nearest) {
+      const d2 = dist2(a.x, a.y, nearest.x, nearest.y);
+      if (d2 > 22 * 22) {
+        const curAng = Math.atan2(a.vy, a.vx);
+        const wantAng = Math.atan2(nearest.y - a.y, nearest.x - a.x);
+        let diff = wantAng - curAng;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const maxTurn = 0.85 * dt;
+        const nextAng = curAng + clamp(diff, -maxTurn, maxTurn);
+        a.vx = Math.cos(nextAng) * speed;
+        a.vy = Math.sin(nextAng) * speed;
+      }
+    }
+  }
+
+  // 2. Move & bounce elastically off battlefield borders
+  const minX = world.layout.FIELD_LEFT + WALL_PAD_X;
+  const maxX = world.layout.FIELD_RIGHT - WALL_PAD_X;
+  const minY = world.layout.SPAWN_Y + WALL_PAD_TOP;
+  const maxY = world.layout.WALL_Y - WALL_PAD_BOT;
+
+  a.x += a.vx * dt;
+  a.y += a.vy * dt;
+
+  if (a.x < minX) {
+    a.x = minX;
+    a.vx = Math.abs(a.vx);
+  } else if (a.x > maxX) {
+    a.x = maxX;
+    a.vx = -Math.abs(a.vx);
+  }
+  if (a.y < minY) {
+    a.y = minY;
+    a.vy = Math.abs(a.vy);
+  } else if (a.y > maxY) {
+    a.y = maxY;
+    a.vy = -Math.abs(a.vy);
+  }
+
+  // 3. Optional Electromagnetic Pull talent (`ball.pull`)
+  if (a.pullRadius > 0 && a.pullForce > 0) {
+    const pullHits = world.monsterGrid.queryCircle(
+      a.x,
+      a.y,
+      a.pullRadius,
+      world.scratchMonstersA,
+      true,
+    );
+    for (let i = 0; i < pullHits.length; i++) {
+      applyPull(pullHits[i]!, a.x, a.y, a.pullForce, false);
+    }
+  }
+
+  // 4. Periodic AoE electric shock ticks (hits both ground & flying!)
+  const hasHighVolt = (a.flags & AFLAG_BALL_HIGH_VOLT) !== 0;
+  const hasStrike = (a.flags & AFLAG_BALL_STRIKE) !== 0;
+  const paraBonusPct = hasHighVolt
+    ? (getTalentDef('ball', 'highVolt')?.params?.paraBonusPct ?? 0.45)
+    : 0;
+  const strikeChance = hasStrike
+    ? (getTalentDef('ball', 'strike')?.params?.strikeChance ?? 0.14)
+    : 0;
+
+  a.tickAcc += dt;
+  while (a.tickAcc >= a.tickInterval - 1e-6) {
+    a.tickAcc = Math.max(0, a.tickAcc - a.tickInterval);
+    const hits = world.monsterGrid.queryCircle(a.x, a.y, a.r, world.scratchMonstersB, true);
+    const snap: Monster[] = [];
+    for (let i = 0; i < hits.length; i++) {
+      const m = hits[i]!;
+      if (m.alive) snap.push(m);
+    }
+
+    let zapsEmitted = 0;
+    for (let i = 0; i < snap.length; i++) {
+      const m = snap[i]!;
+      if (!m.alive) continue;
+
+      if (zapsEmitted < 4) {
+        world.events.emit('lightning', {
+          x1: a.x,
+          y1: a.y,
+          x2: m.x,
+          y2: m.y,
+          isSkyBolt: false,
+        });
+        zapsEmitted++;
+      }
+
+      const condMul = hasHighVolt && m.paralyzeT > 0 ? 1 + paraBonusPct : 1;
+      const res = applyDamage(world, m, {
+        skillId: 'ball',
+        source: 'ball',
+        element: 'lightning',
+        delivery: 'instant',
+        canHitAir: true,
+        isDot: false,
+        isPrimary: true,
+        coef: a.coef,
+        skillAmp: a.skillAmp,
+        condMul,
+        depth: a.depth,
+      });
+
+      if (res.hit && m.alive && a.paralyzeDur > 0) {
+        applyHardCC(world, m, 'paralyze', a.paralyzeDur);
+      }
+
+      if (
+        hasStrike &&
+        res.hit &&
+        m.alive &&
+        a.depth < 2 &&
+        world.rng.combat.chance(strikeChance)
+      ) {
+        triggerBallSkyStrike(world, a, m);
+      }
+    }
+  }
+
+  // 5. Auto-split at 50% lifetime (`ball.split`) — forks 1 diverging twin ball
+  if (
+    (a.flags & AFLAG_BALL_SPLIT) !== 0 &&
+    (a.flags & AFLAG_BALL_HAS_SPLIT) === 0
+  ) {
+    const params = getTalentDef('ball', 'split')?.params;
+    const splitAtPct = params?.splitAtPct ?? 0.5;
+    if (a.age >= a.duration * splitAtPct) {
+      a.flags |= AFLAG_BALL_HAS_SPLIT;
+      const inst = world.getSkill('ball');
+      if (inst) {
+        const curAng = Math.atan2(a.vy, a.vx);
+        const curSpd = Math.hypot(a.vx, a.vy) || 98;
+        const spread = 0.56;
+        // Deflect parent to one side and fork twin to the other side
+        a.vx = Math.cos(curAng - spread) * curSpd;
+        a.vy = Math.sin(curAng - spread) * curSpd;
+
+        const splitScale = params?.splitScale ?? 0.82;
+        const splitDurPct = params?.splitDurPct ?? 0.6;
+        spawnBallLightningAt(
+          world,
+          inst,
+          a.x,
+          a.y,
+          curAng + spread,
+          splitScale,
+          a.duration * splitDurPct,
+          true,
+          a.depth + 1,
+        );
+        world.events.emit('explosion', {
+          x: a.x,
+          y: a.y,
+          r: a.r * 0.55,
+          element: 'lightning',
+          skillId: 'ball',
+        });
+      }
+    }
+  }
+
+  // 6. Expiration: if evolved (`evo_singularity`), collapse into an electric Black-Hole Singularity!
+  if (a.age >= a.duration) {
+    a.alive = false;
+    if ((a.flags & AFLAG_BALL_EVO_SINGULARITY) !== 0) {
+      const isChild = (a.flags & AFLAG_BALL_IS_SPLIT) !== 0;
+      spawnSingularityAt(world, a.x, a.y, a.skillAmp, isChild ? 0.72 : 1, Math.min(1, a.depth + 1));
+    }
+  }
+}
+
+export function updateSingularityArea(world: World, a: Area, dt: number): void {
+  // Strong gravitational pull (includes Elites; Bosses remain immune per core rule)
+  const pullTargets = world.monsterGrid.queryCircle(
+    a.x,
+    a.y,
+    a.pullRadius,
+    world.scratchMonstersA,
+    true,
+  );
+  for (let i = 0; i < pullTargets.length; i++) {
+    applyPull(pullTargets[i]!, a.x, a.y, a.pullForce, true);
+  }
+
+  // Periodic gravitational-electric crushing damage ticks
+  a.tickAcc += dt;
+  while (a.tickAcc >= a.tickInterval - 1e-6) {
+    a.tickAcc = Math.max(0, a.tickAcc - a.tickInterval);
+    const hits = world.monsterGrid.queryCircle(
+      a.x,
+      a.y,
+      a.r * 0.85,
+      world.scratchMonstersB,
+      true,
+    );
+    const snap: Monster[] = [];
+    for (let i = 0; i < hits.length; i++) {
+      if (hits[i]!.alive) snap.push(hits[i]!);
+    }
+    for (let i = 0; i < snap.length; i++) {
+      const m = snap[i]!;
+      if (!m.alive) continue;
+      applyDamage(world, m, {
+        skillId: 'ball',
+        source: 'ball.singularity_tick',
+        element: 'lightning',
+        delivery: 'instant',
+        canHitAir: true,
+        isDot: false,
+        isPrimary: false,
+        coef: a.coef,
+        skillAmp: a.skillAmp,
+        depth: a.depth,
+      });
+    }
+  }
+
+  // Collapse implosion blast on expiration
+  if (a.age >= a.duration) {
+    a.alive = false;
+    world.events.emit('explosion', {
+      x: a.x,
+      y: a.y,
+      r: a.r,
+      element: 'lightning',
+      skillId: 'ball',
+    });
+    world.events.emit('shake', { amount: 6 });
+
+    const hits = world.monsterGrid.queryCircle(a.x, a.y, a.r, world.scratchMonstersB, true);
+    const snap: Monster[] = [];
+    for (let i = 0; i < hits.length; i++) {
+      if (hits[i]!.alive) snap.push(hits[i]!);
+    }
+    for (let i = 0; i < snap.length; i++) {
+      const m = snap[i]!;
+      if (!m.alive) continue;
+      const res = applyDamage(world, m, {
+        skillId: 'ball',
+        source: 'ball.singularity_blast',
+        element: 'lightning',
+        delivery: 'instant',
+        canHitAir: true,
+        isDot: false,
+        isPrimary: false,
+        coef: a.explodeCoef,
+        skillAmp: a.skillAmp,
+        depth: a.depth + 1,
+      });
+      if (res.hit && m.alive && a.stunDur > 0) {
+        applyHardCC(world, m, 'stun', a.stunDur);
+      }
+    }
+  }
+}

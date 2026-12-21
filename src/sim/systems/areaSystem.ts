@@ -1,3 +1,4 @@
+import { updateBallLightningArea, updateSingularityArea } from '../skills/behaviors/ball';
 import { updateFocusBeam } from '../skills/behaviors/focus';
 import { resolveMeteorImpact, tickFireZone } from '../skills/behaviors/meteor';
 import { updateNovaRing } from '../skills/behaviors/nova';
@@ -109,6 +110,16 @@ export function updateAreaSystem(world: World, dt: number): void {
         tickFrostStorm(world, a);
       }
       if (a.age >= a.duration) a.alive = false;
+      continue;
+    }
+
+    if (a.kind === 'ball_lightning') {
+      updateBallLightningArea(world, a, dt);
+      continue;
+    }
+
+    if (a.kind === 'singularity') {
+      updateSingularityArea(world, a, dt);
       continue;
     }
 

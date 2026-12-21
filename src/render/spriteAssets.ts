@@ -17,11 +17,15 @@ import slimeUrl from '../assets/sprites/slime.png';
 import slimeKingUrl from '../assets/sprites/slime_king.png';
 import splitterUrl from '../assets/sprites/splitter.png';
 import stormLordUrl from '../assets/sprites/storm_lord.png';
+import vfxBallAUrl from '../assets/sprites/vfx_ball_a.png';
+import vfxBallBUrl from '../assets/sprites/vfx_ball_b.png';
+import vfxBallEvoUrl from '../assets/sprites/vfx_ball_evo.png';
 import vfxFireballUrl from '../assets/sprites/vfx_fireball.png';
 import vfxFlameTornadoUrl from '../assets/sprites/vfx_flame_tornado.png';
 import vfxMeteorUrl from '../assets/sprites/vfx_meteor.png';
 import vfxNovaUrl from '../assets/sprites/vfx_nova.png';
 import vfxNovaEvoUrl from '../assets/sprites/vfx_nova_evo.png';
+import vfxSingularityUrl from '../assets/sprites/vfx_singularity.png';
 import vfxTornadoUrl from '../assets/sprites/vfx_tornado.png';
 import vfxTornadoPillarAUrl from '../assets/sprites/vfx_tornado_pillar_a.png';
 import vfxTornadoPillarBUrl from '../assets/sprites/vfx_tornado_pillar_b.png';
@@ -68,7 +72,11 @@ export type VfxSpriteKey =
   | 'fireball'
   | 'meteor'
   | 'nova'
-  | 'nova_evo';
+  | 'nova_evo'
+  | 'ball_a'
+  | 'ball_b'
+  | 'ball_evo'
+  | 'singularity';
 
 export const VFX_SPRITE_URLS: Record<VfxSpriteKey, string> = {
   tornado: vfxTornadoUrl,
@@ -80,6 +88,10 @@ export const VFX_SPRITE_URLS: Record<VfxSpriteKey, string> = {
   meteor: vfxMeteorUrl,
   nova: vfxNovaUrl,
   nova_evo: vfxNovaEvoUrl,
+  ball_a: vfxBallAUrl,
+  ball_b: vfxBallBUrl,
+  ball_evo: vfxBallEvoUrl,
+  singularity: vfxSingularityUrl,
 };
 
 export const WIZARD_SPRITE_URL = wizardUrl;

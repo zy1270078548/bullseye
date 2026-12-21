@@ -142,6 +142,7 @@ export function mapCastSfx(skillId: SkillId): SfxName {
     case 'thunder':
       return 'zap';
     case 'chain':
+    case 'ball':
       return 'chain';
     case 'pulse':
       return 'laser';
@@ -164,7 +165,7 @@ export function mapHitSfx(skillId: SkillId, element: Element): SfxName {
   if (skillId === 'log') return 'hit_log';
   if (skillId === 'pulse' || skillId === 'focus') return 'hit_laser';
   if (skillId === 'tornado' || skillId === 'hurricane') return 'hit_wind';
-  if (skillId === 'thunder' || skillId === 'chain') return 'hit_elec';
+  if (skillId === 'thunder' || skillId === 'chain' || skillId === 'ball') return 'hit_elec';
   if (skillId === 'ice' || skillId === 'nova') return 'hit_ice';
   if (skillId === 'fireball' || skillId === 'meteor' || skillId === 'grenade') return 'hit_fire';
 
@@ -189,7 +190,7 @@ export function mapHitSfx(skillId: SkillId, element: Element): SfxName {
 /** Map explosion event to an appropriate burst SFX so ice/lightning explosions don't sound like fire bombs. */
 export function mapExplosionSfx(skillId: SkillId, element: Element): SfxName {
   if (skillId === 'nova' || element === 'ice') return 'nova';
-  if (skillId === 'thunder' || skillId === 'chain' || element === 'lightning') return 'zap';
+  if (skillId === 'thunder' || skillId === 'chain' || skillId === 'ball' || element === 'lightning') return 'zap';
   if (skillId === 'tornado' || skillId === 'hurricane' || element === 'wind') return 'hurricane';
   return 'boom';
 }

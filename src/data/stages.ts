@@ -174,7 +174,7 @@ export const STAGE_3: StageDef = {
   budgetMul: 1.15,
   bossId: 'storm_lord',
   bossHpMul: 0.48,
-  unlockNote: '通关解锁：脉冲激光、陨石术',
+  unlockNote: '通关解锁：脉冲激光、陨石术、闪电球',
   monsterPool: [
     { id: 'slime', weight: 30, unlockWave: 1 },
     { id: 'big', weight: 16, unlockWave: 2 },

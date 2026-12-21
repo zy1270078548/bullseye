@@ -116,9 +116,9 @@ const CLASSIC_BUILDS: readonly ClassicBuildSpec[] = [
   },
 ];
 
-describe('M2 All 13 Skills Integrity & 6 Classic Builds (03 §14)', () => {
-  it('registers all 13 skills and renders every talent description cleanly', () => {
-    expect(ALL_SKILLS.length).toBe(13);
+describe('M2 All 14 Skills Integrity & 6 Classic Builds (03 §14)', () => {
+  it('registers all 14 skills and renders every talent description cleanly', () => {
+    expect(ALL_SKILLS.length).toBe(14);
     let totalTalents = 0;
     for (const def of ALL_SKILLS) {
       expect(def.talents.length).toBeGreaterThanOrEqual(8);

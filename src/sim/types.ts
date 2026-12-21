@@ -22,7 +22,8 @@ export type SkillId =
   | 'meteor'
   | 'tornado'
   | 'grenade'
-  | 'hurricane';
+  | 'hurricane'
+  | 'ball';
 
 export type MetaTalentId =
   | 'atk'
@@ -573,7 +574,9 @@ export type AreaKind =
   | 'focus_beam'
   | 'meteor_fall'
   | 'fire_zone'
-  | 'frost_storm';
+  | 'frost_storm'
+  | 'ball_lightning'
+  | 'singularity';
 
 export interface ChainSegment {
   x1: number;

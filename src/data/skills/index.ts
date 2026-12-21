@@ -1,4 +1,5 @@
 import type { SkillDef, SkillId, TalentDef } from '../../sim/types';
+import { BALL_SKILL } from './ball';
 import { CHAIN_SKILL } from './chain';
 import { FIREBALL_SKILL } from './fireball';
 import { FOCUS_SKILL } from './focus';
@@ -27,6 +28,7 @@ export const SKILL_DEFS: Readonly<Record<SkillId, SkillDef>> = {
   tornado: TORNADO_SKILL,
   grenade: GRENADE_SKILL,
   hurricane: HURRICANE_SKILL,
+  ball: BALL_SKILL,
 };
 
 export const ALL_SKILLS: readonly SkillDef[] = [
@@ -43,6 +45,7 @@ export const ALL_SKILLS: readonly SkillDef[] = [
   TORNADO_SKILL,
   GRENADE_SKILL,
   HURRICANE_SKILL,
+  BALL_SKILL,
 ];
 
 export function getSkillDef(id: SkillId): SkillDef | undefined {

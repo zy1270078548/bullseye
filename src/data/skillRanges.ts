@@ -16,10 +16,10 @@ export interface SkillRangeDef {
 }
 
 /**
- * Attack range table for all 13 skills (battlefield depth = 780px).
+ * Attack range table for all 14 skills (battlefield depth = 780px).
  * Higher burst/control skills engage closer to the wall while keeping a minimum floor >= 200px:
  * - Long range (660-740): missile, ice, focus
- * - Mid-long range (540-600): thunder, chain, fireball, pulse, hurricane
+ * - Mid-long range (540-600): thunder, chain, fireball, pulse, hurricane, ball
  * - Mid-short heavy burst/CC (400-480): meteor, grenade, tornado
  * - Near-wall defense (200-360): log, nova (scales dynamically with radius talents)
  */
@@ -114,6 +114,13 @@ export const SKILL_RANGES: Readonly<Record<SkillId, SkillRangeDef>> = {
     shape: 'arc',
     tierLabel: '中远防线',
     color: '#38bdf8',
+  },
+  ball: {
+    baseRange: 560,
+    minRange: 260,
+    shape: 'arc',
+    tierLabel: '中远防线',
+    color: '#818cf8',
   },
 };
 
