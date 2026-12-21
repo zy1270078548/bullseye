@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'vitest';
+import { getSkillDef } from '../src/data/skills';
 import { createBattleWorld } from '../src/sim/createBattleWorld';
 import type { Offer } from '../src/sim/types';
 
 function pickGreedyIndex(offers: readonly Offer[]): number {
-  // Prefer evolution > learn new skill > cross > normal > fallback
+  // Prefer evolution > cross > strong recommended talent > learn new skill > fallback > negative
   let bestIdx = 0;
-  let bestScore = -1;
+  let bestScore = -1e9;
   for (let i = 0; i < offers.length; i++) {
     const o = offers[i]!;
     let score = 1;
-    if (o.isEvolution) score = 100;
-    else if (o.kind === 'learn') score = 60;
-    else if (o.kind === 'talent' && o.talentKind === 'cross') score = 40;
-    else if (o.kind === 'talent') score = 20;
+    if (o.isEvolution) score = 165;
+    else if (o.kind === 'learn') score = 48;
+    else if (o.kind === 'talent' && o.talentKind === 'negative') score = -60;
+    else if (o.kind === 'talent') {
+      const def = getSkillDef(o.skillId);
+      const recIdx = def ? def.recommended.indexOf(o.talentId) : -1;
+      const recScore = recIdx >= 0 ? 45 - recIdx * 2.5 : 5;
+      score = (o.talentKind === 'cross' ? 80 : 35) + recScore;
+    }
     if (score > bestScore) {
       bestScore = score;
       bestIdx = i;
@@ -24,7 +30,13 @@ function pickGreedyIndex(offers: readonly Offer[]): number {
 describe('M1 End-to-End Stage 1 Determinism & Playability', () => {
   it('runs a full deterministic Stage 1 playthrough with zero NaNs and identical state hash across identical seeds', () => {
     const runOnce = () => {
-      const w = createBattleWorld({ seed: 202601, stageId: 1 });
+      const w = createBattleWorld({
+        seed: 202601,
+        stageId: 1,
+        meta: {
+          spellbook: { missile: 1, fireball: 1, ice: 1, thunder: 1, log: 1 },
+        },
+      });
       const maxSteps = 60 * 60 * 14; // up to 14 min sim time
       let picks = 0;
 

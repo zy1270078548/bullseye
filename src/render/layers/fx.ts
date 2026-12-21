@@ -90,6 +90,12 @@ export class FxLayer {
   bossIntroName = '';
 
   private unsubs: Array<() => void> = [];
+  private readonly lastStatusImmuneAt = new Map<number, number>();
+  private fxClock = 0;
+
+  invalidateCaches(): void {
+    this.numberAtlas.clear();
+  }
 
   bindWorld(world: WorldReadonlyView): void {
     this.unbind();
@@ -98,7 +104,17 @@ export class FxLayer {
 
     this.unsubs.push(
       world.events.on('hit', (ev) => this.onHit(ev)),
-      world.events.on('immune', (ev) => this.spawnLabel(ev.x, ev.y - 16, '免疫', '#cccccc', 16, null)),
+      world.events.on('immune', (ev) => {
+        if (ev.reason === 'status') {
+          // Throttle status/CC immunity labels and use distinct wording ("免控") so players don't mistake it for damage immunity
+          const prev = this.lastStatusImmuneAt.get(ev.targetId) ?? -99;
+          if (this.fxClock - prev < 0.75) return;
+          this.lastStatusImmuneAt.set(ev.targetId, this.fxClock);
+          this.spawnLabel(ev.x, ev.y - 22, '免控', '#d8d8d8', 13, null);
+        } else {
+          this.spawnLabel(ev.x, ev.y - 16, '免疫', '#cccccc', 16, null);
+        }
+      }),
       world.events.on('intercept', (ev) => this.spawnLabel(ev.x, ev.y - 16, '拦截', '#cccccc', 16, null)),
       world.events.on('kill', (ev) => this.onKill(ev)),
       world.events.on('explosion', (ev) => this.onExplosion(ev)),
@@ -136,6 +152,8 @@ export class FxLayer {
     this.texts.length = 0;
     this.rings.length = 0;
     this.bolts.length = 0;
+    this.lastStatusImmuneAt.clear();
+    this.fxClock = 0;
     this.shakeMag = 0;
     this.shakeT = 0;
     this.wallRedFlash = 0;
@@ -166,6 +184,7 @@ export class FxLayer {
   }
 
   update(dt: number): void {
+    this.fxClock += dt;
     if (this.shakeT > 0) {
       this.shakeT = Math.max(0, this.shakeT - dt);
       if (this.shakeT <= 0) this.shakeMag = 0;

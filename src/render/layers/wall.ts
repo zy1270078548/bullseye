@@ -12,6 +12,18 @@ export class WallLayer {
   private cachedW = 0;
   private cachedH = 0;
 
+  clear(): void {
+    if (this.tiers) {
+      for (let i = 0; i < this.tiers.length; i++) {
+        this.tiers[i]!.width = 0;
+        this.tiers[i]!.height = 0;
+      }
+      this.tiers = null;
+    }
+    this.cachedW = 0;
+    this.cachedH = 0;
+  }
+
   draw(
     ctx: CanvasRenderingContext2D,
     layout: Layout,

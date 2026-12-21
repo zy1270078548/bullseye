@@ -16,6 +16,7 @@ export class LifecycleManager {
     this.callbacks = callbacks;
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     window.addEventListener('pagehide', this.onPageHide);
+    window.addEventListener('pageshow', this.onPageShow);
   }
 
   async setWakeLock(active: boolean): Promise<void> {
@@ -30,6 +31,7 @@ export class LifecycleManager {
   dispose(): void {
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     window.removeEventListener('pagehide', this.onPageHide);
+    window.removeEventListener('pageshow', this.onPageShow);
     void this.releaseWakeLock();
   }
 
@@ -73,5 +75,14 @@ export class LifecycleManager {
   private readonly onPageHide = (): void => {
     void this.releaseWakeLock();
     this.callbacks.onPageHide?.();
+  };
+
+  private readonly onPageShow = (): void => {
+    if (!document.hidden) {
+      if (this.wakeLockWanted) {
+        void this.requestWakeLock();
+      }
+      this.callbacks.onForeground?.();
+    }
   };
 }

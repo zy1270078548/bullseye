@@ -10,6 +10,7 @@ import { MonstersLayer } from './layers/monsters';
 import { drawProjectilesLayer } from './layers/projectiles';
 import { WallLayer } from './layers/wall';
 import { drawWizard } from './layers/wizard';
+import { clearIconCanvasCache } from './icons';
 import { THEME_PAPER } from './palette';
 import { SpriteCache } from './spriteCache';
 import type { Viewport } from './viewport';
@@ -72,6 +73,19 @@ export class Renderer {
     this.decals.clear();
     this.fx.unbind();
     this.fx.clear();
+  }
+
+  /**
+   * Releases all offscreen GPU canvas caches so mobile browsers (iOS Safari / Android Chrome)
+   * rebuild them cleanly after tab switches, bfcache restores, or navigation from other pages.
+   */
+  invalidateCaches(): void {
+    this.sprites.clear();
+    this.background.clear();
+    this.wall.clear();
+    this.decals.clear();
+    this.fx.invalidateCaches();
+    clearIconCanvasCache();
   }
 
   updateFx(dt: number): void {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ELITE_AFFIX_POOL } from '../src/data/affixes';
+import { MONSTERS } from '../src/data/monsters';
 import { createBattleWorld } from '../src/sim/createBattleWorld';
 import { applyDamage } from '../src/sim/systems/damageSystem';
 import { affixCountForStage, spawnMonster } from '../src/sim/systems/spawnSystem';
@@ -33,9 +34,9 @@ describe('M3-2 Elites & All 7 Affixes', () => {
     const w = bareWorld();
     const el = spawnMonster(w, 'big', 270, 400, { elite: true, affixes: ['tough'] });
     expect(el.rank).toBe('elite');
-    expect(el.maxHp).toBe(520 * 6);
-    expect(el.wallDmg).toBe(40 * 2);
-    expect(el.xp).toBe(6 * 5 + 20);
+    expect(el.maxHp).toBe(MONSTERS.big.hp * 6);
+    expect(el.wallDmg).toBe(MONSTERS.big.wallDmg * 2);
+    expect(el.xp).toBe(MONSTERS.big.xp * 5 + 20);
     expect(el.ccScale).toBe(0.5);
   });
 

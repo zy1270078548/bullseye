@@ -87,6 +87,7 @@ export class App {
     this.bgm = new BgmPlayer(this.audio);
     this.haptics = new HapticsManager();
     this.save = new SaveManager();
+    this.currentStageId = this.getRecommendedHomeStage();
 
     this.qualityGovernor = new QualityGovernor(this.save.current.settings.quality, (q) => {
       this.renderer.applyQuality(q);
@@ -214,6 +215,7 @@ export class App {
       onImportSave: (b64) => {
         const res = this.save.importBase64(b64);
         if (res.ok) {
+          this.currentStageId = this.getRecommendedHomeStage();
           this.applySettings(this.save.current.settings);
           this.settingsOverlay.show(this.save.current.settings);
           if (this.scene === 'menu') {
@@ -229,6 +231,7 @@ export class App {
           '确定重置',
           () => {
             this.save.resetAll();
+            this.currentStageId = 1;
             this.applySettings(this.save.current.settings);
             this.settingsOverlay.hide();
             if (this.scene === 'menu') {
@@ -311,12 +314,14 @@ export class App {
     this.resultOverlay = new ResultOverlay(uiRoot, {
       onNextStage: () => {
         this.audio.play('select');
-        const next = Math.min(10, this.currentStageId + 1);
+        const played = this.battle?.world.stage.id ?? Math.max(1, this.currentStageId - 1);
+        const next = Math.min(10, played + 1);
         this.startBattle(next);
       },
       onRetry: () => {
         this.audio.play('select');
-        this.startBattle(this.currentStageId);
+        const played = this.battle?.world.stage.id ?? this.currentStageId;
+        this.startBattle(played);
       },
       onMenu: () => {
         this.audio.play('select');
@@ -345,6 +350,8 @@ export class App {
       },
       onForeground: () => {
         this.lastMs = performance.now();
+        this.renderer.invalidateCaches();
+        this.viewport.update();
         this.audio.resumeFromBackground();
       },
       onPageHide: () => {
@@ -499,6 +506,10 @@ export class App {
     );
   }
 
+  private getRecommendedHomeStage(): number {
+    return Math.min(10, Math.max(1, this.save.current.progress.clearedStage + 1));
+  }
+
   private resumeFromSnapshot(): void {
     const snap = this.save.getRunSnapshot();
     if (!snap) {
@@ -507,7 +518,11 @@ export class App {
     }
     this.teardownBattle();
     this.currentStageId = snap.endless ? 0 : snap.stage;
+    this.viewport.lockLayout(false);
+    this.viewport.update();
     this.viewport.lockLayout(true);
+    this.renderer.invalidateCaches();
+    this.lastMs = performance.now();
     const layout = this.viewport.current.layout;
     const world = restoreWorldFromSnapshot(snap, layout, this.save.devUnlockOverride);
     this.attachBattleWorld(world);
@@ -517,7 +532,11 @@ export class App {
   startBattle(stageId: number): void {
     this.teardownBattle();
     this.currentStageId = stageId;
+    this.viewport.lockLayout(false);
+    this.viewport.update();
     this.viewport.lockLayout(true);
+    this.renderer.invalidateCaches();
+    this.lastMs = performance.now();
     const layout = this.viewport.current.layout;
     const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     const cur = this.save.current;
@@ -636,6 +655,11 @@ export class App {
           stars: ev.stars,
           durationSec: world.time,
         });
+
+        // Automatically advance home screen CTA to the next campaign stage upon victory
+        if (ev.won && !world.stage.endless && world.stage.id >= 1 && world.stage.id < 10) {
+          this.currentStageId = world.stage.id + 1;
+        }
 
         this.evaluateAndNotifyAchievements(world.skills.some((s) => s.evolved));
 

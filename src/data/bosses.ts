@@ -35,9 +35,9 @@ export const BOSSES: Readonly<Partial<Record<MonsterId, BossDef>>> = {
     atkInterval: 1.3,
     range: 0,
     projectileReduction: 0.4,
-    hitShieldThreshold: [15, 10],
-    hitShieldPct: 0.05,
-    hitShieldDur: 4.0,
+    hitShieldThreshold: [22, 16],
+    hitShieldPct: 0.035,
+    hitShieldDur: 3.0,
     timeline: [
       { every: 10, firstAt: 6, action: 'spit_acid', damage: 120, distance: 180 },
     ],

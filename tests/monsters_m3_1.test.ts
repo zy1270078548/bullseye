@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REGULAR_MONSTER_IDS } from '../src/data/monsters';
+import { MONSTERS, REGULAR_MONSTER_IDS } from '../src/data/monsters';
 import { createBattleWorld } from '../src/sim/createBattleWorld';
 import { applyDamage } from '../src/sim/systems/damageSystem';
 import { spawnMonster } from '../src/sim/systems/spawnSystem';
@@ -41,7 +41,7 @@ describe('M3-1 All 13 Monsters & Traits', () => {
     w.step(1 / 60);
     const slimes = w.monsters.filter((m) => m.defId === 'slime');
     expect(slimes.length).toBe(2);
-    expect(slimes[0]!.maxHp).toBe(75);
+    expect(slimes[0]!.maxHp).toBe(Math.round(MONSTERS.slime.hp * 0.5));
   });
 
   it('archer stops at range 260 and shoots visible arrow projectile that damages wall', () => {
@@ -181,7 +181,7 @@ describe('M3-1 All 13 Monsters & Traits', () => {
     const golem = spawnMonster(w, 'golem', 270, 400);
     golem.hp = 2000;
     stepSec(w, 1.0);
-    expect(Math.round(golem.hp)).toBe(2030); // +1% of 3000 = 30
+    expect(Math.round(golem.hp)).toBe(2000 + Math.round(MONSTERS.golem.hp * 0.01));
     expect(applyHardCC(w, golem, 'stun', 1.0)).toBeCloseTo(0.5, 4);
 
     const drake = spawnMonster(w, 'drake', 270, w.layout.WALL_Y - 220);

@@ -148,3 +148,38 @@ export function drawCrown(
   ctx.stroke();
   ctx.restore();
 }
+
+export function drawShieldIcon(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  s: number,
+  color = '#6cd2ff',
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = PALETTE.ink;
+  ctx.lineWidth = Math.max(1.8, s * 0.24);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -s);
+  ctx.lineTo(s * 0.88, -s * 0.62);
+  ctx.lineTo(s * 0.78, s * 0.12);
+  ctx.quadraticCurveTo(s * 0.56, s * 0.72, 0, s * 1.05);
+  ctx.quadraticCurveTo(-s * 0.56, s * 0.72, -s * 0.78, s * 0.12);
+  ctx.lineTo(-s * 0.88, -s * 0.62);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Crisp inner highlight sheen
+  ctx.strokeStyle = PALETTE.white;
+  ctx.lineWidth = Math.max(1.2, s * 0.16);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.36, -s * 0.34);
+  ctx.lineTo(-s * 0.28, s * 0.26);
+  ctx.stroke();
+  ctx.restore();
+}

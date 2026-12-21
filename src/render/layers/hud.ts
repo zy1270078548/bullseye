@@ -3,7 +3,7 @@ import { PLAYER_BASE } from '../../data/balance';
 import { STRINGS } from '../../data/strings.zh';
 import type { HitZone } from '../../platform/input';
 import type { SkillInstanceView, WorldReadonlyView } from '../../sim/types';
-import { FONT_STACK, roundedRect } from '../doodle';
+import { drawShieldIcon, FONT_STACK, roundedRect } from '../doodle';
 import { getCachedIconCanvas } from '../icons';
 import { PALETTE } from '../palette';
 
@@ -181,9 +181,10 @@ export function drawHudLayer(
 
     if (boss.shield > 0 && boss.maxHp > 0) {
       const shRatio = clamp(boss.shield / boss.maxHp, 0, 1);
-      ctx.fillStyle = 'rgba(232,244,255,0.92)';
+      ctx.fillStyle = 'rgba(108,210,255,0.92)';
       roundedRect(ctx, bx + 2, by + 2, Math.max(4, (bw - 4) * shRatio), bh - 4, 6);
       ctx.fill();
+      drawShieldIcon(ctx, bx - 15, by + bh * 0.5, 10.5);
     }
 
     // 50% enrage threshold tick mark
@@ -200,7 +201,8 @@ export function drawHudLayer(
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineJoin = 'round';
     const phaseTag = boss.bossPhase === 2 ? ' [狂暴]' : '';
-    const bTxt = `BOSS ${boss.name}${phaseTag}  ${Math.ceil(boss.hp)}/${Math.ceil(boss.maxHp)}`;
+    const shieldTag = boss.shield > 0 ? `  [护盾 ${Math.ceil(boss.shield)}]` : '';
+    const bTxt = `BOSS ${boss.name}${phaseTag}  ${Math.ceil(boss.hp)}/${Math.ceil(boss.maxHp)}${shieldTag}`;
     ctx.strokeText(bTxt, layout.W * 0.5, by + bh * 0.5 + 0.5);
     ctx.fillStyle = PALETTE.white;
     ctx.fillText(bTxt, layout.W * 0.5, by + bh * 0.5 + 0.5);

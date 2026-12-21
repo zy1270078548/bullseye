@@ -321,6 +321,14 @@ export function getCachedIconCanvas(id: IconId, pxSize: 64 | 128 = 64): HTMLCanv
   return canvas;
 }
 
+export function clearIconCanvasCache(): void {
+  for (const c of iconCanvasCache.values()) {
+    c.width = 0;
+    c.height = 0;
+  }
+  iconCanvasCache.clear();
+}
+
 export function getCachedIconDataUrl(id: IconId, pxSize: 64 | 128 = 128): string {
   const key = `${id}:${pxSize}`;
   const cached = iconDataUrlCache.get(key);

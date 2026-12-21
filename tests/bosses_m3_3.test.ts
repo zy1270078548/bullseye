@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getBossDef } from '../src/data/bosses';
 import { getSkillDef } from '../src/data/skills';
 import { createBattleWorld } from '../src/sim/createBattleWorld';
 import { castFireball } from '../src/sim/skills/behaviors/fireball';
@@ -118,9 +119,13 @@ describe('M3-3 All 6 Bosses & Dual Boss Mechanics', () => {
     expect(w.state).toBe('won');
   });
 
-  it('Demon Slime: 40% proj red, shield every 15 hits (10 in P2) lasting 4s, spits acid within range 180', () => {
+  it('Demon Slime: 40% proj red, temporary hit-count shield, spits acid within range 180', () => {
     const w = bareWorld();
     const demon = spawnMonster(w, 'demon_slime', 270, w.layout.WALL_Y - 150, { boss: true });
+    const def = getBossDef('demon_slime')!;
+    const threshold = def.hitShieldThreshold![0];
+    const shieldPct = def.hitShieldPct!;
+    const shieldDur = def.hitShieldDur!;
 
     // 40% projectile reduction
     const projHit = applyDamage(w, demon, {
@@ -135,8 +140,8 @@ describe('M3-3 All 6 Bosses & Dual Boss Mechanics', () => {
     });
     expect(projHit.dealt).toBe(60);
 
-    // 14 more hits -> reaches 15 hits -> gains 5% maxHp shield for 4s
-    for (let i = 0; i < 14; i++) {
+    // Remaining hits -> reaches threshold -> gains temporary shield
+    for (let i = 0; i < threshold - 1; i++) {
       applyDamage(w, demon, {
         skillId: 'missile',
         source: 'missile',
@@ -148,25 +153,26 @@ describe('M3-3 All 6 Bosses & Dual Boss Mechanics', () => {
         coef: 1,
       });
     }
-    expect(demon.shield).toBe(Math.round(demon.maxHp * 0.05));
-    expect(demon.tempShieldT).toBeCloseTo(4.0, 2);
+    expect(demon.shield).toBe(Math.round(demon.maxHp * shieldPct));
+    expect(demon.tempShieldT).toBeCloseTo(shieldDur, 2);
 
-    // Shield expires after 4s
-    stepSec(w, 4.1);
+    // Shield expires after shieldDur
+    stepSec(w, shieldDur + 0.1);
     expect(demon.shield).toBe(0);
 
-    // Acid spit hits wall after firstAt=6s (already stepped 4.1s, step 2.6s more for flight)
+    // Acid spit hits wall after firstAt=6s
     const wallBefore = w.wall.hp;
-    stepSec(w, 2.8);
+    stepSec(w, Math.max(0.5, 6.8 - shieldDur));
     expect(w.wall.hp).toBeLessThan(wallBefore);
 
-    // P2 threshold drops to 10 hits
+    // P2 threshold drops to def.hitShieldThreshold[1] hits
     demon.hp = demon.maxHp * 0.45;
     w.step(1 / 60);
     expect(demon.bossPhase).toBe(2);
     demon.hitCount = 0;
     demon.shield = 0;
-    for (let i = 0; i < 10; i++) {
+    const p2Threshold = def.hitShieldThreshold![1];
+    for (let i = 0; i < p2Threshold; i++) {
       applyDamage(w, demon, {
         skillId: 'thunder',
         source: 'thunder',
@@ -178,7 +184,7 @@ describe('M3-3 All 6 Bosses & Dual Boss Mechanics', () => {
         coef: 1,
       });
     }
-    expect(demon.shield).toBe(Math.round(demon.maxHp * 0.05));
+    expect(demon.shield).toBe(Math.round(demon.maxHp * shieldPct));
   });
 
   it('Storm Lord: immune to hard CC/burn/kb/pull but slow works; summons 6 bats (9 in P2) & Wind Shield (-80% proj)', () => {

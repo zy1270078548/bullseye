@@ -1,7 +1,7 @@
 import { lerp, TAU } from '../../core/math';
 import { ELITE_AFFIXES } from '../../data/affixes';
 import type { Monster, WorldReadonlyView } from '../../sim/types';
-import { drawStarSmall, FONT_STACK, roundedRect } from '../doodle';
+import { drawShieldIcon, drawStarSmall, FONT_STACK, roundedRect } from '../doodle';
 import { PALETTE } from '../palette';
 import type { SpriteCache, SpriteVisualState } from '../spriteCache';
 
@@ -368,11 +368,15 @@ export class MonstersLayer {
         ctx.fill();
       }
 
-      if (m.shield > 0 && m.maxShield > 0) {
-        const shRatio = Math.min(1, m.shield / m.maxHp);
-        ctx.fillStyle = '#e8f4ff';
-        roundedRect(ctx, bx + 1.2, by + 1.2, Math.max(2, (w - 2.4) * shRatio), h - 2.4, 2);
+      if (m.shield > 0) {
+        const shDenom = Math.max(1, m.maxHp);
+        const shRatio = Math.min(1, m.shield / shDenom);
+        ctx.fillStyle = '#6cd2ff';
+        roundedRect(ctx, bx + 1.2, by + 1.2, Math.max(3, (w - 2.4) * shRatio), h - 2.4, 2);
         ctx.fill();
+        // Shield crest icon to the left of the HP bar; disappears when shield breaks
+        const iconSize = m.rank === 'elite' ? 7 : 5.6;
+        drawShieldIcon(ctx, bx - iconSize - 2, by + h * 0.5, iconSize);
       }
 
       // Elite affix label beneath HP bar

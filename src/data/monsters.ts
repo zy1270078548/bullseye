@@ -7,7 +7,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   slime: {
     id: 'slime',
     name: '小史莱姆',
-    hp: 150,
+    hp: 180,
     speed: 42,
     radius: 20,
     mass: 1,
@@ -21,7 +21,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   big: {
     id: 'big',
     name: '大史莱姆',
-    hp: 520,
+    hp: 620,
     speed: 32,
     radius: 30,
     mass: 3,
@@ -35,7 +35,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   bat: {
     id: 'bat',
     name: '蝙蝠',
-    hp: 120,
+    hp: 140,
     speed: 70,
     radius: 18,
     mass: 0.5,
@@ -50,7 +50,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   red: {
     id: 'red',
     name: '狂暴史莱姆',
-    hp: 1100,
+    hp: 1300,
     speed: 26,
     radius: 36,
     mass: 5,
@@ -65,7 +65,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   splitter: {
     id: 'splitter',
     name: '分裂史莱姆',
-    hp: 380,
+    hp: 450,
     speed: 34,
     radius: 26,
     mass: 2,
@@ -80,7 +80,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   archer: {
     id: 'archer',
     name: '骷髅弓手',
-    hp: 300,
+    hp: 350,
     speed: 36,
     radius: 20,
     mass: 1,
@@ -95,7 +95,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   bomber: {
     id: 'bomber',
     name: '炸弹虫',
-    hp: 200,
+    hp: 230,
     speed: 85,
     radius: 16,
     mass: 0.8,
@@ -111,7 +111,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   armor: {
     id: 'armor',
     name: '铁盔史莱姆',
-    hp: 700,
+    hp: 820,
     speed: 28,
     radius: 30,
     mass: 6,
@@ -127,7 +127,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   shaman: {
     id: 'shaman',
     name: '史莱姆萨满',
-    hp: 400,
+    hp: 470,
     speed: 30,
     radius: 24,
     mass: 2,
@@ -142,7 +142,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   horn: {
     id: 'horn',
     name: '号角哥布林',
-    hp: 400,
+    hp: 470,
     speed: 30,
     radius: 24,
     mass: 2,
@@ -157,7 +157,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   ghost: {
     id: 'ghost',
     name: '幽灵',
-    hp: 260,
+    hp: 300,
     speed: 40,
     radius: 22,
     mass: 1,
@@ -173,7 +173,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   golem: {
     id: 'golem',
     name: '石头人',
-    hp: 3000,
+    hp: 3400,
     speed: 18,
     radius: 44,
     mass: 12,
@@ -190,7 +190,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
   drake: {
     id: 'drake',
     name: '冰霜飞龙',
-    hp: 1600,
+    hp: 1850,
     speed: 30,
     radius: 34,
     mass: 4,

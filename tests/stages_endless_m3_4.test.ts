@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getBossDef } from '../src/data/bosses';
-import { REGULAR_MONSTER_IDS } from '../src/data/monsters';
+import { MONSTERS, REGULAR_MONSTER_IDS } from '../src/data/monsters';
 import { CAMPAIGN_STAGES, ENDLESS_STAGE, getStageDef } from '../src/data/stages';
 import { createBattleWorld } from '../src/sim/createBattleWorld';
 import { applyDamage } from '../src/sim/systems/damageSystem';
@@ -82,8 +82,8 @@ describe('M3-4 Ten Stages, Dual Boss Stages & Endless Mode', () => {
 
     const s5 = spawnMonster(w, 'slime', 200, 300, { waveNum: 5 });
     const s25 = spawnMonster(w, 'slime', 300, 300, { waveNum: 25 });
-    expect(s5.maxHp).toBe(Math.round(150 * Math.pow(1.12, 1)));
-    expect(s25.maxHp).toBe(Math.round(150 * Math.pow(1.12, 5)));
+    expect(s5.maxHp).toBe(Math.round(MONSTERS.slime.hp * Math.pow(1.12, 1)));
+    expect(s25.maxHp).toBe(Math.round(MONSTERS.slime.hp * Math.pow(1.12, 5)));
 
     // Clear test slimes, run Endless Wave 20 (demon_slime Boss) and defeat it -> advances to Wave 21!
     for (const m of w.monsters) m.alive = false;

@@ -64,7 +64,7 @@ export const WAVE_BALANCE = {
   waveClearAdvanceDelaySec: 1.5,
   budgetBase: 10,
   budgetPerWave: 4.2,
-  hpGrowthPerWave: 0.065,
+  hpGrowthPerWave: 0.105,
   spawnAboveLineMax: 60,
   targetableMarginBelowSpawn: 20,
   maxMonstersOnScreen: 300,
@@ -111,8 +111,8 @@ export const RESULT_STARS = {
   twoStarWallRatio: 0.3,
 } as const;
 
-/** XP needed to advance from level L to L+1 (02 §10). */
+/** XP needed to advance from level L to L+1 (tuned for ~20-25 level-ups per 20-wave stage). */
 export function xpNeedForLevel(level: number): number {
   const n = Math.max(0, level - 1);
-  return Math.floor(3 + 2.2 * n + 0.09 * n * n);
+  return Math.floor(5 + 4.2 * n + 0.32 * n * n);
 }

@@ -33,16 +33,20 @@ export class ResultOverlay {
     this.el = document.createElement('div');
     this.el.className = 'overlay modal-overlay';
     this.el.innerHTML = `
-      <div class="modal-panel">
-        <div class="ink-title"><span data-role="title">守城成功</span></div>
+      <div class="modal-panel result-panel">
+        <div class="ink-title small"><span data-role="title">守城成功</span></div>
         <div class="stars-row" data-role="stars"></div>
-        <div class="reward-box" data-role="reward"></div>
-        <div class="stat-grid" data-role="stats"></div>
-        <div class="dmg-chart" data-role="chart"></div>
-        <div class="modal-btns">
+        <div class="result-scroll">
+          <div class="reward-box" data-role="reward"></div>
+          <div class="stat-grid" data-role="stats"></div>
+          <div class="dmg-chart" data-role="chart"></div>
+        </div>
+        <div class="modal-btns result-btns">
           <button class="btn primary" data-action="next" style="display:none">下一关</button>
-          <button class="btn primary" data-action="retry">再来一次</button>
-          <button class="btn" data-action="menu">返回主菜单</button>
+          <div class="result-btn-row">
+            <button class="btn small primary" data-action="retry">再来一次</button>
+            <button class="btn small" data-action="menu">返回主菜单</button>
+          </div>
         </div>
       </div>
     `;
@@ -109,6 +113,10 @@ export class ResultOverlay {
 
     const hasNext = won && !isEndless && world.stage.id >= 1 && world.stage.id < 10;
     this.nextBtn.style.display = hasNext ? 'inline-flex' : 'none';
+    const retryBtn = this.el.querySelector('[data-action="retry"]') as HTMLButtonElement | null;
+    if (retryBtn) {
+      retryBtn.classList.toggle('primary', !hasNext);
+    }
     if (hasNext) {
       this.nextBtn.textContent = `挑战第 ${world.stage.id + 1} 关`;
     }

@@ -32,6 +32,14 @@ const COLOR_HEX: Record<NumberColorKey, string> = {
 export class NumberAtlas {
   private readonly atlases = new Map<NumberColorKey, ColorAtlas>();
 
+  clear(): void {
+    for (const a of this.atlases.values()) {
+      a.canvas.width = 0;
+      a.canvas.height = 0;
+    }
+    this.atlases.clear();
+  }
+
   private getOrBuild(color: NumberColorKey): ColorAtlas | null {
     const existing = this.atlases.get(color);
     if (existing) return existing;

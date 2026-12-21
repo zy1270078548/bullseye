@@ -87,6 +87,8 @@ function resolveBodyFill(defId: MonsterId, state: SpriteVisualState): string {
 /**
  * Offscreen sprite cache for all 13 monsters, summons, and 6 Bosses (3 boil frames x states @ DPR).
  */
+const MAX_CACHED_SPRITES = 128;
+
 export class SpriteCache {
   private readonly cache = new Map<string, CachedSprite>();
   private dpr = 1;
@@ -95,7 +97,7 @@ export class SpriteCache {
     const quantized = Math.round(dpr * 4) / 4;
     if (this.dpr !== quantized) {
       this.dpr = quantized;
-      this.cache.clear();
+      this.clear();
     }
   }
 
@@ -110,7 +112,24 @@ export class SpriteCache {
     const rKey = Math.round(radius);
     const key = `${defId}:${rKey}:${state}:${f}:${withCrown ? 1 : 0}`;
     const existing = this.cache.get(key);
-    if (existing) return existing;
+    if (existing) {
+      // Refresh LRU position
+      this.cache.delete(key);
+      this.cache.set(key, existing);
+      return existing;
+    }
+
+    if (this.cache.size >= MAX_CACHED_SPRITES) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest !== undefined) {
+        const evicted = this.cache.get(oldest);
+        if (evicted) {
+          evicted.canvas.width = 0;
+          evicted.canvas.height = 0;
+        }
+        this.cache.delete(oldest);
+      }
+    }
 
     const sprite = this.buildMonsterSprite(defId, rKey, state, f, withCrown);
     this.cache.set(key, sprite);
@@ -118,6 +137,10 @@ export class SpriteCache {
   }
 
   clear(): void {
+    for (const sp of this.cache.values()) {
+      sp.canvas.width = 0;
+      sp.canvas.height = 0;
+    }
     this.cache.clear();
   }
 
@@ -736,6 +759,7 @@ export function getMonsterPortraitUrl(defId: MonsterId, isBoss = false): string 
   const r = isBoss ? 26 : 22;
   const sp = portraitSprites.getMonsterSprite(defId, r, 'normal', 0, isBoss);
   const url = sp.canvas.toDataURL();
+  portraitSprites.clear(); // Release offscreen canvas GPU memory immediately after encoding PNG
   portraitCache.set(key, url);
   return url;
 }

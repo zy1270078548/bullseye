@@ -12,6 +12,15 @@ export class BackgroundLayer {
   private cache: HTMLCanvasElement | null = null;
   private cacheKey = '';
 
+  clear(): void {
+    if (this.cache) {
+      this.cache.width = 0;
+      this.cache.height = 0;
+      this.cache = null;
+    }
+    this.cacheKey = '';
+  }
+
   draw(ctx: CanvasRenderingContext2D, layout: Layout, theme: StageTheme): void {
     const key = `${theme}:${layout.W}:${layout.H}:${layout.WALL_Y}:${layout.SPAWN_Y}`;
     if (!this.cache || this.cacheKey !== key) {
