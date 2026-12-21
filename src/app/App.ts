@@ -3,7 +3,7 @@ import { formatAchievementReward } from '../data/achievements';
 import { getStageDef, MAX_CAMPAIGN_STAGE } from '../data/stages';
 import { DebugPanel, isDebugEnabled } from '../debug/DebugPanel';
 import { SaveManager } from '../meta/save';
-import { AudioManager } from '../platform/audio';
+import { AudioManager, mapCastSfx, mapExplosionSfx, mapHitSfx } from '../platform/audio';
 import { BgmPlayer } from '../platform/bgm';
 import { HapticsManager } from '../platform/haptics';
 import { InputManager } from '../platform/input';
@@ -639,19 +639,30 @@ export class App {
         }
       }),
       world.events.on('cast', (ev) => {
-        if (ev.skillId === 'ice' || ev.skillId === 'nova') this.audio.play('ice');
-        else if (ev.skillId === 'fireball' || ev.skillId === 'meteor' || ev.skillId === 'grenade')
-          this.audio.play('fire');
-        else if (ev.skillId === 'thunder' || ev.skillId === 'chain') this.audio.play('zap');
-        else if (ev.skillId === 'pulse' || ev.skillId === 'focus') this.audio.play('laser');
-        else if (ev.skillId === 'log') this.audio.play('log');
-        else if (ev.skillId === 'tornado' || ev.skillId === 'hurricane') this.audio.play('wind');
-        else this.audio.play('shoot');
+        this.audio.play(mapCastSfx(ev.skillId));
       }),
-      world.events.on('lightning', () => this.audio.play('zap')),
-      world.events.on('explosion', () => this.audio.play('boom')),
+      world.events.on('hit', (ev) => {
+        if (!ev.isDot) {
+          this.audio.play(mapHitSfx(ev.skillId, ev.element));
+        }
+        if (ev.isCrit || ev.isBig) {
+          this.audio.play('crit');
+        }
+      }),
+      world.events.on('immune', (ev) => {
+        if (ev.reason === 'damage') {
+          this.audio.play('immune');
+        }
+      }),
+      world.events.on('intercept', () => {
+        this.audio.play('immune');
+      }),
+      world.events.on('lightning', (ev) => this.audio.play(ev.isSkyBolt ? 'zap' : 'chain')),
+      world.events.on('explosion', (ev) =>
+        this.audio.play(mapExplosionSfx(ev.skillId, ev.element)),
+      ),
       world.events.on('kill', (ev) => {
-        this.audio.play('kill');
+        this.audio.play(ev.rank !== 'normal' ? 'kill_big' : 'kill');
         this.save.markMonsterSeen(ev.defId);
       }),
       world.events.on('wallHit', (ev) => {

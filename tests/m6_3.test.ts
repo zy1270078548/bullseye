@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { ACHIEVEMENTS, evaluateNewAchievements, formatAchievementReward } from '../src/data/achievements';
 import { REGULAR_MONSTER_IDS } from '../src/data/monsters';
 import { MemoryStorageBackend, SaveManager } from '../src/meta/save';
-import { AudioManager } from '../src/platform/audio';
+import {
+  AudioManager,
+  mapCastSfx,
+  mapExplosionSfx,
+  mapHitSfx,
+} from '../src/platform/audio';
 import {
   BGM_STEPS_PER_LOOP,
   BgmPlayer,
@@ -149,5 +154,35 @@ describe('M6-3 Procedural BGM, Tutorial Flags & Achievements', () => {
     // Reward formatting check
     expect(formatAchievementReward(ACHIEVEMENTS[0]!)).toBe('+200 金币');
     expect(formatAchievementReward(ACHIEVEMENTS[1]!)).toBe('+300 金币 +1 符石');
+  });
+
+  it('maps every skill and element to distinct cast, impact, and explosion SFX', () => {
+    expect(mapCastSfx('nova')).toBe('nova');
+    expect(mapCastSfx('ice')).toBe('ice');
+    expect(mapCastSfx('thunder')).toBe('zap');
+    expect(mapCastSfx('chain')).toBe('chain');
+    expect(mapCastSfx('tornado')).toBe('wind');
+    expect(mapCastSfx('hurricane')).toBe('hurricane');
+    expect(mapCastSfx('pulse')).toBe('laser');
+    expect(mapCastSfx('focus')).toBe('focus');
+    expect(mapCastSfx('log')).toBe('log');
+    expect(mapCastSfx('fireball')).toBe('fire');
+    expect(mapCastSfx('missile')).toBe('shoot');
+
+    expect(mapHitSfx('thunder', 'lightning')).toBe('hit_elec');
+    expect(mapHitSfx('chain', 'lightning')).toBe('hit_elec');
+    expect(mapHitSfx('tornado', 'wind')).toBe('hit_wind');
+    expect(mapHitSfx('hurricane', 'wind')).toBe('hit_wind');
+    expect(mapHitSfx('nova', 'ice')).toBe('hit_ice');
+    expect(mapHitSfx('ice', 'ice')).toBe('hit_ice');
+    expect(mapHitSfx('fireball', 'fire')).toBe('hit_fire');
+    expect(mapHitSfx('pulse', 'light')).toBe('hit_laser');
+    expect(mapHitSfx('log', 'physical')).toBe('hit_log');
+    expect(mapHitSfx('missile', 'arcane')).toBe('hit_arcane');
+
+    expect(mapExplosionSfx('nova', 'ice')).toBe('nova');
+    expect(mapExplosionSfx('thunder', 'lightning')).toBe('zap');
+    expect(mapExplosionSfx('tornado', 'wind')).toBe('hurricane');
+    expect(mapExplosionSfx('fireball', 'fire')).toBe('boom');
   });
 });
