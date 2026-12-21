@@ -654,7 +654,7 @@ export class App {
         if (!ev.isDot) {
           this.audio.play(mapHitSfx(ev.skillId, ev.element));
         }
-        if (ev.isCrit || ev.isBig) {
+        if (ev.isCrit) {
           this.audio.play('crit');
         }
       }),

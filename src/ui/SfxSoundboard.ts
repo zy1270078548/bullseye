@@ -43,8 +43,8 @@ const SFX_GROUPS: { title: string; items: SfxItem[] }[] = [
       { name: 'hit_arcane', label: '奥术命中', tag: '噗!', accent: '#e879f9' },
       { name: 'hit_laser', label: '激光命中', tag: '滋哧!', accent: '#c084fc' },
       { name: 'hit_log', label: '滚木碾压', tag: '咚!', accent: '#d97706' },
-      { name: 'crit', label: '暴击叠加', tag: '锵!', accent: '#fbbf24' },
-      { name: 'immune', label: '免疫弹反', tag: '铛!', accent: '#94a3b8' },
+      { name: 'crit', label: '暴击叠加', tag: '重破!', accent: '#fbbf24' },
+      { name: 'immune', label: '免疫弹反', tag: '闷挡', accent: '#94a3b8' },
     ],
   },
   {

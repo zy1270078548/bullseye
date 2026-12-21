@@ -4,7 +4,6 @@ import type { Element, SimEvents, WorldReadonlyView } from '../../sim/types';
 import { FONT_STACK } from '../doodle';
 import { NumberAtlas, type NumberColorKey } from '../numberAtlas';
 import { PALETTE } from '../palette';
-import { getLoadedVfxImage } from '../spriteAssets';
 
 interface Particle {
   alive: boolean;
@@ -300,15 +299,75 @@ export class FxLayer {
         ctx.fill();
         ctx.globalAlpha = (1 - k) * 0.9;
       }
-      // Concept-art fireball blast sprite at fire impact center!
-      if (r.isFireBlast && k < 0.85) {
-        const fbImg = getLoadedVfxImage('fireball');
-        if (fbImg) {
-          const blastSize = Math.round(r.maxR * (1.2 + k * 0.75));
+      // Symmetrical 360-degree radial pixel starburst + flying spark streaks for fire blasts!
+      if (r.isFireBlast) {
+        const seed = r.x * 0.07 + r.y * 0.11;
+        // 1. Expanding 360-degree scalloped flame core (bright yellow-white -> orange -> crimson)
+        if (k < 0.72) {
+          const blastA = clamp((0.72 - k) / 0.55, 0, 1);
+          const petals = 10;
+          const outerR = curR * (0.86 + 0.16 * k);
+          const innerR = curR * (0.48 - 0.14 * k);
           ctx.save();
-          ctx.globalAlpha = clamp((0.85 - k) / 0.65, 0, 1) * 0.92;
-          ctx.imageSmoothingEnabled = false;
-          ctx.drawImage(fbImg, r.x - blastSize * 0.5, r.y - blastSize * 0.5, blastSize, blastSize);
+          ctx.globalAlpha = blastA * 0.88;
+          ctx.fillStyle = '#f97316';
+          ctx.beginPath();
+          for (let p = 0; p < petals * 2; p++) {
+            const ang = (p / (petals * 2)) * TAU + seed;
+            const rad = p % 2 === 0 ? outerR * (0.88 + 0.2 * Math.sin(p * 2.3 + seed)) : innerR;
+            const px = Math.round(r.x + Math.cos(ang) * rad);
+            const py = Math.round(r.y + Math.sin(ang) * rad);
+            if (p === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+
+          // White-gold hot center flash in early frames
+          if (k < 0.45) {
+            const coreR = curR * (0.52 - k * 0.6);
+            ctx.globalAlpha = clamp((0.45 - k) / 0.45, 0, 1) * 0.95;
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, Math.max(4, coreR), 0, TAU);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, Math.max(2, coreR * 0.52), 0, TAU);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 2. Omnidirectional blazing spark streaks shooting outward (火花四溅)
+        if (k < 0.92) {
+          const sparkA = clamp((0.92 - k) / 0.72, 0, 1);
+          const streakCount = 14;
+          ctx.save();
+          ctx.lineCap = 'round';
+          for (let s = 0; s < streakCount; s++) {
+            const ang = (s / streakCount) * TAU + seed + Math.sin(s * 3.7) * 0.16;
+            const speedVar = 0.82 + ((s * 37) % 10) * 0.045;
+            const tailR = curR * (0.35 + k * 0.62) * speedVar;
+            const headR = curR * (0.68 + k * 0.72) * speedVar;
+            const x0 = r.x + Math.cos(ang) * tailR;
+            const y0 = r.y + Math.sin(ang) * tailR;
+            const x1 = r.x + Math.cos(ang) * headR;
+            const y1 = r.y + Math.sin(ang) * headR;
+
+            ctx.globalAlpha = sparkA * 0.92;
+            ctx.strokeStyle = s % 2 === 0 ? '#fef08a' : '#fb923c';
+            ctx.lineWidth = (s % 3 === 0 ? 3.2 : 2.2) * (1 - k * 0.45);
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+
+            // Crisp glowing pixel spark head
+            const hs = s % 2 === 0 ? 4 : 3;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(Math.round(x1 - hs * 0.5), Math.round(y1 - hs * 0.5), hs, hs);
+          }
           ctx.restore();
         }
       }
@@ -559,12 +618,19 @@ export class FxLayer {
       y: ev.y,
       maxR: ev.r,
       age: 0,
-      dur: ev.element === 'fire' ? 0.34 : 0.3,
+      dur: ev.element === 'fire' ? 0.36 : 0.3,
       color,
       fillGlow: ev.element === 'fire' || ev.element === 'arcane' || ev.element === 'ice',
       isFireBlast: ev.element === 'fire',
     });
-    this.spawnBurst(ev.x, ev.y, 8, color, 170, 0.34, 3.6);
+    if (ev.element === 'fire') {
+      // Rich 360-degree radial sparks + glowing embers (火花四溅)
+      this.spawnBurst(ev.x, ev.y, 12, '#fef08a', 235, 0.34, 3.4);
+      this.spawnBurst(ev.x, ev.y, 10, '#fb923c', 175, 0.42, 4.4);
+      this.spawnBurst(ev.x, ev.y, 6, '#ef4444', 125, 0.48, 5.0);
+    } else {
+      this.spawnBurst(ev.x, ev.y, 8, color, 170, 0.34, 3.6);
+    }
   }
 
   private onLightning(ev: SimEvents['lightning']): void {
