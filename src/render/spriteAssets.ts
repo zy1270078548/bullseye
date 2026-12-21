@@ -4,39 +4,63 @@ import batUrl from '../assets/sprites/bat.png';
 import bigUrl from '../assets/sprites/big.png';
 import bomberUrl from '../assets/sprites/bomber.png';
 import demonSlimeUrl from '../assets/sprites/demon_slime.png';
+import drakeUrl from '../assets/sprites/drake.png';
+import earthLordUrl from '../assets/sprites/earth_lord.png';
+import ghostUrl from '../assets/sprites/ghost.png';
+import golemUrl from '../assets/sprites/golem.png';
 import hornUrl from '../assets/sprites/horn.png';
+import iceKnightUrl from '../assets/sprites/ice_knight.png';
+import pebbleUrl from '../assets/sprites/pebble.png';
 import redUrl from '../assets/sprites/red.png';
 import shamanUrl from '../assets/sprites/shaman.png';
 import slimeUrl from '../assets/sprites/slime.png';
+import slimeKingUrl from '../assets/sprites/slime_king.png';
 import splitterUrl from '../assets/sprites/splitter.png';
+import stormLordUrl from '../assets/sprites/storm_lord.png';
 import vfxFireballUrl from '../assets/sprites/vfx_fireball.png';
+import vfxFlameTornadoUrl from '../assets/sprites/vfx_flame_tornado.png';
+import vfxMeteorUrl from '../assets/sprites/vfx_meteor.png';
 import vfxTornadoUrl from '../assets/sprites/vfx_tornado.png';
+import waterLordUrl from '../assets/sprites/water_lord.png';
+import waterdropUrl from '../assets/sprites/waterdrop.png';
 import wizardUrl from '../assets/sprites/wizard.png';
 import type { MonsterId } from '../sim/types';
 
 /**
- * Bundled transparent pixel-art monster & Boss sprites.
- * Adding the remaining late-game monsters/Bosses is plug-and-play via this map.
+ * Full 22/22 roster of bundled transparent studio-grade pixel-art monster, summon & Boss sprites.
  */
-export const MONSTER_SPRITE_URLS: Partial<Record<MonsterId, string>> = {
+export const MONSTER_SPRITE_URLS: Record<MonsterId, string> = {
   slime: slimeUrl,
   big: bigUrl,
   bat: batUrl,
   red: redUrl,
   splitter: splitterUrl,
-  armor: armorUrl,
   archer: archerUrl,
   bomber: bomberUrl,
+  armor: armorUrl,
   shaman: shamanUrl,
   horn: hornUrl,
+  ghost: ghostUrl,
+  golem: golemUrl,
+  drake: drakeUrl,
+  waterdrop: waterdropUrl,
+  pebble: pebbleUrl,
+  slime_king: slimeKingUrl,
+  slime_prince: slimeKingUrl,
   demon_slime: demonSlimeUrl,
+  storm_lord: stormLordUrl,
+  water_lord: waterLordUrl,
+  ice_knight: iceKnightUrl,
+  earth_lord: earthLordUrl,
 };
 
-export type VfxSpriteKey = 'tornado' | 'fireball';
+export type VfxSpriteKey = 'tornado' | 'flame_tornado' | 'fireball' | 'meteor';
 
 export const VFX_SPRITE_URLS: Record<VfxSpriteKey, string> = {
   tornado: vfxTornadoUrl,
+  flame_tornado: vfxFlameTornadoUrl,
   fireball: vfxFireballUrl,
+  meteor: vfxMeteorUrl,
 };
 
 export const WIZARD_SPRITE_URL = wizardUrl;

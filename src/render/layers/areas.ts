@@ -220,15 +220,15 @@ function drawTornadoFunnel(
 ): void {
   const fade = Math.min(1, a.age / 0.25) * Math.min(1, (a.duration - a.age) / 0.3);
   const isFire = hasFlameTornado || a.element === 'fire';
-  const img = getLoadedVfxImage('tornado');
+  const img = getLoadedVfxImage(isFire ? 'flame_tornado' : 'tornado');
 
   ctx.save();
   ctx.translate(Math.round(a.x), Math.round(a.y));
   ctx.globalAlpha = clamp(fade, 0, 1) * 0.96;
 
-  if (img && !isFire) {
-    // Concept-art pixel swirling cyan tornado sprite with dynamic sway & breathing
-    const size = Math.round(a.r * (a.evolved ? 2.8 : 2.5));
+  if (img) {
+    // Concept-art pixel swirling tornado / flame-tornado sprite with dynamic sway & breathing
+    const size = Math.round(a.r * (a.evolved || isFire ? 2.85 : 2.5));
     const swayX = Math.sin(time * 9 + a.id) * 4;
     const scaleX = (Math.sin(time * 14 + a.id) >= 0 ? 1 : -1) * (1 + Math.sin(time * 11 + a.id) * 0.06);
     const scaleY = 1 + Math.cos(time * 9 + a.id) * 0.05;
@@ -238,20 +238,26 @@ function drawTornadoFunnel(
     ctx.scale(scaleX, scaleY);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, -size * 0.5, -size * 0.5, size, size);
-    if (a.evolved) {
+    if (a.evolved || isFire) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.35;
+      ctx.globalAlpha = 0.36;
       ctx.drawImage(img, -size * 0.55, -size * 0.55, size * 1.1, size * 1.1);
     }
     ctx.restore();
 
-    // Orbiting luminous pixel wind flecks
+    // Orbiting luminous pixel wind/ember flecks
     ctx.globalCompositeOperation = 'lighter';
     for (let k = 0; k < 5; k++) {
       const ang = time * 8.5 + k * 1.3 + a.id;
       const dy = -14 - k * 11;
       const dx = Math.cos(ang) * (a.r * 0.72 + k * 4);
-      ctx.fillStyle = k % 2 === 0 ? '#e0f2fe' : '#2dd4bf';
+      ctx.fillStyle = isFire
+        ? k % 2 === 0
+          ? '#fde047'
+          : '#fb923c'
+        : k % 2 === 0
+          ? '#e0f2fe'
+          : '#2dd4bf';
       ctx.fillRect(Math.round(dx - 2), Math.round(dy - 2), 4, 4);
     }
     ctx.restore();
@@ -351,7 +357,18 @@ function drawFallingMeteor(ctx: CanvasRenderingContext2D, a: Area): void {
   const fall = (k - 0.15) / 0.85;
   const mx = Math.round(a.x + (1 - fall) * 140);
   const my = Math.round(a.y - (1 - fall) * 320);
-  const mr = Math.round(Math.max(12, a.r * 0.3));
+  const mr = Math.round(Math.max(14, a.r * 0.32));
+
+  const mImg = getLoadedVfxImage('meteor');
+  if (mImg) {
+    ctx.save();
+    // Source meteor sprite naturally plunges diagonally downward-left — aligns 1:1 with (dx=-140, dy=+320)!
+    const size = Math.round(mr * (a.evolved ? 4.4 : 3.7));
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(mImg, mx - Math.round(size * 0.35), my - Math.round(size * 0.65), size, size);
+    ctx.restore();
+    return;
+  }
 
   ctx.save();
   // Fiery pixel streak trail

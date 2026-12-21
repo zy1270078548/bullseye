@@ -437,8 +437,8 @@ export class SpriteCache {
       ctx.fillRect(-drawSize * 0.3, -drawSize * 0.32, s, s * 0.6);
     }
 
-    // Crisp golden pixel crown above elites (and bosses without built-in crown)
-    if (withCrown && defId !== 'demon_slime') {
+    // Crisp golden pixel crown above Elites (Bosses already feature bespoke crowns/helms/horns in their sprites)
+    if (withCrown && !isBoss && defId !== 'slime_prince') {
       const cw = Math.max(12, Math.round(drawSize * 0.32));
       const ch = Math.max(7, Math.round(cw * 0.52));
       const cy = Math.round(-drawSize * 0.5 - ch * 0.55);
