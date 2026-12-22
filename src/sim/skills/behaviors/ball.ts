@@ -120,14 +120,35 @@ export function castBallLightning(world: World, inst: SkillInstance): boolean {
   // Launch on a crisp DVD-screensaver diagonal (35°–55° off vertical) so it carves across the entire arena
   const baseSide = dest.x >= centerX ? -1 : 1;
 
+  let spawned = 0;
   for (let i = 0; i < count; i++) {
     const offX = count > 1 ? (i - (count - 1) * 0.5) * 68 : 0;
     const dirSign = count > 1 ? (i % 2 === 0 ? -1 : 1) : baseSide;
     const tilt = world.rng.combat.range(0.62, 0.96); // ~35°–55° diagonal angle
     const angle = -Math.PI * 0.5 + dirSign * tilt;
-    spawnBallLightningAt(world, inst, dest.x + offX, dest.y + 18, angle, 1, undefined, false, 0);
+    if (spawnBallLightningAt(world, inst, dest.x + offX, dest.y + 18, angle, 1, undefined, false, 0)) {
+      spawned++;
+    }
   }
+  if (spawned === 0) return false;
+
+  // Defer cooldown until all spawned balls, splits, and singularity collapses finish!
+  inst.channeling = true;
   return true;
+}
+
+function maybeFinishBallChannel(world: World): void {
+  for (let i = 0; i < world.areas.length; i++) {
+    const ar = world.areas[i]!;
+    if (ar.alive && (ar.kind === 'ball_lightning' || ar.kind === 'singularity')) {
+      return;
+    }
+  }
+  const inst = world.getSkill('ball');
+  if (inst && inst.channeling) {
+    inst.channeling = false;
+    inst.cdLeft = inst.finalCd;
+  }
 }
 
 function triggerBallSkyStrike(world: World, a: Area, target: Monster): void {
@@ -344,6 +365,7 @@ export function updateBallLightningArea(world: World, a: Area, dt: number): void
       const isChild = (a.flags & AFLAG_BALL_IS_SPLIT) !== 0;
       spawnSingularityAt(world, a.x, a.y, a.skillAmp, isChild ? 0.72 : 1, Math.min(1, a.depth + 1));
     }
+    maybeFinishBallChannel(world);
   }
 }
 
@@ -429,5 +451,6 @@ export function updateSingularityArea(world: World, a: Area, dt: number): void {
         applyHardCC(world, m, 'stun', a.stunDur);
       }
     }
+    maybeFinishBallChannel(world);
   }
 }

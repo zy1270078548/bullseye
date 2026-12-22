@@ -11,7 +11,7 @@ export const METEOR_SKILL: SkillDef = {
   unlockStage: 3,
   desc: '预警后降下巨型陨石重击密集敌群，造成高额范围伤害与眩晕',
   base: {
-    cd: 3.8,
+    cd: 4.18,
     coef: 3.0,
     radius: 80,
     duration: 0.7,

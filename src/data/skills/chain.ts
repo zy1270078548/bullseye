@@ -11,7 +11,7 @@ export const CHAIN_SKILL: SkillDef = {
   unlockStage: 2,
   desc: '在敌群间弹射的连锁闪电，非弹道可对空，附带麻痹',
   base: {
-    cd: 1.75,
+    cd: 1.93,
     coef: 1.5,
     count: 1,
     bounces: 4,

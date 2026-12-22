@@ -11,7 +11,7 @@ export const TORNADO_SKILL: SkillDef = {
   unlockStage: 2,
   desc: '在城墙前密集处召唤持续上移的旋风，吸附并切割地面敌人',
   base: {
-    cd: 4.4,
+    cd: 4.84,
     coef: 0.24,
     duration: 4.0,
     tick: 0.25,

@@ -102,6 +102,7 @@ export function cheatEquipEvolvedSkill(world: World, skillId: SkillId, solo = tr
   }
 
   world.recomputeAllSkills();
+  inst.channeling = false;
   inst.cdLeft = 0;
   inst.retryTimer = 0;
   return true;

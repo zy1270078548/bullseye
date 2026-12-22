@@ -11,7 +11,7 @@ export const LOG_SKILL: SkillDef = {
   unlockStage: 0,
   desc: '从城墙前向上滚动的符文原木，击退并减速整列地面敌人',
   base: {
-    cd: 2.6,
+    cd: 2.86,
     coef: 1.5,
     length: 110,
     width: 22,

@@ -789,6 +789,7 @@ export interface SkillInstanceView {
   readonly skillAmp: number;
   readonly cdLeft: number;
   readonly finalCd: number;
+  readonly channeling: boolean;
   readonly totalTalents: number;
   readonly evolved: boolean;
   readonly talents: ReadonlyMap<string, number>;

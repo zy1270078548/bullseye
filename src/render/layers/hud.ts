@@ -521,8 +521,14 @@ export function drawHudLayer(
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(iconCanvas, x0 + 2, y0 + 2, SKILL_SLOT_SIZE - 4, SKILL_SLOT_SIZE - 4);
 
-    // Cooldown curtain overlay
-    if (skill.cdLeft > 0 && skill.finalCd > 0) {
+    // Cooldown curtain overlay (or live pulsing top energy bar while channeling / active on field)
+    if (skill.channeling) {
+      const pulseBar = 0.55 + 0.45 * Math.sin(renderTime * 10);
+      ctx.fillStyle = `rgba(56, 189, 248, ${(0.22 * pulseBar).toFixed(2)})`;
+      ctx.fillRect(x0 + 2, y0 + 2, SKILL_SLOT_SIZE - 4, SKILL_SLOT_SIZE - 4);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(x0 + 2, y0 + 2, SKILL_SLOT_SIZE - 4, 4);
+    } else if (skill.cdLeft > 0 && skill.finalCd > 0) {
       const frac = clamp(skill.cdLeft / skill.finalCd, 0, 1);
       const maskH = Math.round((SKILL_SLOT_SIZE - 4) * frac);
       ctx.fillStyle = 'rgba(10, 14, 24, 0.62)';
@@ -530,11 +536,17 @@ export function drawHudLayer(
     }
     ctx.restore();
 
-    // Standby ready-but-awaiting-target gentle breathing pulse (Suggestion #3!)
-    const isStandby = skill.cdLeft <= 0;
+    // Active / Standby / Evolved slot frame indicator
+    const isStandby = !skill.channeling && skill.cdLeft <= 0;
     if (isPreviewing) {
       ctx.strokeStyle = getSkillRangeDef(skill.id).color;
       ctx.lineWidth = 3;
+      roundedRect(ctx, x0, y0, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE, 8);
+      ctx.stroke();
+    } else if (skill.channeling) {
+      const activeGlow = 0.65 + 0.35 * Math.sin(renderTime * 9);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${activeGlow.toFixed(2)})`;
+      ctx.lineWidth = 2.8;
       roundedRect(ctx, x0, y0, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE, 8);
       ctx.stroke();
     } else if (skill.evolved) {

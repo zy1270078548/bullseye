@@ -11,7 +11,7 @@ export const HURRICANE_SKILL: SkillDef = {
   unlockStage: 4,
   desc: '发射无限穿透的小型龙卷风（非弹道可对空），贯穿并击退敌人',
   base: {
-    cd: 1.7,
+    cd: 1.87,
     coef: 1.2,
     width: 70,
     speed: 340,

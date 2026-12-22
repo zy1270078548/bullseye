@@ -11,7 +11,7 @@ export const NOVA_SKILL: SkillDef = {
   unlockStage: 1,
   desc: '在射程内最密集的地面怪群脚下破土爆出冰晶丛，冻结并减速范围内地面敌人',
   base: {
-    cd: 3.1,
+    cd: 3.41,
     coef: 1.0,
     radius: 120,
     freeze: 1.0,

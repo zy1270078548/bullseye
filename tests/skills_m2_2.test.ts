@@ -186,7 +186,7 @@ describe('M2-2 Grenade (all 8 talents)', () => {
 
   it('multicast throws extra delayed grenades, cdr x0.8, amp +40%, range x1.4, stun 0.8s', () => {
     const w = createSkillWorld(GRENADE_SKILL, ['multicast', 'cdr', 'amp', 'range', 'stun']);
-    expect(w.skills[0]!.finalCd).toBeCloseTo(2.0, 4);
+    expect(w.skills[0]!.finalCd).toBeCloseTo(GRENADE_SKILL.base.cd! * 0.8, 4);
     expect(w.skills[0]!.stats.explodeRadius).toBeCloseTo(70 * 1.4, 4);
 
     const d = addDummy(w, 270, 500, 5000);
@@ -235,6 +235,6 @@ describe('M2-2 Grenade (all 8 talents)', () => {
     const inst = w.skills[0]!;
     expect(inst.skillAmp).toBeCloseTo(2.5, 4);
     expect(inst.stats.explodeRadius).toBeCloseTo(70 * 1.5, 4);
-    expect(inst.finalCd).toBeCloseTo(2.5 * 1.8, 4);
+    expect(inst.finalCd).toBeCloseTo(GRENADE_SKILL.base.cd! * 1.8, 4);
   });
 });

@@ -11,7 +11,7 @@ export const MISSILE_SKILL: SkillDef = {
   unlockStage: 0,
   desc: '自动追踪敌人的奥术飞弹，可对空，起手技能',
   base: {
-    cd: 1.22,
+    cd: 1.34,
     coef: 1.0,
     count: 1,
     extraCasts: 0,

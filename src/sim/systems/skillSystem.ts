@@ -56,8 +56,26 @@ export function updateSkillSystem(world: World, dt: number): void {
       updateLogReserve(world, inst, dt);
     }
 
-    // Channeled skills (e.g. Focus Laser) defer cooldown until beam ends (03 §7)
-    if (inst.channeling) continue;
+    // Channeled / active-duration skills (Focus Laser, Ball Lightning) defer cooldown until effect ends.
+    // Safety self-heal: if external clear/restore removed all active areas, release channel cleanly into CD.
+    if (inst.channeling) {
+      let hasActiveArea = false;
+      for (let k = 0; k < world.areas.length; k++) {
+        const ar = world.areas[k]!;
+        if (!ar.alive) continue;
+        if (inst.id === 'focus' && ar.kind === 'focus_beam') {
+          hasActiveArea = true;
+          break;
+        }
+        if (inst.id === 'ball' && (ar.kind === 'ball_lightning' || ar.kind === 'singularity')) {
+          hasActiveArea = true;
+          break;
+        }
+      }
+      if (hasActiveArea) continue;
+      inst.channeling = false;
+      inst.cdLeft = inst.finalCd;
+    }
 
     if (inst.cdLeft > 0) {
       inst.cdLeft = inst.cdLeft - cdDt <= 1e-6 ? 0 : inst.cdLeft - cdDt;

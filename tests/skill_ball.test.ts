@@ -238,4 +238,41 @@ describe('Ball Lightning (闪电球) — Complete Behavior & Evolution Tests', (
     expect(elite.hp).toBeLessThan(hpBeforeBlast);
     expect(elite.stunT).toBeGreaterThan(0);
   });
+
+  it('defers cooldown until all active balls and singularity black holes finish (no infinite recasting)', () => {
+    const w = createBattleWorld(
+      { seed: 77, bare: true },
+      { updateWave: undefined, updateSpawn: undefined },
+    );
+    const inst = w.learnSkill(BALL_SKILL, 0)!;
+    const dummy = spawnMonster(w, 'golem', 270, 500, { hpOverride: 999999 });
+    dummy.baseSpeed = 0;
+
+    let castCount = 0;
+    w.events.on('cast', (ev) => {
+      if (ev.skillId === 'ball') castCount++;
+    });
+
+    // Step 1 frame -> Ball Lightning casts and enters channeling state
+    w.step(1 / 60);
+    expect(castCount).toBe(1);
+    expect(inst.channeling).toBe(true);
+    expect(inst.cdLeft).toBe(0);
+
+    // Step 11 seconds (still < 12s duration) -> must NOT recast while ball is active on field!
+    for (let i = 0; i < 660; i++) w.step(1 / 60);
+    expect(castCount).toBe(1);
+    expect(inst.channeling).toBe(true);
+
+    // Step 1.5 more seconds -> ball expires at 12s, releases channel and enters full cooldown!
+    for (let i = 0; i < 90; i++) w.step(1 / 60);
+    expect(inst.channeling).toBe(false);
+    expect(inst.cdLeft).toBeGreaterThan(inst.finalCd - 1.0);
+    expect(castCount).toBe(1);
+
+    // Step through remaining cooldown (~4.62s) -> cleanly casts 2nd time!
+    for (let i = 0; i < 300; i++) w.step(1 / 60);
+    expect(castCount).toBe(2);
+    expect(inst.channeling).toBe(true);
+  });
 });
