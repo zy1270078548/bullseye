@@ -12,10 +12,10 @@ import { PFLAG_FIREBALL_PIERCE_EXPLODE, PFLAG_FIREBALL_SPARKS } from './missile'
 const FIREBALL_RADIUS = 12;
 
 export function castFireball(world: World, inst: SkillInstance): boolean {
-  const dest = findDensestPoint(world, false, SKILL_RANGES.fireball.baseRange);
-  if (!dest) return false;
-
   const s = inst.stats;
+  // Snap directly onto the highest-value cluster anchor so direct hit (1.2) + blast (0.85) never whiffs empty air
+  const dest = findDensestPoint(world, false, SKILL_RANGES.fireball.baseRange, s.explodeRadius, true);
+  if (!dest) return false;
   const ox = world.layout.CAST_ORIGIN_X;
   const oy = world.layout.CAST_ORIGIN_Y;
   const dir = angle(ox, oy, dest.x, dest.y);

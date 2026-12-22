@@ -112,7 +112,7 @@ export function spawnSingularityAt(
 }
 
 export function castBallLightning(world: World, inst: SkillInstance): boolean {
-  const dest = findDensestPoint(world, true, SKILL_RANGES.ball.baseRange);
+  const dest = findDensestPoint(world, true, SKILL_RANGES.ball.baseRange, inst.stats.radius);
   if (!dest) return false;
 
   const count = Math.max(1, Math.round(inst.stats.count));

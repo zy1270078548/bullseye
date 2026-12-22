@@ -1,7 +1,9 @@
+import { WAVE_BALANCE } from '../../../data/balance';
 import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { World } from '../../World';
+import { isHardCCed } from '../../systems/statusSystem';
 import { findDensestPoint } from '../targeting';
 
 export const PFLAG_GRENADE_DOOM = 1 << 16;
@@ -10,10 +12,23 @@ const GRENADE_ARC_HEIGHT = 120;
 const GRENADE_FUSE_DELAY = 0.05;
 
 export function castGrenade(world: World, inst: SkillInstance): boolean {
-  const dest = findDensestPoint(world, false, SKILL_RANGES.grenade.baseRange);
+  const s = inst.stats;
+  const dest = findDensestPoint(world, false, SKILL_RANGES.grenade.baseRange, s.explodeRadius);
   if (!dest) return false;
 
-  const s = inst.stats;
+  const flightTime = Math.max(0.2, s.duration || 0.55);
+  // Subtle forward lead for moving monsters so parabolic grenades land squarely on runners
+  const m = dest.anchor;
+  let targetY = dest.y;
+  if (!m.atWall && m.baseSpeed > 0 && !isHardCCed(m)) {
+    const moveSpeed = m.baseSpeed * Math.max(0.1, 1 - m.slowPct) * m.speedAuraMul;
+    const stopY =
+      m.range > 0
+        ? world.layout.WALL_Y - m.range
+        : world.layout.WALL_Y - m.r * WAVE_BALANCE.wallStopRadiusFactor;
+    targetY = Math.min(stopY, dest.y + moveSpeed * flightTime * 0.65);
+  }
+
   const ox = world.layout.CAST_ORIGIN_X;
   const oy = world.layout.CAST_ORIGIN_Y;
 
@@ -34,9 +49,9 @@ export function castGrenade(world: World, inst: SkillInstance): boolean {
   p.startX = ox;
   p.startY = oy;
   p.destX = dest.x;
-  p.destY = dest.y;
+  p.destY = targetY;
   p.hasDest = true;
-  p.flightTime = Math.max(0.2, s.duration || 0.55);
+  p.flightTime = flightTime;
   p.elapsed = 0;
   p.arcHeight = GRENADE_ARC_HEIGHT;
   p.life = p.flightTime + GRENADE_FUSE_DELAY;

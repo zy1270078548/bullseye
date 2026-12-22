@@ -3,15 +3,19 @@ import { getSkillEffectiveRange, SKILL_RANGES } from '../src/data/skillRanges';
 import { ALL_SKILLS, getSkillDef } from '../src/data/skills';
 import { cheatEquipEvolvedSkill, cheatStressTest } from '../src/debug/cheats';
 import { createBattleWorld } from '../src/sim/createBattleWorld';
+import { castFireball } from '../src/sim/skills/behaviors/fireball';
 import { castGrenade } from '../src/sim/skills/behaviors/grenade';
 import { castHurricane } from '../src/sim/skills/behaviors/hurricane';
 import { castLog } from '../src/sim/skills/behaviors/log';
+import { castMeteor } from '../src/sim/skills/behaviors/meteor';
 import { castMissile } from '../src/sim/skills/behaviors/missile';
 import { castTornado } from '../src/sim/skills/behaviors/tornado';
 import {
   findDensestColumnX,
   findDensestPoint,
+  isWallRedlineThreat,
   pickThreatWeightedMonster,
+  threatWeight,
 } from '../src/sim/skills/targeting';
 import { applyDamage } from '../src/sim/systems/damageSystem';
 import { spawnMonster } from '../src/sim/systems/spawnSystem';
@@ -209,5 +213,75 @@ describe('Skill Attack Ranges & Debug Cheats (Monster God Mode, Solo Evolution, 
     for (let i = 0; i < 72; i++) wTor.step(1 / 60);
     // At least 4 ticks * 21 dmg = 84 dmg on wall-chewing Boss
     expect(50000 - boss.hp).toBeGreaterThanOrEqual(84);
+  });
+
+  it('prevents ranged atWall hijack, empty-air centroids, rigid-bin splits, and moving-target misses', () => {
+    // 1. Ranged archer stopped at 260px with atWall=true MUST NOT hijack targeting from a closer slime at 140px
+    const wRanged = createBattleWorld(
+      { seed: 31, bare: true },
+      { updateWave: undefined, updateSpawn: undefined, updateSkills: undefined },
+    );
+    const archer = spawnMonster(wRanged, 'archer', 400, wRanged.layout.WALL_Y - 260, { hpOverride: 5000 });
+    archer.atWall = true;
+    archer.baseSpeed = 0;
+    const closerSlime = spawnMonster(wRanged, 'slime', 140, wRanged.layout.WALL_Y - 140, { hpOverride: 5000 });
+    closerSlime.baseSpeed = 0;
+    wRanged.monsterGrid.rebuild(wRanged.monsters);
+
+    expect(isWallRedlineThreat(wRanged, archer)).toBe(false);
+    expect(threatWeight(wRanged, closerSlime)).toBeGreaterThan(threatWeight(wRanged, archer));
+    const ptRanged = findDensestPoint(wRanged, false, 560, 60, true);
+    expect(ptRanged?.anchor.id).toBe(closerSlime.id);
+    const colRanged = findDensestColumnX(wRanged, false, 60, 560);
+    expect(colRanged).toBeCloseTo(140, 1);
+
+    // 2. Fireball MUST NOT aim into empty air midpoint between 2 monsters 110px apart
+    const wAir = createBattleWorld(
+      { seed: 32, bare: true },
+      { updateWave: undefined, updateSpawn: undefined, updateSkills: undefined },
+    );
+    wAir.player.critRate = 0;
+    const mA = spawnMonster(wAir, 'slime', 120, wAir.layout.WALL_Y - 220, { hpOverride: 5000 });
+    const mB = spawnMonster(wAir, 'slime', 230, wAir.layout.WALL_Y - 220, { hpOverride: 5000 });
+    mA.baseSpeed = 0;
+    mB.baseSpeed = 0;
+    wAir.monsterGrid.rebuild(wAir.monsters);
+    const fb = wAir.learnSkill(getSkillDef('fireball')!, 0)!;
+    expect(castFireball(wAir, fb)).toBe(true);
+    for (let i = 0; i < 60; i++) wAir.step(1 / 60);
+    // Must land a FULL direct (120) + explosion (85) = 205 hit on a real monster (not empty midpoint 175!)
+    expect(Math.min(mA.hp, mB.hp)).toBe(5000 - 205);
+
+    // 3. Narrow Pulse column (26px) never splits two monsters standing 4px apart across a bin boundary
+    const wCol = createBattleWorld(
+      { seed: 33, bare: true },
+      { updateWave: undefined, updateSpawn: undefined, updateSkills: undefined },
+    );
+    const pair1 = spawnMonster(wCol, 'slime', 100, wCol.layout.WALL_Y - 300, { hpOverride: 5000 });
+    const pair2 = spawnMonster(wCol, 'slime', 104, wCol.layout.WALL_Y - 300, { hpOverride: 5000 });
+    const lone = spawnMonster(wCol, 'slime', 300, wCol.layout.WALL_Y - 260, { hpOverride: 5000 });
+    pair1.baseSpeed = 0;
+    pair2.baseSpeed = 0;
+    lone.baseSpeed = 0;
+    wCol.monsterGrid.rebuild(wCol.monsters);
+    const pulseX = findDensestColumnX(wCol, true, 26, 560);
+    expect(pulseX).not.toBeNull();
+    expect(Math.abs(pulseX! - 102)).toBeLessThanOrEqual(4);
+
+    // 4. Grenade & Meteor predictive lead hits fast-moving bombers instead of landing behind them
+    const wLead = createBattleWorld(
+      { seed: 34, bare: true },
+      { updateWave: undefined, updateSpawn: undefined, updateSkills: undefined },
+    );
+    wLead.player.critRate = 0;
+    const runner = spawnMonster(wLead, 'bomber', 270, wLead.layout.WALL_Y - 300, { hpOverride: 5000 });
+    wLead.monsterGrid.rebuild(wLead.monsters);
+    const gren = wLead.learnSkill(getSkillDef('grenade')!, 0)!;
+    const met = wLead.learnSkill(getSkillDef('meteor')!, 0)!;
+    expect(castGrenade(wLead, gren)).toBe(true);
+    expect(castMeteor(wLead, met)).toBe(true);
+    for (let i = 0; i < 60; i++) wLead.step(1 / 60);
+    // Both grenade (185) and meteor (300) must connect on the sprinting bomber!
+    expect(5000 - runner.hp).toBeGreaterThanOrEqual(485);
   });
 });

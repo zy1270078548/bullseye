@@ -50,7 +50,7 @@ function findBestHurricaneRayAngle(
   for (let i = 0; i < n; i++) {
     const m = cands[i]!;
     if (isWallRedlineThreat(world, m)) anyRedline = true;
-    if (m.atWall || m.y >= nearWallY) {
+    if ((m.atWall && m.range <= 0) || m.y >= nearWallY) {
       if (i !== nearCount) {
         cands[i] = cands[nearCount]!;
         cands[nearCount] = m;

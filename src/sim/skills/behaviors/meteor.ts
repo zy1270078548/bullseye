@@ -1,5 +1,6 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { clamp, dist2 } from '../../../core/math';
+import { WAVE_BALANCE } from '../../../data/balance';
 import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
@@ -7,7 +8,7 @@ import type { Area, Monster } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { handleClusterMeteorOnImpact } from '../../systems/fusionSystem';
-import { applyBurn, applyHardCC } from '../../systems/statusSystem';
+import { applyBurn, applyHardCC, isHardCCed } from '../../systems/statusSystem';
 import { findDensestPoint, isTargetable } from '../targeting';
 
 export const AFLAG_METEOR_PRECISE = 1 << 21;
@@ -50,11 +51,23 @@ function spawnMeteorAt(
 
 export function castMeteor(world: World, inst: SkillInstance): boolean {
   const range = SKILL_RANGES.meteor.baseRange;
-  const firstDest = findDensestPoint(world, false, range);
+  const firstDest = findDensestPoint(world, false, range, inst.stats.radius);
   if (!firstDest) return false;
 
+  const fallDur = Math.max(0.15, inst.stats.duration || 0.7);
+  const anchor = firstDest.anchor;
+  let impactY = firstDest.y;
+  if (!anchor.atWall && anchor.baseSpeed > 0 && !isHardCCed(anchor)) {
+    const moveSpeed = anchor.baseSpeed * Math.max(0.1, 1 - anchor.slowPct) * anchor.speedAuraMul;
+    const stopY =
+      anchor.range > 0
+        ? world.layout.WALL_Y - anchor.range
+        : world.layout.WALL_Y - anchor.r * WAVE_BALANCE.wallStopRadiusFactor;
+    impactY = Math.min(stopY, firstDest.y + moveSpeed * fallDur * 0.65);
+  }
+
   const count = Math.max(1, Math.round(inst.stats.count));
-  spawnMeteorAt(world, inst, firstDest.x, firstDest.y, false, 0);
+  spawnMeteorAt(world, inst, firstDest.x, impactY, false, 0);
 
   // Additional meteors from Meteor Rain target other ground enemies within range away from firstDest
   for (let i = 1; i < count; i++) {

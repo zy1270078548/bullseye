@@ -3,27 +3,25 @@ import { WAVE_BALANCE } from '../../data/balance';
 import type { Monster, TargetingKind } from '../types';
 import type { World } from '../World';
 
-// Pre-allocated 48px density grid (12 x 17 covers 540 x 780 battlefield, 02 §6)
-const DENS_CELL = 48;
-const DENS_COLS = 12;
-const DENS_ROWS = 17;
-const densityWeights = new Float32Array(DENS_COLS * DENS_ROWS);
-const densitySumX = new Float32Array(DENS_COLS * DENS_ROWS);
-const densitySumY = new Float32Array(DENS_COLS * DENS_ROWS);
-const colBuckets = new Float32Array(32);
-const colSumX = new Float32Array(32);
-const colMaxY = new Float32Array(32);
-const colHasRedline = new Uint8Array(32);
+// Pre-allocated scratch arrays for zero-allocation exact monster-centered targeting
+const candMonsters: Monster[] = [];
+const nearBuf: Monster[] = [];
 
 /**
- * Wall redline threshold (px from WALL_Y): whenever any targetable enemy enters this
- * emergency zone (or is actively chewing on the wall), AoE/column/random skills pivot
- * immediately to defend the wall instead of chasing distant spawns.
+ * Wall redline threshold (px from WALL_Y): whenever any targetable enemy physically enters
+ * this emergency zone (or a melee enemy is chewing on the wall), AoE/column/random skills
+ * pivot immediately to defend the wall instead of chasing distant spawns.
+ * Note: Ranged enemies (archer at 260px, drake at 220px) stop far from the wall with
+ * `m.atWall = true` to fire projectiles — they MUST NOT hijack near-wall redline defense!
  */
 export const WALL_REDLINE_DIST = 130;
 
+export function isMeleeAtWall(m: Monster): boolean {
+  return m.atWall && m.range <= 0;
+}
+
 export function isWallRedlineThreat(world: World, m: Monster): boolean {
-  return m.atWall || world.layout.WALL_Y - m.y <= WALL_REDLINE_DIST;
+  return isMeleeAtWall(m) || world.layout.WALL_Y - m.y <= WALL_REDLINE_DIST;
 }
 
 export function isTargetable(
@@ -49,7 +47,8 @@ function monsterWeight(m: Monster): number {
 
 /**
  * Smooth monotonic proximity-adjusted weight: closer to the city wall always weighs more
- * (1.0x near spawn -> ~2.9x at 250px -> ~4.2x at 120px -> 5.5x-6.5x at the wall).
+ * (1.0x near spawn -> ~2.9x at 250px -> ~4.2x at 120px -> 5.5x-6.5x when melee-biting wall).
+ * Ranged attackers stopped at 220-260px use their true distance instead of stealing 6.5x wall weight.
  */
 export function threatWeight(world: World, m: Monster): number {
   const base = monsterWeight(m);
@@ -57,7 +56,7 @@ export function threatWeight(world: World, m: Monster): number {
   const depth = Math.max(1, world.layout.WALL_Y - world.layout.SPAWN_Y);
   const progress = clamp(1 - dist / depth, 0, 1);
   const distMul = 1 + 4.5 * Math.pow(progress, 2.2);
-  return m.atWall ? base * 6.5 : base * distMul;
+  return isMeleeAtWall(m) ? base * 6.5 : base * distMul;
 }
 
 /**
@@ -161,106 +160,143 @@ export function findTopThreatTargets(
   return out;
 }
 
+export interface DensestTargetResult {
+  x: number;
+  y: number;
+  anchor: Monster;
+}
+
 /**
- * Densest cluster center using 48px grid 3x3 convolution (O(n + 204), zero allocation, 02 §6).
+ * Exact monster-centered AoE cluster search (replaces coarse 144x144 grid averaging that aimed
+ * into empty air between scattered monsters).
+ * - Uses each skill's real `aoeRadius` via `world.monsterGrid.queryCircle` to score real coverage.
+ * - Enforces WALL_REDLINE_DIST (130px): when any targetable monster is inside the redline, only
+ *   redline anchors compete so wall-biters are NEVER ignored for distant spawns.
+ * - When `snapToMonster` is true (e.g. Fireball with direct-hit damage), returns the winning
+ *   anchor monster's exact coordinates (100% direct hit + max splash).
+ * - Otherwise returns a tight weighted centroid within `aoeRadius * 0.65` of the anchor so the
+ *   anchor is guaranteed inside the core AoE while still centering over dense micro-clusters.
  */
 export function findDensestPoint(
   world: World,
   canHitAir: boolean,
   maxDistFromWall = Number.POSITIVE_INFINITY,
-): { x: number; y: number } | null {
-  densityWeights.fill(0);
-  densitySumX.fill(0);
-  densitySumY.fill(0);
-
-  const originY = world.layout.SPAWN_Y;
-  const baseMinY = world.layout.WALL_Y - maxDistFromWall;
+  aoeRadius = 70,
+  snapToMonster = false,
+): DensestTargetResult | null {
+  candMonsters.length = 0;
   const list = world.monsters;
-
-  // Wall Redline check: if any targetable monster is within WALL_REDLINE_DIST (130px) of wall,
-  // focus AoE targeting strictly inside the redline defense zone so wall-biters are never ignored.
   let hasRedline = false;
+
   for (let i = 0; i < list.length; i++) {
     const m = list[i]!;
-    if (!isTargetable(world, m, canHitAir)) continue;
-    if (m.y < baseMinY) continue;
-    if (isWallRedlineThreat(world, m)) {
-      hasRedline = true;
-      break;
+    if (!isTargetable(world, m, canHitAir, maxDistFromWall)) continue;
+    candMonsters.push(m);
+    if (isWallRedlineThreat(world, m)) hasRedline = true;
+  }
+  const n = candMonsters.length;
+  if (n === 0) return null;
+
+  // Partition eligible anchors to front: redline threats first if active, else closest-to-wall
+  let anchorCount = 0;
+  if (hasRedline) {
+    for (let i = 0; i < n; i++) {
+      const m = candMonsters[i]!;
+      if (isWallRedlineThreat(world, m)) {
+        if (i !== anchorCount) {
+          candMonsters[i] = candMonsters[anchorCount]!;
+          candMonsters[anchorCount] = m;
+        }
+        anchorCount++;
+      }
     }
-  }
-  const minY = hasRedline ? Math.max(baseMinY, world.layout.WALL_Y - WALL_REDLINE_DIST) : baseMinY;
-  let validCount = 0;
-
-  for (let i = 0; i < list.length; i++) {
-    const m = list[i]!;
-    if (!isTargetable(world, m, canHitAir)) continue;
-    if (m.y < minY && !(hasRedline && m.atWall)) continue;
-    validCount++;
-
-    const col = clamp(Math.floor(m.x / DENS_CELL), 0, DENS_COLS - 1);
-    const row = clamp(Math.floor((m.y - originY) / DENS_CELL), 0, DENS_ROWS - 1);
-    const idx = row * DENS_COLS + col;
-    const w = threatWeight(world, m);
-    densityWeights[idx] = densityWeights[idx]! + w;
-    densitySumX[idx] = densitySumX[idx]! + m.x * w;
-    densitySumY[idx] = densitySumY[idx]! + m.y * w;
-  }
-
-  if (validCount === 0) return null;
-
-  let bestScore = -1;
-  let bestCol = 0;
-  let bestRow = 0;
-
-  for (let r = 0; r < DENS_ROWS; r++) {
-    const r0 = r > 0 ? r - 1 : 0;
-    const r1 = r < DENS_ROWS - 1 ? r + 1 : DENS_ROWS - 1;
-    for (let c = 0; c < DENS_COLS; c++) {
-      const c0 = c > 0 ? c - 1 : 0;
-      const c1 = c < DENS_COLS - 1 ? c + 1 : DENS_COLS - 1;
-
-      let score = 0;
-      for (let rr = r0; rr <= r1; rr++) {
-        const rowOff = rr * DENS_COLS;
-        for (let cc = c0; cc <= c1; cc++) {
-          score += densityWeights[rowOff + cc]!;
+  } else {
+    anchorCount = n;
+    // Cap evaluation on huge stress waves while keeping highest-y (closest) monsters sampled
+    if (anchorCount > 48) {
+      // Partial selection of top 48 closest to wall (zero allocation)
+      for (let i = 0; i < 48; i++) {
+        let bestI = i;
+        let bestY = candMonsters[i]!.y;
+        for (let j = i + 1; j < n; j++) {
+          if (candMonsters[j]!.y > bestY) {
+            bestY = candMonsters[j]!.y;
+            bestI = j;
+          }
+        }
+        if (bestI !== i) {
+          const tmp = candMonsters[i]!;
+          candMonsters[i] = candMonsters[bestI]!;
+          candMonsters[bestI] = tmp;
         }
       }
-      // Slight tie-break preference for clusters closer to the wall (higher row)
-      if (score > bestScore || (score === bestScore && score > 0 && r > bestRow)) {
-        bestScore = score;
-        bestCol = c;
-        bestRow = r;
-      }
+      anchorCount = 48;
     }
   }
 
-  if (bestScore <= 0) return null;
+  const queryR = Math.max(24, aoeRadius);
+  let bestAnchor: Monster | null = null;
+  let bestScore = -1;
+  let bestOwnW = -1;
+  let bestY = -1e9;
 
+  for (let i = 0; i < anchorCount; i++) {
+    const c = candMonsters[i]!;
+    const hits = world.monsterGrid.queryCircle(c.x, c.y, queryR, nearBuf, true);
+    let score = 0;
+    for (let j = 0; j < hits.length; j++) {
+      const m = hits[j]!;
+      if (!isTargetable(world, m, canHitAir, maxDistFromWall)) continue;
+      score += threatWeight(world, m);
+    }
+    const ownW = threatWeight(world, c);
+    if (
+      score > bestScore + 1e-4 ||
+      (Math.abs(score - bestScore) <= 1e-4 &&
+        (ownW > bestOwnW + 1e-4 || (Math.abs(ownW - bestOwnW) <= 1e-4 && c.y > bestY + 0.5)))
+    ) {
+      bestScore = score;
+      bestOwnW = ownW;
+      bestY = c.y;
+      bestAnchor = c;
+    }
+  }
+
+  if (!bestAnchor) return null;
+  if (snapToMonster) {
+    return { x: bestAnchor.x, y: bestAnchor.y, anchor: bestAnchor };
+  }
+
+  // Tight centroid strictly within aoeRadius * 0.65 of bestAnchor so anchor is never left out
+  const tightR = Math.max(16, queryR * 0.65);
+  const tightR2 = tightR * tightR;
+  const hits = world.monsterGrid.queryCircle(bestAnchor.x, bestAnchor.y, tightR, nearBuf, true);
   let totalW = 0;
   let sumX = 0;
   let sumY = 0;
-  const r0 = Math.max(0, bestRow - 1);
-  const r1 = Math.min(DENS_ROWS - 1, bestRow + 1);
-  const c0 = Math.max(0, bestCol - 1);
-  const c1 = Math.min(DENS_COLS - 1, bestCol + 1);
-  for (let rr = r0; rr <= r1; rr++) {
-    const rowOff = rr * DENS_COLS;
-    for (let cc = c0; cc <= c1; cc++) {
-      const idx = rowOff + cc;
-      totalW += densityWeights[idx]!;
-      sumX += densitySumX[idx]!;
-      sumY += densitySumY[idx]!;
-    }
+  for (let i = 0; i < hits.length; i++) {
+    const m = hits[i]!;
+    if (!isTargetable(world, m, canHitAir, maxDistFromWall)) continue;
+    const dx = m.x - bestAnchor.x;
+    const dy = m.y - bestAnchor.y;
+    if (dx * dx + dy * dy > tightR2) continue;
+    const w = threatWeight(world, m);
+    totalW += w;
+    sumX += m.x * w;
+    sumY += m.y * w;
   }
 
-  if (totalW <= 0) return null;
-  return { x: sumX / totalW, y: sumY / totalW };
+  if (totalW <= 0) {
+    return { x: bestAnchor.x, y: bestAnchor.y, anchor: bestAnchor };
+  }
+  return { x: sumX / totalW, y: sumY / totalW, anchor: bestAnchor };
 }
 
 /**
- * Column with highest monster weight (02 §6).
+ * Exact monster-centered column search (eliminates rigid-bin splitting and empty-middle averaging).
+ * Tests vertical columns centered on real monsters using the skill's true `columnWidth`.
+ * When any targetable enemy is inside WALL_REDLINE_DIST (130px), only columns intersecting at least
+ * one redline threat can win, while still maximizing total full-column threat weight!
  */
 export function findDensestColumnX(
   world: World,
@@ -268,51 +304,90 @@ export function findDensestColumnX(
   columnWidth: number,
   maxDistFromWall = Number.POSITIVE_INFINITY,
 ): number | null {
-  const fieldW = world.layout.FIELD_RIGHT - world.layout.FIELD_LEFT;
-  const bw = Math.max(24, columnWidth);
-  const bins = clamp(Math.ceil(fieldW / bw), 1, colBuckets.length);
-  for (let i = 0; i < bins; i++) {
-    colBuckets[i] = 0;
-    colSumX[i] = 0;
-    colMaxY[i] = -1e9;
-    colHasRedline[i] = 0;
-  }
-
-  let found = false;
-  let anyRedline = false;
+  candMonsters.length = 0;
   const list = world.monsters;
+  let anyRedline = false;
+
   for (let i = 0; i < list.length; i++) {
     const m = list[i]!;
     if (!isTargetable(world, m, canHitAir, maxDistFromWall)) continue;
-    found = true;
-    const idx = clamp(Math.floor(((m.x - world.layout.FIELD_LEFT) / fieldW) * bins), 0, bins - 1);
-    const w = threatWeight(world, m);
-    colBuckets[idx] = colBuckets[idx]! + w;
-    colSumX[idx] = colSumX[idx]! + m.x * w;
-    if (m.y > colMaxY[idx]!) colMaxY[idx] = m.y;
-    if (isWallRedlineThreat(world, m)) {
-      colHasRedline[idx] = 1;
-      anyRedline = true;
-    }
+    candMonsters.push(m);
+    if (isWallRedlineThreat(world, m)) anyRedline = true;
   }
-  if (!found) return null;
+  const n = candMonsters.length;
+  if (n === 0) return null;
 
-  let bestIdx = 0;
-  let bestW = -1;
-  let bestY = -1e9;
-  for (let i = 0; i < bins; i++) {
-    if (anyRedline && colHasRedline[i] === 0) continue;
-    const w = colBuckets[i]!;
-    const my = colMaxY[i]!;
-    if (w > bestW || (w === bestW && w > 0 && my > bestY)) {
-      bestW = w;
-      bestY = my;
-      bestIdx = i;
+  let anchorCount = 0;
+  if (anyRedline) {
+    for (let i = 0; i < n; i++) {
+      const m = candMonsters[i]!;
+      if (isWallRedlineThreat(world, m)) {
+        if (i !== anchorCount) {
+          candMonsters[i] = candMonsters[anchorCount]!;
+          candMonsters[anchorCount] = m;
+        }
+        anchorCount++;
+      }
+    }
+  } else {
+    anchorCount = n;
+    if (anchorCount > 48) {
+      for (let i = 0; i < 48; i++) {
+        let bestI = i;
+        let bestY = candMonsters[i]!.y;
+        for (let j = i + 1; j < n; j++) {
+          if (candMonsters[j]!.y > bestY) {
+            bestY = candMonsters[j]!.y;
+            bestI = j;
+          }
+        }
+        if (bestI !== i) {
+          const tmp = candMonsters[i]!;
+          candMonsters[i] = candMonsters[bestI]!;
+          candMonsters[bestI] = tmp;
+        }
+      }
+      anchorCount = 48;
     }
   }
-  return bestW > 0
-    ? colSumX[bestIdx]! / bestW
-    : world.layout.FIELD_LEFT + ((bestIdx + 0.5) / bins) * fieldW;
+
+  const halfW = Math.max(12, columnWidth * 0.5);
+  let bestX = candMonsters[0]!.x;
+  let bestScore = -1;
+  let bestMaxY = -1e9;
+  let bestOwnW = -1;
+
+  for (let i = 0; i < anchorCount; i++) {
+    const c = candMonsters[i]!;
+    const cx = c.x;
+    let score = 0;
+    let maxY = -1e9;
+    let hitsRedline = false;
+
+    for (let j = 0; j < n; j++) {
+      const m = candMonsters[j]!;
+      if (Math.abs(m.x - cx) <= halfW + m.r) {
+        score += threatWeight(world, m);
+        if (m.y > maxY) maxY = m.y;
+        if (isWallRedlineThreat(world, m)) hitsRedline = true;
+      }
+    }
+    if (anyRedline && !hitsRedline) continue;
+
+    const ownW = threatWeight(world, c);
+    if (
+      score > bestScore + 1e-4 ||
+      (Math.abs(score - bestScore) <= 1e-4 &&
+        (ownW > bestOwnW + 1e-4 || (Math.abs(ownW - bestOwnW) <= 1e-4 && maxY > bestMaxY + 0.5)))
+    ) {
+      bestScore = score;
+      bestMaxY = maxY;
+      bestOwnW = ownW;
+      bestX = cx;
+    }
+  }
+
+  return bestX;
 }
 
 export function findRandomTarget(

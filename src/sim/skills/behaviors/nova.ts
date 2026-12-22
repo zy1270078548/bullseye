@@ -18,7 +18,7 @@ const NOVA_Y_SCALE = 0.82;
 export function castNova(world: World, inst: SkillInstance): boolean {
   const s = inst.stats;
   const maxRange = getSkillEffectiveRange(inst);
-  const pt = findDensestPoint(world, false, maxRange);
+  const pt = findDensestPoint(world, false, maxRange, s.radius);
   if (!pt) {
     return false;
   }

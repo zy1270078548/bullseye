@@ -237,7 +237,7 @@ describe('M2-4 Meteor (all 10 talents)', () => {
 
     const center = addDummy(w, 270, 500, 50000);
     center.resist = { fire: 1.5 }; // verifies burning converts meteor element to fire!
-    const edge = addDummy(w, 355, 500, 50000); // outside 30% center (33.6), inside 112+20
+    const edge = addDummy(w, 345, 500, 50000); // outside 30% center (33.6), inside 112+20, within 80px rain spread
 
     w.step(1 / 60);
     inst.cdLeft = 99;

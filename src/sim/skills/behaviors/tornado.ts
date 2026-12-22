@@ -57,7 +57,7 @@ export function spawnTornadoAt(
 }
 
 export function castTornado(world: World, inst: SkillInstance): boolean {
-  const dest = findDensestPoint(world, false, SKILL_RANGES.tornado.baseRange);
+  const dest = findDensestPoint(world, false, SKILL_RANGES.tornado.baseRange, inst.stats.pullRadius);
   if (!dest) return false;
 
   const count = Math.max(1, Math.round(inst.stats.count));
