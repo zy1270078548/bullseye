@@ -13,6 +13,18 @@ const densitySumY = new Float32Array(DENS_COLS * DENS_ROWS);
 const colBuckets = new Float32Array(32);
 const colSumX = new Float32Array(32);
 const colMaxY = new Float32Array(32);
+const colHasRedline = new Uint8Array(32);
+
+/**
+ * Wall redline threshold (px from WALL_Y): whenever any targetable enemy enters this
+ * emergency zone (or is actively chewing on the wall), AoE/column/random skills pivot
+ * immediately to defend the wall instead of chasing distant spawns.
+ */
+export const WALL_REDLINE_DIST = 130;
+
+export function isWallRedlineThreat(world: World, m: Monster): boolean {
+  return m.atWall || world.layout.WALL_Y - m.y <= WALL_REDLINE_DIST;
+}
 
 export function isTargetable(
   world: World,
@@ -36,45 +48,55 @@ function monsterWeight(m: Monster): number {
 }
 
 /**
- * Urgency-adjusted targeting weight: monsters actively chewing on the wall or inside the
- * near-wall danger zone (<180px) receive a strong priority boost so AoE/column/random skills
- * defend the wall instead of ignoring close threats to chase distant spawns.
+ * Smooth monotonic proximity-adjusted weight: closer to the city wall always weighs more
+ * (1.0x near spawn -> ~2.9x at 250px -> ~4.2x at 120px -> 5.5x-6.5x at the wall).
  */
 export function threatWeight(world: World, m: Monster): number {
   const base = monsterWeight(m);
-  const dist = world.layout.WALL_Y - m.y;
-  if (m.atWall || dist <= 75) return base * 3.5;
-  if (dist < 180) {
-    const t = (180 - dist) / 105;
-    return base * (1 + t * 1.4);
-  }
-  return base;
+  const dist = Math.max(0, world.layout.WALL_Y - m.y);
+  const depth = Math.max(1, world.layout.WALL_Y - world.layout.SPAWN_Y);
+  const progress = clamp(1 - dist / depth, 0, 1);
+  const distMul = 1 + 4.5 * Math.pow(progress, 2.2);
+  return m.atWall ? base * 6.5 : base * distMul;
 }
 
 /**
- * Picks a weighted-random target from `candidates` favoring monsters closer to the wall
- * (wall-chewing 4x, near-wall <=180px 2x, mid/far 1x).
+ * Picks a weighted-random target from `candidates`.
+ * Layer 2 (Wall Redline): if any candidate is inside WALL_REDLINE_DIST (<=130px) or chewing
+ * on the wall, selection locks exclusively onto redline threats (weighted by proximity).
+ * Layer 1 (Open Field): otherwise weights all candidates along the smooth threatWeight curve.
  */
 export function pickThreatWeightedMonster(world: World, candidates: readonly Monster[]): Monster | null {
   const n = candidates.length;
   if (n === 0) return null;
   if (n === 1) return candidates[0]!;
 
+  let hasRedline = false;
+  for (let i = 0; i < n; i++) {
+    if (isWallRedlineThreat(world, candidates[i]!)) {
+      hasRedline = true;
+      break;
+    }
+  }
+
   let totalW = 0;
   for (let i = 0; i < n; i++) {
     const m = candidates[i]!;
-    const dist = world.layout.WALL_Y - m.y;
-    totalW += m.atWall || dist <= 90 ? 4 : dist <= 180 ? 2 : 1;
+    if (hasRedline && !isWallRedlineThreat(world, m)) continue;
+    totalW += threatWeight(world, m);
   }
+  if (totalW <= 0) return candidates[0]!;
 
   let r = world.rng.combat.next() * totalW;
+  let lastValid: Monster = candidates[0]!;
   for (let i = 0; i < n; i++) {
     const m = candidates[i]!;
-    const dist = world.layout.WALL_Y - m.y;
-    r -= m.atWall || dist <= 90 ? 4 : dist <= 180 ? 2 : 1;
+    if (hasRedline && !isWallRedlineThreat(world, m)) continue;
+    lastValid = m;
+    r -= threatWeight(world, m);
     if (r <= 0) return m;
   }
-  return candidates[n - 1]!;
+  return lastValid;
 }
 
 /**
@@ -152,14 +174,28 @@ export function findDensestPoint(
   densitySumY.fill(0);
 
   const originY = world.layout.SPAWN_Y;
-  const minY = world.layout.WALL_Y - maxDistFromWall;
+  const baseMinY = world.layout.WALL_Y - maxDistFromWall;
   const list = world.monsters;
+
+  // Wall Redline check: if any targetable monster is within WALL_REDLINE_DIST (130px) of wall,
+  // focus AoE targeting strictly inside the redline defense zone so wall-biters are never ignored.
+  let hasRedline = false;
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i]!;
+    if (!isTargetable(world, m, canHitAir)) continue;
+    if (m.y < baseMinY) continue;
+    if (isWallRedlineThreat(world, m)) {
+      hasRedline = true;
+      break;
+    }
+  }
+  const minY = hasRedline ? Math.max(baseMinY, world.layout.WALL_Y - WALL_REDLINE_DIST) : baseMinY;
   let validCount = 0;
 
   for (let i = 0; i < list.length; i++) {
     const m = list[i]!;
     if (!isTargetable(world, m, canHitAir)) continue;
-    if (m.y < minY) continue;
+    if (m.y < minY && !(hasRedline && m.atWall)) continue;
     validCount++;
 
     const col = clamp(Math.floor(m.x / DENS_CELL), 0, DENS_COLS - 1);
@@ -239,9 +275,11 @@ export function findDensestColumnX(
     colBuckets[i] = 0;
     colSumX[i] = 0;
     colMaxY[i] = -1e9;
+    colHasRedline[i] = 0;
   }
 
   let found = false;
+  let anyRedline = false;
   const list = world.monsters;
   for (let i = 0; i < list.length; i++) {
     const m = list[i]!;
@@ -252,6 +290,10 @@ export function findDensestColumnX(
     colBuckets[idx] = colBuckets[idx]! + w;
     colSumX[idx] = colSumX[idx]! + m.x * w;
     if (m.y > colMaxY[idx]!) colMaxY[idx] = m.y;
+    if (isWallRedlineThreat(world, m)) {
+      colHasRedline[idx] = 1;
+      anyRedline = true;
+    }
   }
   if (!found) return null;
 
@@ -259,6 +301,7 @@ export function findDensestColumnX(
   let bestW = -1;
   let bestY = -1e9;
   for (let i = 0; i < bins; i++) {
+    if (anyRedline && colHasRedline[i] === 0) continue;
     const w = colBuckets[i]!;
     const my = colMaxY[i]!;
     if (w > bestW || (w === bestW && w > 0 && my > bestY)) {

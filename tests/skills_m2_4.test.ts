@@ -104,16 +104,24 @@ describe('M2-4 Pulse Laser (all 10 talents)', () => {
     }
   });
 
-  it('sweeping sweeps horizontally across whole field over 1.8s at 0.5 coef', () => {
+  it('sweeping widens beam x1.5 and sweeps back-and-forth over 2.0s dealing >= stationary damage to whole field', () => {
     const w = createSkillWorld(PULSE_SKILL, ['sweeping']);
-    expect(w.skills[0]!.stats.coef).toBeCloseTo(0.17, 4);
+    expect(w.skills[0]!.stats.coef).toBeCloseTo(0.34, 4);
+    expect(w.skills[0]!.stats.width).toBeCloseTo(26 * 1.5, 4);
     const left = addDummy(w, 70, 500, 5000);
     const right = addDummy(w, 470, 500, 5000);
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
-    stepSec(w, 1.95);
-    expect(left.hp).toBeLessThan(5000);
-    expect(right.hp).toBeLessThan(5000);
+    stepSec(w, 2.15);
+    // 2 passes = 9 + 10 = 19 hits * 34 = 646 (> stationary 612!) on EVERY enemy across the field
+    expect(left.hp).toBe(5000 - 646);
+    expect(right.hp).toBe(5000 - 646);
+
+    // Synergy: sweep + sweeping spawns a counter-sweeping 2nd cross beam!
+    const wCross = createSkillWorld(PULSE_SKILL, ['sweep', 'sweeping']);
+    addDummy(wCross, 270, 500, 5000);
+    wCross.step(1 / 60);
+    expect(wCross.areas.filter((a) => a.kind === 'pulse_beam').length).toBe(2);
   });
 });
 

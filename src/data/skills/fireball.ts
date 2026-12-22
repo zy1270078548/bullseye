@@ -11,7 +11,7 @@ export const FIREBALL_SKILL: SkillDef = {
   unlockStage: 0,
   desc: '向地面敌群最密集处发射火球，命中后猛烈爆炸',
   base: {
-    cd: 2.3,
+    cd: 1.85,
     coef: 1.2,
     explodeRadius: 60,
     explodeCoef: 0.85,

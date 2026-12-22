@@ -12,6 +12,7 @@ import { findDensestColumnX, findRandomTarget } from '../targeting';
 export const AFLAG_PULSE_VULN = 1 << 13;
 export const AFLAG_PULSE_FLASH = 1 << 14;
 export const AFLAG_PULSE_SWEEPING = 1 << 15;
+export const AFLAG_PULSE_SWEEP_BONUS = 1 << 16;
 
 function spawnPulseColumn(
   world: World,
@@ -19,11 +20,13 @@ function spawnPulseColumn(
   x: number,
   delaySec: number,
   sweeping: boolean,
+  reverseSweep = false,
+  isBonusSweep = false,
 ): void {
   if (world.areas.length >= SIM_LIMITS.maxAreas) return;
   const s = inst.stats;
   const hitsTotal = Math.max(1, Math.round(s.hits));
-  const sweepDur = getTalentDef('pulse', 'sweeping')?.params?.sweepDur ?? 1.0;
+  const sweepDur = getTalentDef('pulse', 'sweeping')?.params?.sweepDur ?? 2.0;
   const tickSec = s.tick > 0 ? s.tick : 0.1;
   const dur = sweeping ? sweepDur : Math.max(0.5, hitsTotal * tickSec);
 
@@ -31,12 +34,15 @@ function spawnPulseColumn(
   a.kind = 'pulse_beam';
   a.skillId = 'pulse';
   a.element = 'light';
-  a.x = clamp(x, world.layout.FIELD_LEFT, world.layout.FIELD_RIGHT);
+  const leftEdge = world.layout.FIELD_LEFT + s.width * 0.25;
+  const rightEdge = world.layout.FIELD_RIGHT - s.width * 0.25;
+  a.sweepStartX = reverseSweep ? rightEdge : leftEdge;
+  a.sweepEndX = reverseSweep ? leftEdge : rightEdge;
+  a.x = sweeping ? a.sweepStartX : clamp(x, world.layout.FIELD_LEFT, world.layout.FIELD_RIGHT);
   a.y = world.layout.WALL_Y * 0.5;
-  a.width = s.width;
+  a.width = isBonusSweep ? s.width * 0.78 : s.width;
   a.duration = dur;
   a.tickInterval = dur / hitsTotal;
-  a.tickAcc = a.tickInterval; // fire first hit immediately once active
   a.hitsLeft = hitsTotal;
   a.hitsTotal = hitsTotal;
   a.coef = s.coef;
@@ -44,16 +50,16 @@ function spawnPulseColumn(
   a.canHitAir = true;
   a.auxTimer = delaySec; // wait before activating (for side columns)
   a.auxTimer2 = 0; // flash ray timer
-  a.sweepStartX = world.layout.FIELD_LEFT + s.width * 0.3;
-  a.sweepEndX = world.layout.FIELD_RIGHT - s.width * 0.3;
-  a.vx = a.sweepStartX; // stores prevTickX for gapless sweeping strip
-  a.tickAcc = sweeping ? 0 : a.tickInterval; // sweeping ticks evenly from 0..dur covering full width
+  a.vx = a.sweepStartX; // prevTickX for gapless sweeping strip
+  a.vy = 0; // pass index for back-and-forth sweeping (0 = outbound, 1 = return)
+  a.tickAcc = sweeping ? 0 : a.tickInterval; // fire first hit immediately once active for stationary beam
   a.evolved = inst.evolved;
 
   let flags = 0;
   if (inst.flags.has('pulse.vuln')) flags |= AFLAG_PULSE_VULN;
   if (inst.flags.has('pulse.flash')) flags |= AFLAG_PULSE_FLASH;
   if (sweeping) flags |= AFLAG_PULSE_SWEEPING;
+  if (isBonusSweep) flags |= AFLAG_PULSE_SWEEP_BONUS;
   a.flags = flags;
 }
 
@@ -91,15 +97,19 @@ export function castPulse(world: World, inst: SkillInstance): boolean {
   }
 
   const sweeping = inst.flags.has('pulse.sweeping');
-  spawnPulseColumn(world, inst, sweeping ? world.layout.FIELD_LEFT : colX, 0, sweeping);
+  spawnPulseColumn(world, inst, sweeping ? world.layout.FIELD_LEFT : colX, 0, sweeping, false, false);
 
-  // Sweep talent: 2 additional side columns at ±120 after 0.1s delay
-  if (inst.flags.has('pulse.sweep') && !sweeping) {
+  // Sweep talent: 2 additional side columns at ±120 (stationary) OR counter-sweeping cross beam (sweeping)
+  if (inst.flags.has('pulse.sweep')) {
     const params = getTalentDef('pulse', 'sweep')?.params;
-    const off = params?.sideOffset ?? 120;
     const delay = params?.sideDelay ?? 0.1;
-    spawnPulseColumn(world, inst, colX - off, delay, false);
-    spawnPulseColumn(world, inst, colX + off, delay, false);
+    if (sweeping) {
+      spawnPulseColumn(world, inst, world.layout.FIELD_RIGHT, delay, true, true, true);
+    } else {
+      const off = params?.sideOffset ?? 120;
+      spawnPulseColumn(world, inst, colX - off, delay, false, false, false);
+      spawnPulseColumn(world, inst, colX + off, delay, false, false, false);
+    }
   }
 
   return true;
@@ -112,10 +122,7 @@ export function updatePulseBeam(world: World, a: Area, dt: number): void {
     return;
   }
 
-  if ((a.flags & AFLAG_PULSE_SWEEPING) !== 0) {
-    const frac = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
-    a.x = lerp(a.sweepStartX, a.sweepEndX, frac);
-  }
+  const isSweep = (a.flags & AFLAG_PULSE_SWEEPING) !== 0;
 
   // Flash thin ray every 0.1s (0.2 coef, unaffected by other talents per 03 §6)
   if ((a.flags & AFLAG_PULSE_FLASH) !== 0) {
@@ -156,16 +163,88 @@ export function updatePulseBeam(world: World, a: Area, dt: number): void {
   const vulnPct = vulnParams?.vulnPct ?? 0.15;
   const vulnDur = vulnParams?.vulnDur ?? 3;
 
+  // Sweeping mode: gapless back-and-forth sweep (left->right->left) delivering full multi-tick sear per pass
+  if (isSweep) {
+    const halfW = a.width * 0.5;
+    const sParams = getTalentDef('pulse', 'sweeping')?.params;
+    const bonusScale = (a.flags & AFLAG_PULSE_SWEEP_BONUS) !== 0 ? 0.5 : 1;
+    const searStrip = (x0: number, x1: number, passIdx: number): void => {
+      const passRatio = passIdx === 0 ? (sParams?.pass1Ratio ?? 0.5) : (sParams?.pass2Ratio ?? 0.55);
+      const passTicks = Math.max(2, Math.round(a.hitsTotal * passRatio * bonusScale));
+      const minX = Math.min(x0, x1) - halfW;
+      const maxX = Math.max(x0, x1) + halfW;
+      const hits = world.monsterGrid.queryRect(
+        minX,
+        world.layout.SPAWN_Y - 30,
+        maxX,
+        world.layout.WALL_Y + 20,
+        world.scratchMonstersB,
+        true,
+      );
+      const snap: Monster[] = [];
+      for (let i = 0; i < hits.length; i++) {
+        const m = hits[i]!;
+        if (m.alive && !a.hitIds.has(m.id)) {
+          a.hitIds.add(m.id);
+          snap.push(m);
+        }
+      }
+      for (let i = 0; i < snap.length; i++) {
+        const m = snap[i]!;
+        if (!m.alive) continue;
+        for (let t = 0; t < passTicks && m.alive; t++) {
+          const res = applyDamage(world, m, {
+            skillId: 'pulse',
+            source: 'pulse.sweep',
+            element: 'light',
+            delivery: 'instant',
+            canHitAir: true,
+            isDot: false,
+            isPrimary: true,
+            coef: a.coef,
+            skillAmp: a.skillAmp,
+            depth: a.depth,
+          });
+          if (res.hit && m.alive && hasVuln) {
+            applyVuln(m, 'pulse.vuln', vulnPct, vulnDur);
+          }
+        }
+      }
+    };
+
+    const rawFrac = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
+    let prevX = a.vx;
+    if (rawFrac < 0.5) {
+      a.x = lerp(a.sweepStartX, a.sweepEndX, rawFrac * 2);
+      searStrip(prevX, a.x, 0);
+    } else {
+      if (a.vy === 0) {
+        // Finish the tail end of Pass 0 right up to sweepEndX before flipping to Pass 1
+        searStrip(prevX, a.sweepEndX, 0);
+        a.vy = 1;
+        a.hitIds.clear();
+        prevX = a.sweepEndX;
+      }
+      a.x = lerp(a.sweepEndX, a.sweepStartX, (rawFrac - 0.5) * 2);
+      searStrip(prevX, a.x, 1);
+    }
+    a.vx = a.x;
+
+    if (a.age >= a.duration) {
+      searStrip(a.vx, a.sweepStartX, 1);
+      a.alive = false;
+    }
+    return;
+  }
+
   a.tickAcc += dt;
   while (a.hitsLeft > 0 && a.tickAcc >= a.tickInterval - 1e-6) {
     a.tickAcc = Math.max(0, a.tickAcc - a.tickInterval);
     a.hitsLeft--;
 
     const halfW = a.width * 0.5;
-    const isSweep = (a.flags & AFLAG_PULSE_SWEEPING) !== 0;
-    const minX = isSweep ? Math.min(a.vx, a.x) - halfW : a.x - halfW;
-    const maxX = isSweep ? Math.max(a.vx, a.x) + halfW : a.x + halfW;
-    if (isSweep) a.vx = a.x;
+    const minX = a.x - halfW;
+    const maxX = a.x + halfW;
 
     const hits = world.monsterGrid.queryRect(
       minX,

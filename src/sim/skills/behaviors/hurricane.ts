@@ -7,7 +7,7 @@ import type { Monster, Projectile } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { applyHardCC, applyKnockback, applyPull, applySlow } from '../../systems/statusSystem';
-import { isTargetable, threatWeight } from '../targeting';
+import { isTargetable, isWallRedlineThreat, threatWeight } from '../targeting';
 import { spawnTornadoAt } from './tornado';
 
 export const PFLAG_HURRICANE_GATHER = 1 << 17;
@@ -43,11 +43,13 @@ function findBestHurricaneRayAngle(
   const n = cands.length;
   if (n === 0) return null;
 
-  // Ensure near-wall threats are always evaluated first even when >32 monsters are on screen
+  // Ensure near-wall & redline threats are always evaluated first even when >32 monsters exist
   let nearCount = 0;
+  let anyRedline = false;
   const nearWallY = world.layout.WALL_Y - 220;
   for (let i = 0; i < n; i++) {
     const m = cands[i]!;
+    if (isWallRedlineThreat(world, m)) anyRedline = true;
     if (m.atWall || m.y >= nearWallY) {
       if (i !== nearCount) {
         cands[i] = cands[nearCount]!;
@@ -65,6 +67,7 @@ function findBestHurricaneRayAngle(
 
   for (let i = 0; i < sampleCap; i++) {
     const c = cands[i]!;
+    if (anyRedline && !isWallRedlineThreat(world, c)) continue;
     const cx = c.defId === 'bat' ? c.baseX : c.x;
     const dx = cx - ox;
     const dy = c.y - oy;
@@ -77,6 +80,7 @@ function findBestHurricaneRayAngle(
     let perpSum = 0;
     let sumX = 0;
     let sumY = 0;
+    let hitsRedline = false;
     for (let j = 0; j < n; j++) {
       const m = cands[j]!;
       const mxPos = m.defId === 'bat' ? m.baseX : m.x;
@@ -86,6 +90,7 @@ function findBestHurricaneRayAngle(
       if (proj < 0) continue;
       const perp = Math.abs(mx * -uy + my * ux);
       if (perp <= hitR + m.r) {
+        if (isWallRedlineThreat(world, m)) hitsRedline = true;
         const w = threatWeight(world, m);
         score += w;
         perpSum += perp;
@@ -93,6 +98,7 @@ function findBestHurricaneRayAngle(
         sumY += m.y * w;
       }
     }
+    if (anyRedline && !hitsRedline) continue;
 
     if (
       score > bestScore ||

@@ -8,7 +8,11 @@ import { castHurricane } from '../src/sim/skills/behaviors/hurricane';
 import { castLog } from '../src/sim/skills/behaviors/log';
 import { castMissile } from '../src/sim/skills/behaviors/missile';
 import { castTornado } from '../src/sim/skills/behaviors/tornado';
-import { findDensestColumnX, findDensestPoint } from '../src/sim/skills/targeting';
+import {
+  findDensestColumnX,
+  findDensestPoint,
+  pickThreatWeightedMonster,
+} from '../src/sim/skills/targeting';
 import { applyDamage } from '../src/sim/systems/damageSystem';
 import { spawnMonster } from '../src/sim/systems/spawnSystem';
 
@@ -124,24 +128,26 @@ describe('Skill Attack Ranges & Debug Cheats (Monster God Mode, Solo Evolution, 
     }
   });
 
-  it('prioritizes wall-chewing monsters over small distant clusters across AoE, column, hurricane, log, missile, and tornado', () => {
+  it('prioritizes wall-chewing monsters over large distant clusters (10 far mobs) across AoE, column, random, hurricane, log, missile, and tornado', () => {
     const w = createBattleWorld(
       { seed: 21, bare: true },
       { updateWave: undefined, updateSpawn: undefined, updateSkills: undefined },
     );
     w.player.critRate = 0;
 
-    // 1 lone monster chewing on the left side of the wall vs 2 distant monsters on the right
+    // 1 lone monster inside wall redline on the left vs 10 tightly stacked distant monsters on the right
     const wallBiter = spawnMonster(w, 'slime', 110, w.layout.WALL_Y - 6, { hpOverride: 5000 });
     wallBiter.baseSpeed = 0;
     wallBiter.atWall = true;
-    const far1 = spawnMonster(w, 'slime', 430, w.layout.WALL_Y - 400, { hpOverride: 5000 });
-    const far2 = spawnMonster(w, 'slime', 445, w.layout.WALL_Y - 400, { hpOverride: 5000 });
-    far1.baseSpeed = 0;
-    far2.baseSpeed = 0;
+    for (let i = 0; i < 10; i++) {
+      const far = spawnMonster(w, 'slime', 420 + (i % 3) * 14, w.layout.WALL_Y - 400 + Math.floor(i / 3) * 14, {
+        hpOverride: 5000,
+      });
+      far.baseSpeed = 0;
+    }
     w.monsterGrid.rebuild(w.monsters);
 
-    // 1. Densest point & column MUST lock onto the wall biter rather than the 2 distant slimes
+    // 1. Densest point, column, AND weighted random (Thunder/Chain) MUST lock onto the redline wall-biter even vs 10 distant mobs!
     const pt = findDensestPoint(w, false, 560);
     expect(pt).not.toBeNull();
     expect(Math.abs(pt!.x - 110)).toBeLessThan(30);
@@ -150,6 +156,10 @@ describe('Skill Attack Ranges & Debug Cheats (Monster God Mode, Solo Evolution, 
     const colX = findDensestColumnX(w, true, 60, 560);
     expect(colX).not.toBeNull();
     expect(Math.abs(colX! - 110)).toBeLessThan(35);
+
+    for (let k = 0; k < 20; k++) {
+      expect(pickThreatWeightedMonster(w, w.monsters)?.id).toBe(wallBiter.id);
+    }
 
     // 2. Hurricane ray aims at and hits the wall biter
     const hur = w.learnSkill(getSkillDef('hurricane')!, 0)!;

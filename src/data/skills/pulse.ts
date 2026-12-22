@@ -122,10 +122,10 @@ export const PULSE_SKILL: SkillDef = {
       kind: 'normal',
       maxStacks: 1,
       excludes: ['evo_wave'],
-      effects: [{ stat: 'coef', op: 'mul', value: 0.5 }],
+      effects: [{ stat: 'width', op: 'mul', value: 1.5 }],
       flags: ['pulse.sweeping'],
-      params: { sweepDur: 1.8 },
-      descTpl: '光柱改为在 {sweepDur} 秒内从左到右横扫全战场，单跳伤害变为 {coefMulPct}%',
+      params: { sweepDur: 2.0, pass1Ratio: 0.5, pass2Ratio: 0.55 },
+      descTpl: '光柱宽度 ×{widthMul}，在 {sweepDur} 秒内往返横扫全战场（左→右→左），双趟合计造成 105% 满额灼烧伤害',
     },
   ],
   recommended: [
