@@ -423,8 +423,8 @@ function drawTornadoFunnel(
     // Towering ~2x vertical cylinder sizing anchored firmly on the ground swirling collar
     const isMini = (a.flags & AFLAG_TORNADO_IS_MINI) !== 0;
     const size = isMini
-      ? Math.round(clamp(a.r * 4.4, 118, 185))
-      : Math.round(clamp(a.r * (isFire || isEvo ? 5.8 : 5.2), 235, 360));
+      ? Math.round(clamp(a.r * 4.4, 96, 185))
+      : Math.round(clamp(a.r * (isFire || isEvo ? 5.8 : 5.2), 185, 360));
     const swayX = Math.round(Math.sin(time * 7.5 + a.id) * 4.5);
     const lean = Math.sin(time * 6.5 + a.id * 1.3) * 0.04;
     // Normal uses 2 dedicated animated frames; Evo & Fire use brisk horizontal flip for lively spin

@@ -180,7 +180,7 @@ describe('M2-2 Grenade (all 8 talents)', () => {
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     stepSec(w, 0.7);
-    expect(boss.hp).toBe(5000 - 220);
+    expect(boss.hp).toBe(5000 - 185);
     expect(boss.y).toBeLessThan(500);
   });
 
@@ -195,7 +195,7 @@ describe('M2-2 Grenade (all 8 talents)', () => {
     stepSec(w, 0.9);
     expect(casts).toBe(2);
     expect(d.stunT).toBeGreaterThan(0);
-    expect(d.hp).toBe(5000 - Math.round(220 * 1.4) * 2);
+    expect(d.hp).toBe(5000 - Math.round(185 * 1.4) * 2);
   });
 
   it('bounce hops forward 80px and detonates a second time at 60% damage and 80% radius', () => {
@@ -210,8 +210,8 @@ describe('M2-2 Grenade (all 8 talents)', () => {
     w.events.on('explosion', () => explosions++);
     stepSec(w, 1.1);
     expect(explosions).toBe(2);
-    // back hit by 2nd explosion (220 * 0.6 = 132)
-    expect(back.hp).toBeLessThanOrEqual(5000 - 132);
+    // back hit by 2nd explosion (185 * 0.6 = 111)
+    expect(back.hp).toBeLessThanOrEqual(5000 - 111);
   });
 
   it('doom adds +100% dmgPct and emits 6 shrapnel pieces on explosion', () => {

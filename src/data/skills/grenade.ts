@@ -11,8 +11,8 @@ export const GRENADE_SKILL: SkillDef = {
   unlockStage: 1,
   desc: '抛物线投掷高爆手雷（不可被拦截），范围轰炸并击退地面敌人',
   base: {
-    cd: 2.75,
-    coef: 2.2,
+    cd: 3.3,
+    coef: 1.85,
     explodeRadius: 70,
     knockback: 40,
     duration: 0.55,

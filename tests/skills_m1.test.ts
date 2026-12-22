@@ -208,23 +208,23 @@ describe('M1-4 Arcane Missile (all 12 talents)', () => {
 });
 
 describe('M1-4 Fireball (all 12 talents)', () => {
-  it('base fireball hits densest ground target with direct (1.6) + explosion (1.0) and splashes neighbors', () => {
+  it('base fireball hits densest ground target with direct (1.2) + explosion (0.85) and splashes neighbors', () => {
     const w = createTestWorld(FIREBALL_SKILL);
     const m1 = addDummy(w, 270, 520, 5000);
     const m2 = addDummy(w, 315, 520, 5000); // inside explodeRadius 60
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     stepSeconds(w, 1.2);
-    expect(m1.hp).toBe(5000 - 260); // 160 direct + 100 explosion
-    expect(m2.hp).toBe(5000 - 100);
+    expect(m1.hp).toBe(5000 - 205); // 120 direct + 85 explosion
+    expect(m2.hp).toBe(5000 - 85);
   });
 
   it('multicast & multicast2 queue 1 and 2 extra fireball casts', () => {
     const w = createTestWorld(FIREBALL_SKILL, ['multicast', 'multicast2']);
     const d = addDummy(w, 270, 520, 5000);
     stepSeconds(w, 1.4);
-    // 3 fireballs * 260 = 780
-    expect(d.hp).toBe(5000 - 780);
+    // 3 fireballs * 205 = 615
+    expect(d.hp).toBe(5000 - 615);
   });
 
   it('blast expands radius x1.4 and burst boosts explosion coef x1.6', () => {
@@ -236,8 +236,8 @@ describe('M1-4 Fireball (all 12 talents)', () => {
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     stepSeconds(w, 1.2);
-    expect(m1.hp).toBe(5000 - 320); // 160 direct + 160 burst
-    expect(m2.hp).toBe(5000 - 160);
+    expect(m1.hp).toBe(5000 - 256); // 120 direct + 136 burst (85 * 1.6)
+    expect(m2.hp).toBe(5000 - 136);
   });
 
   it('impact boosts direct coef x1.5 and knocks back target', () => {
@@ -246,7 +246,7 @@ describe('M1-4 Fireball (all 12 talents)', () => {
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     stepSeconds(w, 1.0);
-    expect(d.hp).toBe(5000 - 340); // 240 direct + 100 explosion
+    expect(d.hp).toBe(5000 - 265); // 180 direct + 85 explosion
     expect(d.y).toBeLessThan(520);
   });
 
@@ -275,8 +275,8 @@ describe('M1-4 Fireball (all 12 talents)', () => {
     w.skills[0]!.cdLeft = 99;
     stepSeconds(w, 1.0);
     expect(victim.alive).toBe(false);
-    // neighbor takes fireball explosion (100) + spread explosion (60) + burn!
-    expect(neighbor.hp).toBeLessThanOrEqual(5000 - 160);
+    // neighbor takes fireball explosion (85) + spread explosion (60) + burn!
+    expect(neighbor.hp).toBeLessThanOrEqual(5000 - 145);
     expect(neighbor.burnT).toBeGreaterThan(0);
   });
 
@@ -301,8 +301,8 @@ describe('M1-4 Fireball (all 12 talents)', () => {
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     stepSeconds(w, 1.0);
-    // (160 + 100) * 1.4 = 224 + 140 = 364
-    expect(d.hp).toBe(5000 - 364);
+    // (120 + 85) * 1.4 = 168 + 119 = 287
+    expect(d.hp).toBe(5000 - 287);
   });
 
   it('evo_pyro pierces +2, explodes on EVERY hit, stuns 0.5s, and penetrate adds +2 more pierce', () => {
@@ -342,8 +342,8 @@ describe('M1-4 Ice Shard (all 11 talents)', () => {
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     stepSeconds(w, 0.9);
-    expect(m1.hp).toBe(5000 - 120);
-    expect(m2.hp).toBe(5000 - 120);
+    expect(m1.hp).toBe(5000 - 95);
+    expect(m2.hp).toBe(5000 - 95);
     expect(m3.hp).toBe(5000); // pierce 1 exhausted on m2
     expect(m1.slowPct).toBeCloseTo(0.3, 4);
     expect(m1.slowT).toBeGreaterThan(1.0);
@@ -352,14 +352,14 @@ describe('M1-4 Ice Shard (all 11 talents)', () => {
     const wAir = createTestWorld(ICE_SKILL);
     const bat = addDummy(wAir, 300, 660, 1000, { flying: true });
     stepSeconds(wAir, 0.35);
-    expect(bat.hp).toBe(1000 - 120);
+    expect(bat.hp).toBe(1000 - 95);
   });
 
   it('multicast & multicast2 fire 1 and 2 extra delayed casts', () => {
     const w = createTestWorld(ICE_SKILL, ['multicast', 'multicast2']);
     const d = addDummy(w, 300, 520, 5000);
     stepSeconds(w, 0.8);
-    expect(d.hp).toBe(5000 - 360);
+    expect(d.hp).toBe(5000 - 285);
   });
 
   it('volley launches 3 shards in fan at 0.8 coef', () => {
@@ -367,7 +367,7 @@ describe('M1-4 Ice Shard (all 11 talents)', () => {
     addDummy(w, 300, 520, 5000);
     w.step(1 / 60);
     expect(w.projectiles.length).toBe(3);
-    expect(w.projectiles[0]!.coef).toBeCloseTo(1.2 * 0.8, 4);
+    expect(w.projectiles[0]!.coef).toBeCloseTo(0.95 * 0.8, 4);
   });
 
   it('pierce adds +2 pierce per stack', () => {
@@ -380,10 +380,10 @@ describe('M1-4 Ice Shard (all 11 talents)', () => {
     w.skills[0]!.cdLeft = 99;
     stepSeconds(w, 1.0);
     // base pierce 1 + 2 = 3 -> hits all 4 targets
-    expect(m1.hp).toBe(4880);
-    expect(m2.hp).toBe(4880);
-    expect(m3.hp).toBe(4880);
-    expect(m4.hp).toBe(4880);
+    expect(m1.hp).toBe(4905);
+    expect(m2.hp).toBe(4905);
+    expect(m3.hp).toBe(4905);
+    expect(m4.hp).toBe(4905);
   });
 
   it('frost freezes target for 0.8s', () => {
@@ -401,8 +401,8 @@ describe('M1-4 Ice Shard (all 11 talents)', () => {
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     stepSeconds(w, 0.6);
-    // 120 * 1.4 = 168
-    expect(d.hp).toBe(5000 - 168);
+    // 95 * 1.4 = 133
+    expect(d.hp).toBe(5000 - 133);
   });
 
   it('heavy scales size x1.5, coef x1.5, speed x0.8, and knocks back 30', () => {
@@ -414,7 +414,8 @@ describe('M1-4 Ice Shard (all 11 talents)', () => {
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     stepSeconds(w, 0.7);
-    expect(d.hp).toBe(5000 - 180);
+    // 100 * 0.95 * 1.5 = 142.49999999999997 -> Math.round = 142
+    expect(d.hp).toBe(5000 - 142);
     expect(d.y).toBeLessThan(540);
   });
 
@@ -427,7 +428,7 @@ describe('M1-4 Ice Shard (all 11 talents)', () => {
     w.skills[0]!.cdLeft = 99;
     stepSeconds(w, 0.6);
     expect(frozen.y).toBeLessThan(540);
-    expect(frozen.hp).toBe(5000 - 170); // 120 direct + 50 burst
+    expect(frozen.hp).toBe(5000 - 145); // 95 direct + 50 burst
     expect(neighbor.hp).toBe(5000 - 50);
   });
 
@@ -438,8 +439,8 @@ describe('M1-4 Ice Shard (all 11 talents)', () => {
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     stepSeconds(w, 0.6);
-    // 120 * 1.5 = 180
-    expect(slowed.hp).toBe(5000 - 180);
+    // round(95 * 1.5) = 143
+    expect(slowed.hp).toBe(5000 - 143);
   });
 
   it('split spawns 3 small ice shards in a 60 deg fan when primary ice expires', () => {

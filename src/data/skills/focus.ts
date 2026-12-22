@@ -11,8 +11,8 @@ export const FOCUS_SKILL: SkillDef = {
   unlockStage: 4,
   desc: '持续引导的聚能光束，目标死亡自动切换，可对空，光束结束后开始冷却',
   base: {
-    cd: 3.92,
-    coef: 0.28,
+    cd: 5.1,
+    coef: 0.22,
     hits: 20,
     tick: 0.1,
     duration: 2.0,

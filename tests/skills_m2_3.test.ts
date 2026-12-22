@@ -129,9 +129,9 @@ describe('M2-3 Frost Nova (all 10 talents)', () => {
 });
 
 describe('M2-3 Tornado (all 10 talents)', () => {
-  it('base tornado spawns in densest area within 400 of wall, ticks wind dmg, pulls normal but NOT elite/boss', () => {
+  it('base tornado spawns in densest area within 320 of wall, ticks wind dmg, pulls normal but NOT elite/boss', () => {
     const w = createSkillWorld(TORNADO_SKILL);
-    const norm = addDummy(w, 220, w.layout.WALL_Y - 180, 5000);
+    const norm = addDummy(w, 255, w.layout.WALL_Y - 145, 5000);
     const boss = addDummy(w, 330, w.layout.WALL_Y - 180, 50000);
     boss.rank = 'boss';
     w.step(1 / 60);
@@ -140,7 +140,7 @@ describe('M2-3 Tornado (all 10 talents)', () => {
 
     const normX0 = norm.x;
     const bossX0 = boss.x;
-    stepSec(w, 0.4);
+    stepSec(w, 0.28);
     expect(norm.x).not.toBe(normX0); // pulled!
     expect(boss.x).toBe(bossX0); // boss immune to pull
     expect(boss.hp).toBeLessThan(50000); // still takes wind cutting damage
@@ -202,8 +202,8 @@ describe('M2-3 Hurricane (all 10 talents)', () => {
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     stepSec(w, 1.5);
-    expect(m1.hp).toBe(5000 - 120);
-    expect(m2.hp).toBe(5000 - 120);
+    expect(m1.hp).toBe(5000 - 95);
+    expect(m2.hp).toBe(5000 - 95);
     expect(m1.y).toBeLessThan(560);
 
     // Regression: off-center near-wall cluster on far-left lane (x=90, y=620) must be aimed directly and hit!
@@ -212,7 +212,7 @@ describe('M2-3 Hurricane (all 10 talents)', () => {
     wSide.step(1 / 60);
     wSide.skills[0]!.cdLeft = 99;
     stepSec(wSide, 1.2);
-    expect(leftNear.hp).toBe(5000 - 120);
+    expect(leftNear.hp).toBe(5000 - 95);
   });
 
   it('multicast, gather (mini tornado), pierce, vacuum, collapse (stun), turbulence (cap 6), drag, assault, amp, evo_gale', () => {

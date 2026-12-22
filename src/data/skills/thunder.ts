@@ -11,8 +11,8 @@ export const THUNDER_SKILL: SkillDef = {
   unlockStage: 0,
   desc: '从天劈落高伤落雷，非弹道可对空，附带麻痹',
   base: {
-    cd: 1.82,
-    coef: 2.0,
+    cd: 2.3,
+    coef: 1.65,
     count: 1,
     paralyze: 0.5,
     duration: 0.1,

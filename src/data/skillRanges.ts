@@ -95,7 +95,7 @@ export const SKILL_RANGES: Readonly<Record<SkillId, SkillRangeDef>> = {
     color: '#4d7c0f',
   },
   tornado: {
-    baseRange: 400,
+    baseRange: 320,
     minRange: 240,
     shape: 'arc',
     tierLabel: '中近控场',

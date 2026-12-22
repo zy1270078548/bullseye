@@ -33,14 +33,14 @@ function stepSec(w: World, sec: number): void {
 }
 
 describe('M2-1 Thunder (all 13 talents)', () => {
-  it('base thunder hits flying/ground after 0.1s delay for 2.0 coef and paralyzes 0.5s', () => {
+  it('base thunder hits flying/ground after 0.1s delay for 1.65 coef and paralyzes 0.5s', () => {
     const w = createSkillWorld(THUNDER_SKILL);
     const bat = addDummy(w, 270, 400, 1000, true);
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     expect(bat.hp).toBe(1000); // 0.1s pre-flash delay
     stepSec(w, 0.12);
-    expect(bat.hp).toBe(800);
+    expect(bat.hp).toBe(835);
     expect(bat.paralyzeT).toBeGreaterThan(0.35);
   });
 
@@ -52,9 +52,9 @@ describe('M2-1 Thunder (all 13 talents)', () => {
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     stepSec(w, 0.15);
-    expect(m1.hp).toBe(4800);
-    expect(m2.hp).toBe(4800);
-    expect(m3.hp).toBe(4800);
+    expect(m1.hp).toBe(4835);
+    expect(m2.hp).toBe(4835);
+    expect(m3.hp).toBe(4835);
   });
 
   it('cdr reduces cooldown x0.8, amp adds +40% dmgPct, and paraExt adds +0.5s paralyze', () => {
@@ -64,7 +64,7 @@ describe('M2-1 Thunder (all 13 talents)', () => {
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
     stepSec(w, 0.12);
-    expect(m.hp).toBe(5000 - 280); // 200 * 1.4
+    expect(m.hp).toBe(5000 - 231); // 165 * 1.4
     expect(m.paralyzeT).toBeGreaterThan(0.85);
   });
 
@@ -79,7 +79,7 @@ describe('M2-1 Thunder (all 13 talents)', () => {
     w.skills[0]!.cdLeft = 99;
     stepSec(w, 0.15);
     const stormDmg = Math.round(100 * 0.6 * 1.8); // 108
-    expect(primary.hp + neighbor.hp).toBe(10000 - 200 - stormDmg * 2);
+    expect(primary.hp + neighbor.hp).toBe(10000 - 165 - stormDmg * 2);
     expect(neighbor.paralyzeT).toBeGreaterThan(0.15);
   });
 
@@ -92,8 +92,8 @@ describe('M2-1 Thunder (all 13 talents)', () => {
     w.skills[0]!.cdLeft = 99;
     stepSec(w, 0.15);
     expect(norm.hp).toBe(5000);
-    // 200 * (1 + 0.6) = 320
-    expect(elite.hp).toBe(5000 - 320);
+    // 165 * (1 + 0.6) = 264
+    expect(elite.hp).toBe(5000 - 264);
   });
 
   it('sanction boosts direct +100% and triggers 1 non-recursive follow-up bolt on kill within 120', () => {
@@ -166,10 +166,10 @@ describe('M2-1 Thunder (all 13 talents)', () => {
     w.skills[0]!.cdLeft = 99;
     stepSec(w, 0.15);
     expect(sawFlash).toBe(true);
-    // All 3 struck simultaneously! Direct skillAmp = 1.4 + 0.6 + 1.0 + 2.0 = 5.0 -> 200 * 5 = 1000
-    expect(boss.hp).toBe(50000 - 1000);
-    expect(m1.hp).toBe(50000 - 1000);
-    expect(m2.hp).toBe(50000 - 1000);
+    // All 3 struck simultaneously! Direct skillAmp = 1.4 + 0.6 + 1.0 + 2.0 = 5.0 -> 165 * 5 = 825
+    expect(boss.hp).toBe(50000 - 825);
+    expect(m1.hp).toBe(50000 - 825);
+    expect(m2.hp).toBe(50000 - 825);
   });
 });
 
