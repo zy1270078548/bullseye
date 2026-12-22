@@ -11,7 +11,7 @@ export const BALL_SKILL: SkillDef = {
   unlockStage: 3,
   desc: '放出高速球状闪电在战场四壁来回弹射巡场，持续电击范围空地目标并附带麻痹',
   base: {
-    cd: 4.62,
+    cd: 9.24,
     coef: 0.32,
     count: 1,
     duration: 12,

@@ -174,17 +174,17 @@ describe('M2-1 Thunder (all 13 talents)', () => {
 });
 
 describe('M2-1 Chain Lightning (all 10 talents)', () => {
-  it('base chain bounces up to 4 times (5 hits) with 0.9 decay, paralyzes, and builds progressive segments', () => {
+  it('base chain bounces up to 5 times (6 hits) with 0.9 decay, paralyzes, and builds progressive segments', () => {
     const w = createSkillWorld(CHAIN_SKILL);
-    const dummies = [0, 1, 2, 3, 4].map((i) => addDummy(w, 120 + i * 70, 400, 5000));
+    const dummies = [0, 1, 2, 3, 4, 5].map((i) => addDummy(w, 90 + i * 70, 400, 5000));
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
 
     const arc = w.areas.find((a) => a.kind === 'chain_arc');
     expect(arc).toBeDefined();
-    expect(arc!.segments.length).toBe(5);
+    expect(arc!.segments.length).toBe(6);
     // Segments reveal progressively over 0.2s
-    expect(arc!.segments[4]!.revealAt).toBeGreaterThan(arc!.segments[0]!.revealAt);
+    expect(arc!.segments[5]!.revealAt).toBeGreaterThan(arc!.segments[0]!.revealAt);
     expect(dummies.every((d) => d.hp < 5000 && d.paralyzeT > 0)).toBe(true);
   });
 
@@ -204,16 +204,16 @@ describe('M2-1 Chain Lightning (all 10 talents)', () => {
     const d = addDummy(w, 270, 400, 5000);
     applyHardCC(w, d, 'paralyze', 2.0);
     w.step(1 / 60);
-    // 150 * 1.5 = 225
-    expect(d.hp).toBe(5000 - 225);
+    // 240 * 1.5 = 360
+    expect(d.hp).toBe(5000 - 360);
   });
 
   it('ion & ionAmp trigger explosion around each bounce hit', () => {
     const w = createSkillWorld(CHAIN_SKILL, ['highVolt', 'ion', 'ionAmp']);
     const d = addDummy(w, 270, 400, 5000);
     w.step(1 / 60);
-    // 150 primary + round(100 * 0.4 * 2.0 = 80) ion = 230
-    expect(d.hp).toBe(5000 - 230);
+    // 240 primary + round(100 * 0.4 * 2.0 = 80) ion = 320
+    expect(d.hp).toBe(5000 - 320);
   });
 
   it('sympathy zaps random enemy within 500 when paralyzed target is damaged, obeying 0.5s internal CD', () => {
@@ -297,7 +297,7 @@ describe('M2-1 Chain Lightning (all 10 talents)', () => {
     const w = createSkillWorld(CHAIN_SKILL, ['cross', 'extend', 'evo_storm'], 3);
     expect(w.skills[0]!.evolved).toBe(true);
     expect(w.skills[0]!.stats.count).toBe(3); // 1 + 1 cross + 1 evo
-    expect(w.skills[0]!.stats.bounces).toBe(8); // 4 + 2 extend + 2 evo
+    expect(w.skills[0]!.stats.bounces).toBe(9); // 5 + 2 extend + 2 evo
 
     for (let i = 0; i < 10; i++) {
       addDummy(w, 100 + (i % 5) * 85, 340 + Math.floor(i / 5) * 90, 50000);

@@ -64,7 +64,7 @@ export function drawTopAreasLayer(
     } else if (a.kind === 'tornado') {
       drawTornadoFunnel(ctx, a, time, hasFlameTornado);
     } else if (a.kind === 'pulse_beam') {
-      drawPulseBeam(ctx, a, world);
+      drawPulseBeam(ctx, a, world, time);
     } else if (a.kind === 'pulse_wave') {
       drawPulseWave(ctx, a, world);
     } else if (a.kind === 'focus_beam') {
@@ -619,23 +619,45 @@ function drawFallingMeteor(ctx: CanvasRenderingContext2D, a: Area): void {
   ctx.restore();
 }
 
-function drawPulseBeam(ctx: CanvasRenderingContext2D, a: Area, world: WorldReadonlyView): void {
-  const fade = Math.min(1, (a.duration - a.age) / 0.15);
+function drawPulseBeam(
+  ctx: CanvasRenderingContext2D,
+  a: Area,
+  world: WorldReadonlyView,
+  time: number,
+): void {
+  const fadeIn = Math.min(1, a.age / 0.08);
+  const fadeOut = Math.min(1, (a.duration - a.age) / 0.18);
+  const fade = clamp(Math.min(fadeIn, fadeOut), 0, 1);
+  const pulse = 1 + Math.sin(time * 48 + a.id) * 0.08;
   const topY = world.layout.SPAWN_Y - 20;
   const botY = world.layout.WALL_Y;
-  const halfW = a.width * 0.5;
+  const w = a.width * pulse;
+  const halfW = w * 0.5;
+  const glowPad = Math.max(4, Math.round(w * 0.22));
   const h = botY - topY;
 
   ctx.save();
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.94;
-  ctx.fillStyle = 'rgba(245, 158, 11, 0.36)';
-  ctx.fillRect(a.x - halfW - 6, topY, a.width + 12, h);
+  ctx.globalAlpha = fade * 0.95;
+  ctx.fillStyle = 'rgba(245, 158, 11, 0.32)';
+  ctx.fillRect(a.x - halfW - glowPad, topY, w + glowPad * 2, h);
   ctx.fillStyle = '#f59e0b';
-  ctx.fillRect(a.x - halfW, topY, a.width, h);
+  ctx.fillRect(a.x - halfW, topY, w, h);
   ctx.fillStyle = '#fde047';
-  ctx.fillRect(a.x - halfW * 0.65, topY, a.width * 0.65, h);
+  ctx.fillRect(a.x - halfW * 0.62, topY, w * 0.62, h);
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(a.x - halfW * 0.28, topY, a.width * 0.28, h);
+  ctx.fillRect(a.x - halfW * 0.28, topY, w * 0.28, h);
+
+  // High-energy emitter muzzle flare anchored cleanly at the wall crest
+  ctx.globalCompositeOperation = 'lighter';
+  const muzzleR = Math.max(14, w * 0.85);
+  const g = ctx.createRadialGradient(a.x, botY, 2, a.x, botY, muzzleR);
+  g.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+  g.addColorStop(0.42, 'rgba(253, 224, 71, 0.72)');
+  g.addColorStop(1, 'rgba(245, 158, 11, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(a.x, botY, muzzleR, 0, TAU);
+  ctx.fill();
   ctx.restore();
 }
 

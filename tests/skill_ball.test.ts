@@ -270,8 +270,8 @@ describe('Ball Lightning (闪电球) — Complete Behavior & Evolution Tests', (
     expect(inst.cdLeft).toBeGreaterThan(inst.finalCd - 1.0);
     expect(castCount).toBe(1);
 
-    // Step through remaining cooldown (~4.62s) -> cleanly casts 2nd time!
-    for (let i = 0; i < 300; i++) w.step(1 / 60);
+    // Step through remaining cooldown (~9.24s) -> cleanly casts 2nd time!
+    for (let i = 0; i < 600; i++) w.step(1 / 60);
     expect(castCount).toBe(2);
     expect(inst.channeling).toBe(true);
   });

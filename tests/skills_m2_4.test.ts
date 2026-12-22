@@ -35,16 +35,18 @@ function stepSec(w: World, sec: number): void {
 }
 
 describe('M2-4 Pulse Laser (all 10 talents)', () => {
-  it('base pulse laser hits air & ground enemies in column 5 times over 0.5s', () => {
+  it('base pulse laser hits air & ground enemies in column 18 times over 1.8s', () => {
     const w = createSkillWorld(PULSE_SKILL);
     const ground = addDummy(w, 270, 500, 5000, false);
-    const bat = addDummy(w, 270, 320, 5000, true);
+    const drake = spawnMonster(w, 'drake', 270, 320, { hpOverride: 5000 });
+    drake.baseSpeed = 0;
+    w.monsterGrid.rebuild(w.monsters);
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
-    stepSec(w, 0.6);
-    // 5 hits * 35 dmg = 175
-    expect(ground.hp).toBe(5000 - 175);
-    expect(bat.hp).toBe(5000 - 175);
+    stepSec(w, 2.0);
+    // 18 hits * 34 dmg = 612
+    expect(ground.hp).toBe(5000 - 612);
+    expect(drake.hp).toBe(5000 - 612);
   });
 
   it('sweep spawns 2 side columns at ±120, amp/wide/overload/range/hits/vuln/flash all take effect', () => {
@@ -59,9 +61,9 @@ describe('M2-4 Pulse Laser (all 10 talents)', () => {
       'flash',
     ]);
     const inst = w.skills[0]!;
-    expect(inst.finalCd).toBeCloseTo(PULSE_SKILL.base.cd! * 1.5, 4);
-    expect(inst.stats.width).toBeCloseTo(44 * 2.5 * 1.3, 4);
-    expect(inst.stats.hits).toBe((5 + 3) * 2); // add before mul = 16 hits
+    expect(inst.finalCd).toBeCloseTo(PULSE_SKILL.base.cd! * 1.25, 4);
+    expect(inst.stats.width).toBeCloseTo(26 * 2.5 * 1.3, 4);
+    expect(inst.stats.hits).toBe((18 + 5) * 2); // add before mul = 46 hits
 
     const center = addDummy(w, 270, 500, 10000);
     const side = addDummy(w, 150, 500, 10000);
@@ -102,14 +104,14 @@ describe('M2-4 Pulse Laser (all 10 talents)', () => {
     }
   });
 
-  it('sweeping sweeps horizontally across whole field over 1.0s at 0.5 coef', () => {
+  it('sweeping sweeps horizontally across whole field over 1.8s at 0.5 coef', () => {
     const w = createSkillWorld(PULSE_SKILL, ['sweeping']);
-    expect(w.skills[0]!.stats.coef).toBeCloseTo(0.175, 4);
+    expect(w.skills[0]!.stats.coef).toBeCloseTo(0.17, 4);
     const left = addDummy(w, 70, 500, 5000);
     const right = addDummy(w, 470, 500, 5000);
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
-    stepSec(w, 1.15);
+    stepSec(w, 1.95);
     expect(left.hp).toBeLessThan(5000);
     expect(right.hp).toBeLessThan(5000);
   });

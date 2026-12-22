@@ -11,6 +11,8 @@ const densityWeights = new Float32Array(DENS_COLS * DENS_ROWS);
 const densitySumX = new Float32Array(DENS_COLS * DENS_ROWS);
 const densitySumY = new Float32Array(DENS_COLS * DENS_ROWS);
 const colBuckets = new Float32Array(32);
+const colSumX = new Float32Array(32);
+const colMaxY = new Float32Array(32);
 
 export function isTargetable(
   world: World,
@@ -191,7 +193,11 @@ export function findDensestColumnX(
   const fieldW = world.layout.FIELD_RIGHT - world.layout.FIELD_LEFT;
   const bw = Math.max(24, columnWidth);
   const bins = clamp(Math.ceil(fieldW / bw), 1, colBuckets.length);
-  for (let i = 0; i < bins; i++) colBuckets[i] = 0;
+  for (let i = 0; i < bins; i++) {
+    colBuckets[i] = 0;
+    colSumX[i] = 0;
+    colMaxY[i] = -1e9;
+  }
 
   let found = false;
   const list = world.monsters;
@@ -200,19 +206,28 @@ export function findDensestColumnX(
     if (!isTargetable(world, m, canHitAir, maxDistFromWall)) continue;
     found = true;
     const idx = clamp(Math.floor(((m.x - world.layout.FIELD_LEFT) / fieldW) * bins), 0, bins - 1);
-    colBuckets[idx] = colBuckets[idx]! + monsterWeight(m);
+    const w = monsterWeight(m);
+    colBuckets[idx] = colBuckets[idx]! + w;
+    colSumX[idx] = colSumX[idx]! + m.x * w;
+    if (m.y > colMaxY[idx]!) colMaxY[idx] = m.y;
   }
   if (!found) return null;
 
   let bestIdx = 0;
   let bestW = -1;
+  let bestY = -1e9;
   for (let i = 0; i < bins; i++) {
-    if (colBuckets[i]! > bestW) {
-      bestW = colBuckets[i]!;
+    const w = colBuckets[i]!;
+    const my = colMaxY[i]!;
+    if (w > bestW || (w === bestW && w > 0 && my > bestY)) {
+      bestW = w;
+      bestY = my;
       bestIdx = i;
     }
   }
-  return world.layout.FIELD_LEFT + ((bestIdx + 0.5) / bins) * fieldW;
+  return bestW > 0
+    ? colSumX[bestIdx]! / bestW
+    : world.layout.FIELD_LEFT + ((bestIdx + 0.5) / bins) * fieldW;
 }
 
 export function findRandomTarget(
