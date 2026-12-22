@@ -11,7 +11,7 @@ export const PULSE_SKILL: SkillDef = {
   unlockStage: 3,
   desc: '射出细长高能脉冲光柱持续贯穿整条纵列，1.8秒高频灼烧串烧路径上所有地面与飞行敌人',
   base: {
-    cd: 9.24,
+    cd: 8.3,
     coef: 0.34,
     width: 26,
     duration: 1.8,

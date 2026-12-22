@@ -1,4 +1,4 @@
-import { DEG2RAD } from '../../../core/math';
+import { angle, DEG2RAD } from '../../../core/math';
 import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
@@ -18,8 +18,8 @@ export const PFLAG_ICE_IMPACT = 1 << 8;
 export const PFLAG_ICE_FROSTBITE = 1 << 9;
 export const PFLAG_ICE_SPLIT = 1 << 10;
 
-const MISSILE_TURN_RATE = 9.0; // rad/s (03 §1)
-const MISSILE_LAUNCH_SPREAD = 35 * DEG2RAD;
+const MISSILE_TURN_RATE = 13.5; // rad/s (tight enough to track corner wall-biters reliably)
+const MISSILE_LAUNCH_SPREAD = 18 * DEG2RAD;
 const MISSILE_RADIUS = 7;
 
 export function buildMissileFlags(inst: SkillInstance, isBonus = false): number {
@@ -43,7 +43,9 @@ export function spawnSingleMissile(
   const p = world.acquireProjectile();
   const ox = world.layout.CAST_ORIGIN_X + world.rng.combat.range(-6, 6);
   const oy = world.layout.CAST_ORIGIN_Y;
-  const launchAngle = -Math.PI * 0.5 + world.rng.combat.range(-MISSILE_LAUNCH_SPREAD, MISSILE_LAUNCH_SPREAD);
+  const baseAim = target ? angle(ox, oy, target.x, target.y) : -Math.PI * 0.5;
+  const launchAngle =
+    baseAim + world.rng.combat.range(-MISSILE_LAUNCH_SPREAD, MISSILE_LAUNCH_SPREAD);
 
   p.kind = 'missile';
   p.skillId = 'missile';

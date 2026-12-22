@@ -3,7 +3,7 @@ import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { World } from '../../World';
-import { findDensestColumnX, isTargetable } from '../targeting';
+import { findDensestColumnX, isTargetable, threatWeight } from '../targeting';
 
 export const PFLAG_LOG_SHATTER = 1 << 11;
 export const PFLAG_LOG_IGNITE = 1 << 12;
@@ -15,7 +15,7 @@ export function spawnLogAtX(world: World, inst: SkillInstance, colX: number): vo
   const s = inst.stats;
   const halfLen = s.length * 0.5;
   const x = clamp(colX, world.layout.FIELD_LEFT + halfLen * 0.4, world.layout.FIELD_RIGHT - halfLen * 0.4);
-  const startY = world.layout.WALL_Y - 20;
+  const startY = world.layout.WALL_Y + 4;
 
   const p = world.acquireProjectile();
   p.kind = 'log';
@@ -86,7 +86,7 @@ function pickNonOverlappingColumn(
       const m = world.monsters[i]!;
       if (!isTargetable(world, m, false, range)) continue;
       if (Math.abs(m.x - cx) <= logWidth * 0.5) {
-        w += m.rank === 'boss' ? 5 : m.rank === 'elite' ? 3 : 1;
+        w += threatWeight(world, m);
       }
     }
     if (w > bestWeight) {

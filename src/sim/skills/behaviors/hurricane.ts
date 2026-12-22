@@ -7,7 +7,7 @@ import type { Monster, Projectile } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { applyHardCC, applyKnockback, applyPull, applySlow } from '../../systems/statusSystem';
-import { isTargetable } from '../targeting';
+import { isTargetable, threatWeight } from '../targeting';
 import { spawnTornadoAt } from './tornado';
 
 export const PFLAG_HURRICANE_GATHER = 1 << 17;
@@ -43,7 +43,21 @@ function findBestHurricaneRayAngle(
   const n = cands.length;
   if (n === 0) return null;
 
-  const sampleCap = Math.min(n, 32);
+  // Ensure near-wall threats are always evaluated first even when >32 monsters are on screen
+  let nearCount = 0;
+  const nearWallY = world.layout.WALL_Y - 220;
+  for (let i = 0; i < n; i++) {
+    const m = cands[i]!;
+    if (m.atWall || m.y >= nearWallY) {
+      if (i !== nearCount) {
+        cands[i] = cands[nearCount]!;
+        cands[nearCount] = m;
+      }
+      nearCount++;
+    }
+  }
+
+  const sampleCap = Math.min(n, Math.max(32, nearCount));
   let bestScore = -1;
   let bestPerpErr = Infinity;
   let bestY = -1e9;
@@ -72,7 +86,7 @@ function findBestHurricaneRayAngle(
       if (proj < 0) continue;
       const perp = Math.abs(mx * -uy + my * ux);
       if (perp <= hitR + m.r) {
-        const w = m.rank === 'boss' ? 5 : m.rank === 'elite' ? 3 : 1;
+        const w = threatWeight(world, m);
         score += w;
         perpSum += perp;
         sumX += mxPos * w;

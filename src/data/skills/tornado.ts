@@ -11,8 +11,8 @@ export const TORNADO_SKILL: SkillDef = {
   unlockStage: 2,
   desc: '在城墙前密集处召唤持续上移的旋风，吸附并切割地面敌人',
   base: {
-    cd: 7.26,
-    coef: 0.17,
+    cd: 6.4,
+    coef: 0.21,
     duration: 4.0,
     tick: 0.25,
     radius: 37,
@@ -82,7 +82,7 @@ export const TORNADO_SKILL: SkillDef = {
       requires: { talents: ['suction'] },
       effects: [],
       flags: ['tornado.converge'],
-      params: { burstCoef: 1.5 },
+      params: { burstCoef: 1.8 },
       descTpl: '消散时将吸附范围内敌人拉向中心，并造成 {burstCoefPct}% 风伤',
     },
     {

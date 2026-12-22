@@ -36,6 +36,48 @@ function monsterWeight(m: Monster): number {
 }
 
 /**
+ * Urgency-adjusted targeting weight: monsters actively chewing on the wall or inside the
+ * near-wall danger zone (<180px) receive a strong priority boost so AoE/column/random skills
+ * defend the wall instead of ignoring close threats to chase distant spawns.
+ */
+export function threatWeight(world: World, m: Monster): number {
+  const base = monsterWeight(m);
+  const dist = world.layout.WALL_Y - m.y;
+  if (m.atWall || dist <= 75) return base * 3.5;
+  if (dist < 180) {
+    const t = (180 - dist) / 105;
+    return base * (1 + t * 1.4);
+  }
+  return base;
+}
+
+/**
+ * Picks a weighted-random target from `candidates` favoring monsters closer to the wall
+ * (wall-chewing 4x, near-wall <=180px 2x, mid/far 1x).
+ */
+export function pickThreatWeightedMonster(world: World, candidates: readonly Monster[]): Monster | null {
+  const n = candidates.length;
+  if (n === 0) return null;
+  if (n === 1) return candidates[0]!;
+
+  let totalW = 0;
+  for (let i = 0; i < n; i++) {
+    const m = candidates[i]!;
+    const dist = world.layout.WALL_Y - m.y;
+    totalW += m.atWall || dist <= 90 ? 4 : dist <= 180 ? 2 : 1;
+  }
+
+  let r = world.rng.combat.next() * totalW;
+  for (let i = 0; i < n; i++) {
+    const m = candidates[i]!;
+    const dist = world.layout.WALL_Y - m.y;
+    r -= m.atWall || dist <= 90 ? 4 : dist <= 180 ? 2 : 1;
+    if (r <= 0) return m;
+  }
+  return candidates[n - 1]!;
+}
+
+/**
  * Closest to wall (max y); tie-break lowest hp (02 §6).
  */
 export function findThreatTarget(
@@ -123,7 +165,7 @@ export function findDensestPoint(
     const col = clamp(Math.floor(m.x / DENS_CELL), 0, DENS_COLS - 1);
     const row = clamp(Math.floor((m.y - originY) / DENS_CELL), 0, DENS_ROWS - 1);
     const idx = row * DENS_COLS + col;
-    const w = monsterWeight(m);
+    const w = threatWeight(world, m);
     densityWeights[idx] = densityWeights[idx]! + w;
     densitySumX[idx] = densitySumX[idx]! + m.x * w;
     densitySumY[idx] = densitySumY[idx]! + m.y * w;
@@ -206,7 +248,7 @@ export function findDensestColumnX(
     if (!isTargetable(world, m, canHitAir, maxDistFromWall)) continue;
     found = true;
     const idx = clamp(Math.floor(((m.x - world.layout.FIELD_LEFT) / fieldW) * bins), 0, bins - 1);
-    const w = monsterWeight(m);
+    const w = threatWeight(world, m);
     colBuckets[idx] = colBuckets[idx]! + w;
     colSumX[idx] = colSumX[idx]! + m.x * w;
     if (m.y > colMaxY[idx]!) colMaxY[idx] = m.y;

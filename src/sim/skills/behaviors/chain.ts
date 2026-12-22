@@ -8,7 +8,7 @@ import type { DamageEvent, Monster } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { applyHardCC } from '../../systems/statusSystem';
-import { isTargetable } from '../targeting';
+import { isTargetable, pickThreatWeightedMonster } from '../targeting';
 
 const HOP_DECAY = 0.9;
 const CHAIN_VISUAL_DUR = 0.46;
@@ -217,12 +217,15 @@ export function castChain(world: World, inst: SkillInstance): boolean {
   }
   if (candidates.length === 0) return false;
 
-  world.rng.combat.shuffle(candidates);
   const ox = world.layout.CAST_ORIGIN_X;
   const oy = world.layout.CAST_ORIGIN_Y;
+  const remaining = candidates.slice();
 
   for (let i = 0; i < count; i++) {
-    const first = candidates[i % candidates.length]!;
+    const pool = remaining.length > 0 ? remaining : candidates;
+    const first = pickThreatWeightedMonster(world, pool) ?? candidates[i % candidates.length]!;
+    const idx = remaining.indexOf(first);
+    if (idx >= 0) remaining.splice(idx, 1);
     runChainFrom(world, inst, ox, oy, first, inst.stats.bounces, true, 0, new Set<number>());
   }
   return true;

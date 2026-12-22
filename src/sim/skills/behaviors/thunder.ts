@@ -6,7 +6,13 @@ import type { Area, Monster } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { applyHardCC } from '../../systems/statusSystem';
-import { findEliteTarget, findNearestTarget, findRandomTarget, isTargetable } from '../targeting';
+import {
+  findEliteTarget,
+  findNearestTarget,
+  findRandomTarget,
+  isTargetable,
+  pickThreatWeightedMonster,
+} from '../targeting';
 
 export const AFLAG_THUNDER_STORM = 1 << 0;
 export const AFLAG_THUNDER_SANCTION = 1 << 1;
@@ -127,7 +133,7 @@ export function castThunder(world: World, inst: SkillInstance): boolean {
         }
       }
       if (candidates.length > 0) {
-        target = world.rng.combat.pick(candidates) ?? null;
+        target = pickThreatWeightedMonster(world, candidates);
       } else if (chosen.length > 0) {
         target = chosen[i % chosen.length]!;
       }

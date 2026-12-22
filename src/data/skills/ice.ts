@@ -11,7 +11,7 @@ export const ICE_SKILL: SkillDef = {
   unlockStage: 0,
   desc: '高速直线贯穿冰晶，可对空并减速敌人',
   base: {
-    cd: 1.55,
+    cd: 1.4,
     coef: 0.95,
     speed: 700,
     pierce: 1,

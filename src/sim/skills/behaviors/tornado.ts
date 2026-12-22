@@ -32,7 +32,7 @@ export function spawnTornadoAt(
   a.skillId = 'tornado';
   a.element = 'wind';
   a.x = clamp(x, world.layout.FIELD_LEFT + 36, world.layout.FIELD_RIGHT - 36);
-  a.y = clamp(y, world.layout.SPAWN_Y + 30, world.layout.WALL_Y - 24);
+  a.y = clamp(y, world.layout.SPAWN_Y + 30, world.layout.WALL_Y - 14);
   a.r = s.radius * scale;
   a.pullRadius = s.pullRadius * scale;
   a.pullForce = s.pullForce;
@@ -63,7 +63,7 @@ export function castTornado(world: World, inst: SkillInstance): boolean {
   const count = Math.max(1, Math.round(inst.stats.count));
   for (let i = 0; i < count; i++) {
     const offX = count > 1 ? (i - (count - 1) * 0.5) * 90 : 0;
-    spawnTornadoAt(world, inst, dest.x + offX, dest.y + 20, 1, undefined, false);
+    spawnTornadoAt(world, inst, dest.x + offX, dest.y + 10, 1, undefined, false);
   }
   return true;
 }
@@ -131,8 +131,9 @@ function fireTornadoLightning(world: World, a: Area): void {
 }
 
 export function updateTornadoArea(world: World, a: Area, dt: number): void {
-  // Move upward with gentle horizontal sway
-  a.y += a.vy * dt;
+  // Linger slowly at the wall during first 1s when summoned against wall-chewing enemies
+  const nearWallLinger = a.age < 1.0 && world.layout.WALL_Y - a.y < 85 ? 0.25 : 1;
+  a.y += a.vy * nearWallLinger * dt;
   a.x = clamp(
     a.x + Math.sin(a.age * 3.5 + a.id) * 28 * dt,
     world.layout.FIELD_LEFT + 32,

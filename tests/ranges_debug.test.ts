@@ -4,8 +4,11 @@ import { ALL_SKILLS, getSkillDef } from '../src/data/skills';
 import { cheatEquipEvolvedSkill, cheatStressTest } from '../src/debug/cheats';
 import { createBattleWorld } from '../src/sim/createBattleWorld';
 import { castGrenade } from '../src/sim/skills/behaviors/grenade';
+import { castHurricane } from '../src/sim/skills/behaviors/hurricane';
 import { castLog } from '../src/sim/skills/behaviors/log';
 import { castMissile } from '../src/sim/skills/behaviors/missile';
+import { castTornado } from '../src/sim/skills/behaviors/tornado';
+import { findDensestColumnX, findDensestPoint } from '../src/sim/skills/targeting';
 import { applyDamage } from '../src/sim/systems/damageSystem';
 import { spawnMonster } from '../src/sim/systems/spawnSystem';
 
@@ -104,7 +107,7 @@ describe('Skill Attack Ranges & Debug Cheats (Monster God Mode, Solo Evolution, 
     expect(w.progression.pendingPicks).toBe(0);
   });
 
-  it('cheatEquipEvolvedSkill cleanly equips and evolves every single one of the 13 skills', () => {
+  it('cheatEquipEvolvedSkill cleanly equips and evolves every single one of the 14 skills', () => {
     for (const def of ALL_SKILLS) {
       const w = createBattleWorld({ seed: 5, bare: true });
       const ok = cheatEquipEvolvedSkill(w, def.id, true);
@@ -119,5 +122,82 @@ describe('Skill Attack Ranges & Debug Cheats (Monster God Mode, Solo Evolution, 
         expect(inst!.totalTalents).toBeGreaterThan(0);
       }
     }
+  });
+
+  it('prioritizes wall-chewing monsters over small distant clusters across AoE, column, hurricane, log, missile, and tornado', () => {
+    const w = createBattleWorld(
+      { seed: 21, bare: true },
+      { updateWave: undefined, updateSpawn: undefined, updateSkills: undefined },
+    );
+    w.player.critRate = 0;
+
+    // 1 lone monster chewing on the left side of the wall vs 2 distant monsters on the right
+    const wallBiter = spawnMonster(w, 'slime', 110, w.layout.WALL_Y - 6, { hpOverride: 5000 });
+    wallBiter.baseSpeed = 0;
+    wallBiter.atWall = true;
+    const far1 = spawnMonster(w, 'slime', 430, w.layout.WALL_Y - 400, { hpOverride: 5000 });
+    const far2 = spawnMonster(w, 'slime', 445, w.layout.WALL_Y - 400, { hpOverride: 5000 });
+    far1.baseSpeed = 0;
+    far2.baseSpeed = 0;
+    w.monsterGrid.rebuild(w.monsters);
+
+    // 1. Densest point & column MUST lock onto the wall biter rather than the 2 distant slimes
+    const pt = findDensestPoint(w, false, 560);
+    expect(pt).not.toBeNull();
+    expect(Math.abs(pt!.x - 110)).toBeLessThan(30);
+    expect(pt!.y).toBeGreaterThan(w.layout.WALL_Y - 40);
+
+    const colX = findDensestColumnX(w, true, 60, 560);
+    expect(colX).not.toBeNull();
+    expect(Math.abs(colX! - 110)).toBeLessThan(35);
+
+    // 2. Hurricane ray aims at and hits the wall biter
+    const hur = w.learnSkill(getSkillDef('hurricane')!, 0)!;
+    expect(castHurricane(w, hur)).toBe(true);
+    for (let i = 0; i < 60; i++) w.step(1 / 60);
+    expect(wallBiter.hp).toBeLessThan(5000);
+
+    // 3. Log emerges from wall base and hits tiny monsters flush against the wall (r=12, y=WALL_Y-4)
+    const wLog = createBattleWorld(
+      { seed: 22, bare: true },
+      { updateWave: undefined, updateSpawn: undefined, updateSkills: undefined },
+    );
+    const tiny = spawnMonster(wLog, 'slime', 200, wLog.layout.WALL_Y - 4, { hpOverride: 1000 });
+    tiny.baseSpeed = 0;
+    tiny.r = 12;
+    wLog.monsterGrid.rebuild(wLog.monsters);
+    const logInst = wLog.learnSkill(getSkillDef('log')!, 0)!;
+    expect(castLog(wLog, logInst)).toBe(true);
+    for (let i = 0; i < 20; i++) wLog.step(1 / 60);
+    expect(tiny.hp).toBeLessThan(1000);
+
+    // 4. Arcane Missile reliably hits a far-left corner wall-chewing monster without overshooting
+    const wMis = createBattleWorld(
+      { seed: 23, bare: true },
+      { updateWave: undefined, updateSpawn: undefined, updateSkills: undefined },
+    );
+    const corner = spawnMonster(wMis, 'slime', 45, wMis.layout.WALL_Y - 6, { hpOverride: 1000 });
+    corner.baseSpeed = 0;
+    wMis.monsterGrid.rebuild(wMis.monsters);
+    const misInst = wMis.learnSkill(getSkillDef('missile')!, 0)!;
+    expect(castMissile(wMis, misInst)).toBe(true);
+    for (let i = 0; i < 45; i++) wMis.step(1 / 60);
+    expect(corner.hp).toBeLessThan(1000);
+
+    // 5. Tornado lingers near the wall and cuts a pull-immune Boss for >= 4 ticks in 1.2s
+    const wTor = createBattleWorld(
+      { seed: 24, bare: true },
+      { updateWave: undefined, updateSpawn: undefined, updateSkills: undefined },
+    );
+    wTor.player.critRate = 0;
+    const boss = spawnMonster(wTor, 'slime', 270, wTor.layout.WALL_Y - 12, { hpOverride: 50000 });
+    boss.rank = 'boss';
+    boss.baseSpeed = 0;
+    wTor.monsterGrid.rebuild(wTor.monsters);
+    const torInst = wTor.learnSkill(getSkillDef('tornado')!, 0)!;
+    expect(castTornado(wTor, torInst)).toBe(true);
+    for (let i = 0; i < 72; i++) wTor.step(1 / 60);
+    // At least 4 ticks * 21 dmg = 84 dmg on wall-chewing Boss
+    expect(50000 - boss.hp).toBeGreaterThanOrEqual(84);
   });
 });
