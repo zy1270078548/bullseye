@@ -7,33 +7,45 @@ import type { WorldReadonlyView } from '../sim/types';
 import { pxIcon } from './pixelIcons';
 
 /**
- * Unified 5-skill horizontal swipe BuildPanel shared by the bottom-left HUD Build button
- * and the Pause Menu's Build button (zero emojis, pure pixel SVG icons).
+ * Single-click Quick Build Drawer anchored cleanly above the bottom battle skill dock
+ * (also shared seamlessly by the Pause Menu with z-index 38).
+ * Supports single-tap dismiss on backdrop/close, 5-skill icon tab switching, and touch/mouse horizontal swipe.
  */
 export class BuildPanel {
   readonly el: HTMLDivElement;
+  private readonly pausedPill: HTMLDivElement;
   private readonly fusionsEl: HTMLDivElement;
   private readonly tabsEl: HTMLDivElement;
   private readonly trackEl: HTMLDivElement;
   private readonly dotsEl: HTMLDivElement;
   private activeIdx = 0;
+  private visible = false;
+  private scrollRaf = 0;
 
   constructor(parent: HTMLElement, onClose: () => void) {
     this.el = document.createElement('div');
-    this.el.className = 'overlay modal-overlay';
+    this.el.className = 'overlay build-drawer-overlay';
     this.el.style.zIndex = '38';
     this.el.innerHTML = `
-      <div class="modal-panel build-modal">
-        <div class="ink-title small"><span>当前构筑</span></div>
-        <div class="build-fusions-bar" data-role="fusions"></div>
+      <div class="build-paused-pill" data-role="paused-pill">战斗已暂停 · 点空白区域或再点「构筑」继续</div>
+      <div class="build-drawer-panel">
+        <div class="build-drawer-head">
+          <div class="build-drawer-title-group">
+            <span class="build-drawer-title">当前构筑</span>
+            <div class="build-fusions-inline" data-role="fusions"></div>
+          </div>
+          <button type="button" class="build-close-x" data-action="close" aria-label="关闭">×</button>
+        </div>
         <div class="build-slot-tabs" data-role="tabs"></div>
         <div class="build-carousel" data-role="track"></div>
-        <div class="build-dots-row" data-role="dots"></div>
-        <div class="build-swipe-hint">左右滑动查看 5 个技能槽</div>
-        <button type="button" class="btn primary small" data-action="close">关闭</button>
+        <div class="build-drawer-foot">
+          <div class="build-dots-row" data-role="dots"></div>
+          <span class="build-swipe-hint">左右滑动或点击上方图标切换</span>
+        </div>
       </div>
     `;
 
+    this.pausedPill = this.el.querySelector('[data-role="paused-pill"]') as HTMLDivElement;
     this.fusionsEl = this.el.querySelector('[data-role="fusions"]') as HTMLDivElement;
     this.tabsEl = this.el.querySelector('[data-role="tabs"]') as HTMLDivElement;
     this.trackEl = this.el.querySelector('[data-role="track"]') as HTMLDivElement;
@@ -41,7 +53,7 @@ export class BuildPanel {
 
     this.el.querySelector('[data-action="close"]')?.addEventListener('click', onClose);
     this.el.addEventListener('click', (e) => {
-      if (e.target === this.el) onClose();
+      if (e.target === this.el || e.target === this.pausedPill) onClose();
     });
 
     this.tabsEl.addEventListener('click', (e) => {
@@ -54,19 +66,65 @@ export class BuildPanel {
     this.trackEl.addEventListener(
       'scroll',
       () => {
+        if (!this.visible) return;
         const w = this.trackEl.clientWidth;
         if (w <= 0) return;
-        const idx = Math.max(
-          0,
-          Math.min(PLAYER_BASE.maxSkills - 1, Math.round(this.trackEl.scrollLeft / w)),
-        );
-        if (idx !== this.activeIdx) {
-          this.activeIdx = idx;
-          this.syncActiveIndicators();
-        }
+        if (this.scrollRaf) return;
+        this.scrollRaf = window.requestAnimationFrame(() => {
+          this.scrollRaf = 0;
+          const cw = this.trackEl.clientWidth;
+          if (!this.visible || cw <= 0) return;
+          const idx = Math.max(
+            0,
+            Math.min(PLAYER_BASE.maxSkills - 1, Math.round(this.trackEl.scrollLeft / cw)),
+          );
+          if (idx !== this.activeIdx) {
+            this.activeIdx = idx;
+            this.syncActiveIndicators();
+          }
+        });
       },
       { passive: true },
     );
+
+    // Desktop mouse/pen drag support for 5-skill carousel
+    let dragging = false;
+    let startX = 0;
+    let startLeft = 0;
+    this.trackEl.addEventListener('dragstart', (e) => e.preventDefault());
+    this.trackEl.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      dragging = true;
+      startX = e.clientX;
+      startLeft = this.trackEl.scrollLeft;
+      this.trackEl.classList.add('is-dragging');
+      this.trackEl.setPointerCapture(e.pointerId);
+    });
+    this.trackEl.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      e.preventDefault();
+      this.trackEl.scrollLeft = startLeft - (e.clientX - startX);
+    });
+    const finishDrag = (e: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      this.trackEl.classList.remove('is-dragging');
+      if (this.trackEl.hasPointerCapture(e.pointerId)) {
+        this.trackEl.releasePointerCapture(e.pointerId);
+      }
+      const w = this.trackEl.clientWidth;
+      if (w > 0) {
+        const dx = e.clientX - startX;
+        let next = Math.round(this.trackEl.scrollLeft / w);
+        if (next === this.activeIdx) {
+          if (dx < -36 && this.activeIdx < PLAYER_BASE.maxSkills - 1) next = this.activeIdx + 1;
+          else if (dx > 36 && this.activeIdx > 0) next = this.activeIdx - 1;
+        }
+        this.scrollToSlot(next, true);
+      }
+    };
+    this.trackEl.addEventListener('pointerup', finishDrag);
+    this.trackEl.addEventListener('pointercancel', finishDrag);
 
     parent.appendChild(this.el);
   }
@@ -75,10 +133,11 @@ export class BuildPanel {
     this.activeIdx = Math.max(0, Math.min(PLAYER_BASE.maxSkills - 1, idx));
     const w = this.trackEl.clientWidth;
     if (w > 0) {
-      this.trackEl.scrollTo({
-        left: this.activeIdx * w,
-        behavior: smooth ? 'smooth' : 'auto',
-      });
+      if (smooth) {
+        this.trackEl.scrollTo({ left: this.activeIdx * w, behavior: 'smooth' });
+      } else {
+        this.trackEl.scrollLeft = this.activeIdx * w;
+      }
     }
     this.syncActiveIndicators();
   }
@@ -90,12 +149,15 @@ export class BuildPanel {
     dots.forEach((d, i) => d.classList.toggle('active', i === this.activeIdx));
   }
 
-  show(world: WorldReadonlyView, initialSlot = 0): void {
+  show(world: WorldReadonlyView, initialSlot = 0, fromPause = false): void {
+    this.pausedPill.style.display = fromPause ? 'none' : 'inline-flex';
+    this.el.classList.toggle('from-pause', fromPause);
+
     if (world.fusions.size > 0) {
-      let fHtml = `<span class="build-fusion-label">${pxIcon('sparkle', 13)} 元素融合</span>`;
+      let fHtml = '';
       for (const fid of world.fusions) {
         const def = getFusionDef(fid);
-        fHtml += `<span class="build-chip evo">${def?.name ?? fid}</span>`;
+        fHtml += `<span class="build-fusion-pill">${pxIcon('sparkle', 11)} ${def?.name ?? fid}</span>`;
       }
       this.fusionsEl.innerHTML = fHtml;
       this.fusionsEl.style.display = 'flex';
@@ -118,13 +180,13 @@ export class BuildPanel {
       dotsHtml += `<span class="build-dot${i === initialSlot ? ' active' : ''}${s ? ' filled' : ''}"></span>`;
 
       if (!s) {
-        tabsHtml += `<button type="button" class="build-slot-tab empty${i === initialSlot ? ' active' : ''}" data-slot-idx="${i}">${pxIcon('plus', 16)}</button>`;
+        tabsHtml += `<button type="button" class="build-slot-tab empty${i === initialSlot ? ' active' : ''}" data-slot-idx="${i}">${pxIcon('plus', 15)}</button>`;
         slidesHtml += `
           <div class="build-slide">
             <div class="build-card-empty">
-              <div class="build-empty-plus">${pxIcon('plus', 20)}</div>
+              <div class="build-empty-plus">${pxIcon('plus', 18)}</div>
               <strong>技能槽 ${i + 1} · 未学习</strong>
-              <p>升级触发三选一时可学习新技能，凑齐 5 个技能后将专精强化词条与进化大招。</p>
+              <p>升级触发三选一时可学习新技能，凑齐 5 个技能后专精强化词条与进化大招。</p>
             </div>
           </div>
         `;
@@ -140,7 +202,7 @@ export class BuildPanel {
       const pct = totalDmg > 0 ? Math.round((dmg / totalDmg) * 100) : 0;
 
       tabsHtml += `
-        <button type="button" class="build-slot-tab${s.evolved ? ' evo' : ''}${i === initialSlot ? ' active' : ''}" data-slot-idx="${i}">
+        <button type="button" class="build-slot-tab${s.evolved ? ' evo' : ''}${s.channeling ? ' channeling' : ''}${i === initialSlot ? ' active' : ''}" data-slot-idx="${i}">
           <img src="${iconUrl}" alt="${s.def.name}" />
           <span>${s.totalTalents + 1}</span>
         </button>
@@ -165,13 +227,14 @@ export class BuildPanel {
               <div class="build-head-info">
                 <div class="build-title-row">
                   <strong>${s.def.name}</strong>
-                  ${s.evolved ? `<span class="build-evo-pill">${pxIcon('star', 11)} 已进化</span>` : ''}
+                  ${s.evolved ? `<span class="build-evo-pill">${pxIcon('star', 10)} 已进化</span>` : ''}
+                  ${s.channeling ? `<span class="build-active-pill">生效中</span>` : ''}
                 </div>
                 <div class="build-range-row">
                   <span class="build-range-badge" style="color:${rDef.color}">
-                    ${pxIcon('target', 12)} 射程 ${rangePx} · ${rDef.tierLabel}
+                    ${pxIcon('target', 11)} 射程 ${rangePx} · ${rDef.tierLabel}
                   </span>
-                  <span class="build-air-badge">${pxIcon(s.def.canHitAir ? 'air' : 'ground', 12)} ${airTag}</span>
+                  <span class="build-air-badge">${pxIcon(s.def.canHitAir ? 'air' : 'ground', 11)} ${airTag}</span>
                 </div>
               </div>
             </div>
@@ -192,16 +255,25 @@ export class BuildPanel {
     this.tabsEl.innerHTML = tabsHtml;
     this.trackEl.innerHTML = slidesHtml;
     this.dotsEl.innerHTML = dotsHtml;
+    this.visible = true;
     this.el.classList.add('show');
 
     const safeIdx = Math.max(0, Math.min(PLAYER_BASE.maxSkills - 1, initialSlot));
     this.activeIdx = safeIdx;
+    this.scrollToSlot(safeIdx, false);
     window.requestAnimationFrame(() => {
-      this.scrollToSlot(safeIdx, false);
+      if (this.visible) {
+        this.scrollToSlot(safeIdx, false);
+      }
     });
   }
 
   hide(): void {
+    this.visible = false;
+    if (this.scrollRaf) {
+      window.cancelAnimationFrame(this.scrollRaf);
+      this.scrollRaf = 0;
+    }
     this.el.classList.remove('show');
   }
 }

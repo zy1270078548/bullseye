@@ -26,17 +26,16 @@ import { ResultOverlay } from '../ui/ResultOverlay';
 import { SettingsOverlay } from '../ui/SettingsOverlay';
 import { isSoundboardEnabled, SfxSoundboard } from '../ui/SfxSoundboard';
 import { SpellbookScreen } from '../ui/SpellbookScreen';
-import { StageSelect } from '../ui/StageSelect';
 import { TalentsScreen } from '../ui/TalentsScreen';
 import { ToastBanner } from '../ui/ToastBanner';
 import { BattleController } from './BattleController';
 import { QualityGovernor } from './perfMonitor';
 import type { GameSettings } from './settingsStore';
 
-type AppScene = 'menu' | 'stages' | 'battle' | 'result';
+type AppScene = 'menu' | 'battle' | 'result';
 
 /**
- * Top-level scene state machine: Menu <-> StageSelect -> Battle -> Result (+ Codex, Settings, ConfirmModal).
+ * Top-level scene state machine: Home(Swipe Stage Select) -> Battle -> Result (+ Codex, Settings, ConfirmModal).
  * Connects pure World(sim) <-> BattleController <-> Renderer <-> DOM UI <-> Platform services.
  */
 export class App {
@@ -52,7 +51,6 @@ export class App {
 
   private readonly uiRoot: HTMLElement;
   private readonly menuScreen: MenuScreen;
-  private readonly stageSelect: StageSelect;
   private readonly spellbookScreen: SpellbookScreen;
   private readonly talentsScreen: TalentsScreen;
   private readonly gemsScreen: GemsScreen;
@@ -108,15 +106,16 @@ export class App {
         this.audio.play('select');
         this.resumeFromSnapshot();
       },
-      onQuickStart: () => {
+      onStartStage: (stageId, ascension) => {
         this.audio.unlock();
         this.audio.play('select');
-        this.requestStartNewBattle(this.currentStageId, this.currentAscension);
+        this.currentStageId = stageId;
+        this.currentAscension = stageId === 0 ? 0 : ascension;
+        this.requestStartNewBattle(stageId, this.currentAscension);
       },
-      onOpenStages: () => {
-        this.audio.unlock();
-        this.audio.play('select');
-        this.enterStageSelect();
+      onSelectStage: (stageId, ascension) => {
+        this.currentStageId = stageId;
+        this.currentAscension = stageId === 0 ? 0 : ascension;
       },
       onOpenSpellbook: () => {
         this.audio.unlock();
@@ -153,23 +152,6 @@ export class App {
       },
     });
 
-    this.stageSelect = new StageSelect(uiRoot, this.save, {
-      onStartStage: (stageId, ascension) => {
-        this.audio.unlock();
-        this.audio.play('select');
-        this.currentAscension = stageId === 0 ? 0 : ascension;
-        this.requestStartNewBattle(stageId, this.currentAscension);
-      },
-      onOpenCodex: () => {
-        this.audio.play('select');
-        this.codexScreen.show(null);
-      },
-      onBack: () => {
-        this.audio.play('select');
-        this.enterMenu();
-      },
-    });
-
     this.codexScreen = new CodexScreen(uiRoot, this.save, () => {
       this.audio.play('select');
     });
@@ -181,7 +163,7 @@ export class App {
     this.spellbookScreen = new SpellbookScreen(uiRoot, this.save, {
       onBack: () => {
         this.audio.play('select');
-        this.menuScreen.show(this.currentStageId, this.save);
+        this.menuScreen.show(this.currentStageId, this.save, this.currentAscension);
       },
       onUpgraded: () => {
         this.audio.play('levelup');
@@ -193,7 +175,7 @@ export class App {
     this.talentsScreen = new TalentsScreen(uiRoot, this.save, {
       onBack: () => {
         this.audio.play('select');
-        this.menuScreen.show(this.currentStageId, this.save);
+        this.menuScreen.show(this.currentStageId, this.save, this.currentAscension);
       },
       onUpgraded: () => {
         this.audio.play('select');
@@ -205,7 +187,7 @@ export class App {
     this.gemsScreen = new GemsScreen(uiRoot, this.save, {
       onBack: () => {
         this.audio.play('select');
-        this.menuScreen.show(this.currentStageId, this.save);
+        this.menuScreen.show(this.currentStageId, this.save, this.currentAscension);
       },
       onChanged: () => {
         this.audio.play('select');
@@ -227,7 +209,7 @@ export class App {
           this.applySettings(this.save.current.settings);
           this.settingsOverlay.show(this.save.current.settings);
           if (this.scene === 'menu') {
-            this.menuScreen.show(this.currentStageId, this.save);
+            this.menuScreen.show(this.currentStageId, this.save, this.currentAscension);
           }
         }
         return res;
@@ -240,12 +222,11 @@ export class App {
           () => {
             this.save.resetAll();
             this.currentStageId = 1;
+            this.currentAscension = 0;
             this.applySettings(this.save.current.settings);
             this.settingsOverlay.hide();
             if (this.scene === 'menu') {
-              this.menuScreen.show(this.currentStageId, this.save);
-            } else if (this.scene === 'stages') {
-              this.stageSelect.show(this.currentStageId);
+              this.menuScreen.show(this.currentStageId, this.save, this.currentAscension);
             }
           },
         );
@@ -354,7 +335,7 @@ export class App {
     this.input = new InputManager(canvas, this.viewport, {
       onFirstGesture: () => {
         this.audio.unlock();
-        if ((this.scene === 'menu' || this.scene === 'stages') && this.bgm.currentMode === 'stopped') {
+        if (this.scene === 'menu' && this.bgm.currentMode === 'stopped') {
           this.bgm.start('menu');
         }
       },
@@ -363,7 +344,7 @@ export class App {
     // Also unlock audio & kick off menu BGM on the very first DOM button tap (since #ui overlays canvas)
     const onFirstDomGesture = (): void => {
       this.audio.unlock();
-      if ((this.scene === 'menu' || this.scene === 'stages') && this.bgm.currentMode === 'stopped') {
+      if (this.scene === 'menu' && this.bgm.currentMode === 'stopped') {
         this.bgm.start('menu');
       }
       uiRoot.removeEventListener('pointerdown', onFirstDomGesture, true);
@@ -384,7 +365,7 @@ export class App {
         this.renderer.invalidateCaches();
         this.viewport.update();
         this.audio.resumeFromBackground();
-        if (this.scene === 'menu' || this.scene === 'stages') {
+        if (this.scene === 'menu') {
           this.bgm.resume();
         }
       },
@@ -408,12 +389,15 @@ export class App {
     panel.setMetaCallbacks(
       () => {
         this.save.debugGrantCurrency(10000, 20);
-        if (this.scene === 'menu') this.menuScreen.show(this.currentStageId, this.save);
+        if (this.scene === 'menu') {
+          this.menuScreen.show(this.currentStageId, this.save, this.currentAscension);
+        }
       },
       () => {
         this.save.debugUnlockAllMeta();
-        if (this.scene === 'menu') this.menuScreen.show(this.currentStageId, this.save);
-        if (this.scene === 'stages') this.stageSelect.show(this.currentStageId);
+        if (this.scene === 'menu') {
+          this.menuScreen.show(this.currentStageId, this.save, this.currentAscension);
+        }
       },
       () => {
         this.sfxSoundboard.show();
@@ -454,7 +438,7 @@ export class App {
       this.lastMs = nowMs;
       this.renderTime += dt;
 
-      if (this.scene === 'menu' || this.scene === 'stages' || !this.battle) {
+      if (this.scene === 'menu' || !this.battle) {
         const theme = getStageDef(this.currentStageId).theme;
         this.renderer.drawMenuBackdrop(this.renderTime, theme);
       } else {
@@ -493,6 +477,7 @@ export class App {
           this.battle.speed,
           this.rangePreviewSkillIdx,
           previewAlpha,
+          this.buildPanelOpen,
         );
       }
 
@@ -507,7 +492,6 @@ export class App {
     this.scene = 'menu';
     this.viewport.lockLayout(false);
     this.input.setZones([]);
-    this.stageSelect.hide();
     this.spellbookScreen.hide();
     this.talentsScreen.hide();
     this.gemsScreen.hide();
@@ -519,28 +503,14 @@ export class App {
     this.pauseOverlay.hide();
     this.buildPanel.hide();
     this.resultOverlay.hide();
-    this.menuScreen.show(this.currentStageId, this.save);
+    if (!this.save.isStageUnlocked(this.currentStageId)) {
+      this.currentStageId = this.getRecommendedHomeStage();
+      this.currentAscension = 0;
+    }
+    this.menuScreen.show(this.currentStageId, this.save, this.currentAscension);
     if (this.audio.isUnlocked) {
       this.bgm.start('menu');
     }
-    void this.lifecycle.setWakeLock(false);
-  }
-
-  enterStageSelect(): void {
-    this.teardownBattle();
-    this.scene = 'stages';
-    this.viewport.lockLayout(false);
-    this.input.setZones([]);
-    this.menuScreen.hide();
-    this.codexScreen.hide();
-    this.achievementsOverlay.hide();
-    this.settingsOverlay.hide();
-    this.confirmModal.hide();
-    this.choiceOverlay.hide();
-    this.pauseOverlay.hide();
-    this.buildPanel.hide();
-    this.resultOverlay.hide();
-    this.stageSelect.show(this.currentStageId, this.currentAscension);
     void this.lifecycle.setWakeLock(false);
   }
 
@@ -815,7 +785,6 @@ export class App {
     );
 
     this.menuScreen.hide();
-    this.stageSelect.hide();
     this.spellbookScreen.hide();
     this.talentsScreen.hide();
     this.gemsScreen.hide();
@@ -890,7 +859,7 @@ export class App {
       this.bgm.pause();
       this.battle.setPaused(true);
     }
-    this.buildPanel.show(this.battle.world, 0);
+    this.buildPanel.show(this.battle.world, 0, fromPause);
   }
 
   private closeBuildPanel(): void {
@@ -928,6 +897,7 @@ export class App {
       this.rafId = 0;
     }
     this.teardownBattle();
+    this.menuScreen.dispose();
     this.input.dispose();
     this.lifecycle.dispose();
     this.viewport.dispose();

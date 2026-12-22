@@ -61,10 +61,10 @@ export function buildBattleHitZones(
   zones.push({
     kind: 'rect',
     id: 'hud_build',
-    x: BUILD_BTN_CX - BUILD_BTN_SIZE * 0.5 - 4,
-    y: layout.SKILLBAR_Y - BUILD_BTN_SIZE * 0.5 - 4,
-    w: BUILD_BTN_SIZE + 8,
-    h: BUILD_BTN_SIZE + 8,
+    x: 10,
+    y: layout.SKILLBAR_Y - 40,
+    w: 94,
+    h: 82,
     onTap: handlers.onOpenBuild,
   });
 
@@ -101,24 +101,22 @@ function drawPixelSkull(ctx: CanvasRenderingContext2D, x: number, y: number): vo
 }
 
 /**
- * Draws a crisp pixel hammer icon inside the leftmost Build dock button.
+ * Draws a crisp pixel arcane scroll emblem inside the leftmost Build dock button.
  */
-function drawPixelHammer(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
-  const p = 3;
-  // Handle diagonal
+function drawPixelBuildScroll(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
+  const p = 2;
   ctx.fillStyle = PALETTE.ink;
-  ctx.fillRect(cx - p, cy - p, p * 5, p * 5);
-  ctx.fillStyle = '#d97706';
-  ctx.fillRect(cx, cy, p, p);
-  ctx.fillRect(cx + p, cy + p, p, p);
-  ctx.fillRect(cx + p * 2, cy + p * 2, p, p);
-  // Steel hammer head
-  ctx.fillStyle = PALETTE.ink;
-  ctx.fillRect(cx - p * 4, cy - p * 4, p * 6, p * 4);
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillRect(cx - p * 3, cy - p * 3, p * 4, p * 2);
+  ctx.fillRect(cx - p * 5, cy - p * 6, p * 10, p * 11);
+  ctx.fillStyle = '#9333ea';
+  ctx.fillRect(cx - p * 4, cy - p * 5, p * 8, p * 9);
+  ctx.fillStyle = '#c084fc';
+  ctx.fillRect(cx - p * 3, cy - p * 4, p * 6, p * 7);
+  // Crisp rune lines on scroll
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(cx - p * 2, cy - p * 3, p * 4, p);
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(cx - p * 3, cy - p * 3, p * 4, p);
+  ctx.fillRect(cx - p * 2, cy - p, p * 4, p);
+  ctx.fillRect(cx - p * 2, cy + p, p * 3, p);
 }
 
 /**
@@ -247,6 +245,7 @@ export function drawHudLayer(
   isLandscape: boolean,
   previewSkillIndex = -1,
   renderTime = 0,
+  buildPanelOpen = false,
 ): void {
   const layout = world.layout;
   const hudY = layout.HUD_TOP;
@@ -436,37 +435,53 @@ export function drawHudLayer(
   ctx.fillStyle = PALETTE.ink;
   ctx.fillRect(dockX + 2, dockY + dockH - 2, dockW - 4, 3);
 
-  // Leftmost Build hammer button
+  // Leftmost single-click Quick Build button (clear pixel scroll + "构筑" label + top-right count badge)
   {
     const bx = Math.round(BUILD_BTN_CX - BUILD_BTN_SIZE * 0.5);
     const by = Math.round(layout.SKILLBAR_Y - BUILD_BTN_SIZE * 0.5);
+    const hasFusion = world.fusions.size > 0;
     ctx.save();
     ctx.fillStyle = PALETTE.ink;
     roundedRect(ctx, bx, by + 3, BUILD_BTN_SIZE, BUILD_BTN_SIZE, 8);
     ctx.fill();
-    ctx.fillStyle = world.fusions.size > 0 ? '#37284f' : PALETTE.surface;
+    ctx.fillStyle = buildPanelOpen ? '#4c1d95' : hasFusion ? '#34224f' : '#25213d';
     roundedRect(ctx, bx, by, BUILD_BTN_SIZE, BUILD_BTN_SIZE, 8);
     ctx.fill();
-    if (world.fusions.size > 0) {
-      ctx.strokeStyle = PALETTE.volt;
-      ctx.lineWidth = 2;
+
+    if (buildPanelOpen) {
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    } else if (hasFusion) {
+      const glow = 0.65 + 0.35 * Math.sin(renderTime * 4.5);
+      ctx.strokeStyle = `rgba(192, 132, 252, ${glow.toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.45)';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
     }
 
-    drawPixelHammer(ctx, BUILD_BTN_CX, layout.SKILLBAR_Y - 3);
+    drawPixelBuildScroll(ctx, BUILD_BTN_CX, layout.SKILLBAR_Y - 7);
 
-    // Compact bottom-right skill count pill
-    ctx.fillStyle = PALETTE.ink;
-    roundedRect(ctx, bx + BUILD_BTN_SIZE - 24, by + BUILD_BTN_SIZE - 16, 23, 15, 4);
-    ctx.fill();
-    ctx.fillStyle = PALETTE.gold;
-    ctx.font = `900 10.5px ${FONT_STACK}`;
+    // Clear "构筑" label right beneath icon so players instantly recognize single-tap Build button
+    ctx.fillStyle = '#f3e8ff';
+    ctx.font = `900 11.5px ${FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.fillText('构筑', BUILD_BTN_CX, by + BUILD_BTN_SIZE - 9);
+
+    // Compact top-right skill count pill (e.g. 4/5)
+    ctx.fillStyle = PALETTE.ink;
+    roundedRect(ctx, bx + BUILD_BTN_SIZE - 22, by - 5, 25, 15, 4);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.gold;
+    ctx.font = `900 10px ${FONT_STACK}`;
     ctx.fillText(
       `${world.skills.length}/${PLAYER_BASE.maxSkills}`,
-      bx + BUILD_BTN_SIZE - 12.5,
-      by + BUILD_BTN_SIZE - 8,
+      bx + BUILD_BTN_SIZE - 9.5,
+      by + 3,
     );
     ctx.restore();
   }

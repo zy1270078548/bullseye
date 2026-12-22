@@ -114,6 +114,7 @@ export class Renderer {
     speed: 1 | 2 | 3,
     previewSkillIndex = -1,
     previewAlpha = 0,
+    buildPanelOpen = false,
   ): void {
     const { dpr, isLandscape } = this.viewport.current;
     const layout = world.layout;
@@ -184,6 +185,7 @@ export class Renderer {
       isLandscape,
       previewAlpha > 0.01 ? previewSkillIndex : -1,
       renderTime,
+      buildPanelOpen,
     );
 
     // 14. Screen post-FX (wall hit red edge & low-HP heartbeat pulse)
