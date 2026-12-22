@@ -1,5 +1,5 @@
 import { SIM_LIMITS } from '../../../config/quality';
-import { clamp, dist2 } from '../../../core/math';
+import { clamp } from '../../../core/math';
 import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
@@ -7,7 +7,7 @@ import type { Area, Monster } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { applyHardCC, applyPull } from '../../systems/statusSystem';
-import { findDensestPoint, findNearestTarget } from '../targeting';
+import { findDensestPoint } from '../targeting';
 
 export const AFLAG_BALL_PULL = 1 << 13;
 export const AFLAG_BALL_HIGH_VOLT = 1 << 14;
@@ -41,13 +41,13 @@ export function spawnBallLightningAt(
   a.x = clamp(x, world.layout.FIELD_LEFT + WALL_PAD_X, world.layout.FIELD_RIGHT - WALL_PAD_X);
   a.y = clamp(y, world.layout.SPAWN_Y + WALL_PAD_TOP, world.layout.WALL_Y - WALL_PAD_BOT);
 
-  const speed = Math.max(40, s.moveSpeed || 98);
+  const speed = Math.max(80, s.moveSpeed || 215);
   a.vx = Math.cos(angle) * speed;
   a.vy = Math.sin(angle) * speed;
   a.r = Math.max(44, s.radius * scale);
   a.width = Math.max(0.75, (s.size || 1) * scale); // visual size scale multiplier
   a.duration = Math.max(0.8, durOverride ?? s.duration);
-  a.tickInterval = Math.max(0.14, s.tick || 0.45);
+  a.tickInterval = Math.max(0.14, s.tick || 0.35);
   a.tickAcc = a.tickInterval * 0.72; // rapid initial discharge right after appearing
   a.coef = s.coef * (isSplitChild ? 0.8 : 1);
   a.skillAmp = inst.skillAmp;
@@ -56,6 +56,7 @@ export function spawnBallLightningAt(
   a.paralyzeDur = s.paralyze;
   a.pullRadius = s.pullRadius > 0 ? s.pullRadius * scale : 0;
   a.pullForce = s.pullForce;
+  a.auxTimer = 0; // wall-bounce flash pulse timer
   a.evolved = inst.evolved;
 
   let flags = 0;
@@ -116,13 +117,13 @@ export function castBallLightning(world: World, inst: SkillInstance): boolean {
 
   const count = Math.max(1, Math.round(inst.stats.count));
   const centerX = world.layout.W * 0.5;
-  // Launch on an oblique upward diagonal biased toward center so it immediately carves across lanes
+  // Launch on a crisp DVD-screensaver diagonal (35°–55° off vertical) so it carves across the entire arena
   const baseSide = dest.x >= centerX ? -1 : 1;
 
   for (let i = 0; i < count; i++) {
     const offX = count > 1 ? (i - (count - 1) * 0.5) * 68 : 0;
     const dirSign = count > 1 ? (i % 2 === 0 ? -1 : 1) : baseSide;
-    const tilt = world.rng.combat.range(0.42, 0.92); // radians away from straight-up (-PI/2)
+    const tilt = world.rng.combat.range(0.62, 0.96); // ~35°–55° diagonal angle
     const angle = -Math.PI * 0.5 + dirSign * tilt;
     spawnBallLightningAt(world, inst, dest.x + offX, dest.y + 18, angle, 1, undefined, false, 0);
   }
@@ -161,27 +162,11 @@ function triggerBallSkyStrike(world: World, a: Area, target: Monster): void {
 }
 
 export function updateBallLightningArea(world: World, a: Area, dt: number): void {
-  // 1. Subtle magnetic steering toward nearby targets so the orb naturally curves through packs
-  const speed = Math.hypot(a.vx, a.vy);
-  if (speed > 1) {
-    const nearest = findNearestTarget(world, a.x, a.y, true, 0, 230);
-    if (nearest) {
-      const d2 = dist2(a.x, a.y, nearest.x, nearest.y);
-      if (d2 > 22 * 22) {
-        const curAng = Math.atan2(a.vy, a.vx);
-        const wantAng = Math.atan2(nearest.y - a.y, nearest.x - a.x);
-        let diff = wantAng - curAng;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        const maxTurn = 0.85 * dt;
-        const nextAng = curAng + clamp(diff, -maxTurn, maxTurn);
-        a.vx = Math.cos(nextAng) * speed;
-        a.vy = Math.sin(nextAng) * speed;
-      }
-    }
+  if (a.auxTimer > 0) {
+    a.auxTimer = Math.max(0, a.auxTimer - dt);
   }
 
-  // 2. Move & bounce elastically off battlefield borders
+  // 1. Crisp DVD-screensaver straight-line cruise & elastic mirror bounce off all 4 arena borders
   const minX = world.layout.FIELD_LEFT + WALL_PAD_X;
   const maxX = world.layout.FIELD_RIGHT - WALL_PAD_X;
   const minY = world.layout.SPAWN_Y + WALL_PAD_TOP;
@@ -190,19 +175,29 @@ export function updateBallLightningArea(world: World, a: Area, dt: number): void
   a.x += a.vx * dt;
   a.y += a.vy * dt;
 
+  let bounced = false;
   if (a.x < minX) {
-    a.x = minX;
+    a.x = minX + (minX - a.x);
     a.vx = Math.abs(a.vx);
+    bounced = true;
   } else if (a.x > maxX) {
-    a.x = maxX;
+    a.x = maxX - (a.x - maxX);
     a.vx = -Math.abs(a.vx);
+    bounced = true;
   }
   if (a.y < minY) {
-    a.y = minY;
+    a.y = minY + (minY - a.y);
     a.vy = Math.abs(a.vy);
+    bounced = true;
   } else if (a.y > maxY) {
-    a.y = maxY;
+    a.y = maxY - (a.y - maxY);
     a.vy = -Math.abs(a.vy);
+    bounced = true;
+  }
+  a.x = clamp(a.x, minX, maxX);
+  a.y = clamp(a.y, minY, maxY);
+  if (bounced) {
+    a.auxTimer = 0.18;
   }
 
   // 3. Optional Electromagnetic Pull talent (`ball.pull`)
@@ -298,11 +293,25 @@ export function updateBallLightningArea(world: World, a: Area, dt: number): void
       const inst = world.getSkill('ball');
       if (inst) {
         const curAng = Math.atan2(a.vy, a.vx);
-        const curSpd = Math.hypot(a.vx, a.vy) || 98;
-        const spread = 0.56;
-        // Deflect parent to one side and fork twin to the other side
-        a.vx = Math.cos(curAng - spread) * curSpd;
-        a.vy = Math.sin(curAng - spread) * curSpd;
+        const curSpd = Math.hypot(a.vx, a.vy) || 215;
+        // Fork into two clean diagonal DVD angles (mirror horizontally or diverge ±36°)
+        const spread = 0.62;
+        const angA = curAng - spread;
+        const angB = curAng + spread;
+        // Keep diagonal components brisk so neither orb gets stuck moving nearly axis-aligned
+        const ensureDiag = (ang: number): { vx: number; vy: number } => {
+          let vx = Math.cos(ang) * curSpd;
+          let vy = Math.sin(ang) * curSpd;
+          const minComp = curSpd * 0.42;
+          if (Math.abs(vx) < minComp) vx = (vx >= 0 ? 1 : -1) * minComp;
+          if (Math.abs(vy) < minComp) vy = (vy >= 0 ? 1 : -1) * minComp;
+          const norm = curSpd / Math.hypot(vx, vy);
+          return { vx: vx * norm, vy: vy * norm };
+        };
+        const velA = ensureDiag(angA);
+        const velB = ensureDiag(angB);
+        a.vx = velA.vx;
+        a.vy = velA.vy;
 
         const splitScale = params?.splitScale ?? 0.82;
         const splitDurPct = params?.splitDurPct ?? 0.6;
@@ -311,7 +320,7 @@ export function updateBallLightningArea(world: World, a: Area, dt: number): void
           inst,
           a.x,
           a.y,
-          curAng + spread,
+          Math.atan2(velB.vy, velB.vx),
           splitScale,
           a.duration * splitDurPct,
           true,

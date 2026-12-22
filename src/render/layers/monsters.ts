@@ -142,6 +142,29 @@ export class MonstersLayer {
       ctx.restore();
     }
 
+    // Split elite twin-cell mitosis ghosts pulsing subtly behind the body (replaces crude dashed cut line!)
+    if (m.rank === 'elite' && m.affixes.includes('split')) {
+      const splitOffset = 7 + Math.sin(time * 5.2 + m.phase) * 3.5;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = 0.26;
+      ctx.drawImage(
+        sprite.canvas,
+        Math.round(x - splitOffset - sprite.anchorX),
+        Math.round(y + lunge - sprite.anchorY),
+        sprite.logicalW,
+        sprite.logicalH,
+      );
+      ctx.drawImage(
+        sprite.canvas,
+        Math.round(x + splitOffset - sprite.anchorX),
+        Math.round(y + lunge - sprite.anchorY),
+        sprite.logicalW,
+        sprite.logicalH,
+      );
+      ctx.restore();
+    }
+
     // Swift elite afterimage silhouettes
     if (m.rank === 'elite' && m.affixes.includes('swift')) {
       ctx.save();
@@ -248,57 +271,89 @@ export class MonstersLayer {
       ctx.restore();
     }
 
-    // Elite affix visual markers
+    // Elite affix visual markers (modern dark-pixel animated VFX, zero crude dashed lines!)
     if (m.rank === 'elite') {
       for (let a = 0; a < m.affixes.length; a++) {
         const af = m.affixes[a]!;
         if (af === 'unyielding') {
+          // Golden-amber super-armor aura ring + 4 orbiting pixel bastion studs
           ctx.save();
-          ctx.strokeStyle = '#cbd5e1';
-          ctx.lineWidth = 2.2;
-          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
+          ctx.lineWidth = 2.4;
           ctx.beginPath();
-          ctx.ellipse(x, y + 4, m.r * 1.12, m.r * 0.45, 0.25, 0, TAU);
+          ctx.ellipse(x, y + m.r * 0.58, m.r * 1.12, m.r * 0.34, 0, 0, TAU);
           ctx.stroke();
+          for (let k = 0; k < 4; k++) {
+            const ang = time * 2.2 + (k * TAU) / 4;
+            const px = Math.round(x + Math.cos(ang) * (m.r * 1.12));
+            const py = Math.round(y + m.r * 0.58 + Math.sin(ang) * (m.r * 0.34));
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(px - 2, py - 2, 5, 5);
+          }
           ctx.restore();
         } else if (af === 'absorb') {
+          // Twin counter-rotating violet projectile-absorption arcs
           ctx.save();
-          ctx.strokeStyle = '#a855f7';
-          ctx.lineWidth = 2.2;
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
+          ctx.lineWidth = 2.6;
           ctx.beginPath();
-          ctx.arc(x, y, m.r + 9, time * 3, time * 3 + Math.PI * 1.2);
+          ctx.arc(x, y, m.r + 9, time * 3.2, time * 3.2 + Math.PI * 0.85);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(129, 140, 248, 0.75)';
+          ctx.beginPath();
+          ctx.arc(x, y, m.r + 9, time * 3.2 + Math.PI, time * 3.2 + Math.PI * 1.85);
           ctx.stroke();
           ctx.restore();
         } else if (af === 'split') {
+          // Twin violet-cyan mitosis nuclei orbiting left & right (paired with subtle twin silhouette behind sprite)
           ctx.save();
-          ctx.strokeStyle = '#e9d5ff';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([4, 3]);
-          ctx.beginPath();
-          ctx.moveTo(x, y - m.r * 0.9);
-          ctx.lineTo(x, y + m.r * 0.9);
-          ctx.stroke();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let k = 0; k < 2; k++) {
+            const ang = time * 3.6 + k * Math.PI + m.phase;
+            const nx = Math.round(x + Math.cos(ang) * (m.r * 0.96));
+            const ny = Math.round(y + Math.sin(ang) * (m.r * 0.44));
+            ctx.fillStyle = k === 0 ? 'rgba(216, 180, 254, 0.45)' : 'rgba(125, 211, 252, 0.45)';
+            ctx.beginPath();
+            ctx.arc(nx, ny, 6.5, 0, TAU);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(nx - 2, ny - 2, 4, 4);
+          }
           ctx.restore();
         } else if (af === 'regen') {
+          // Rising crisp emerald pixel crosses (pure pixel blocks, no raw text '+')
           ctx.save();
-          ctx.fillStyle = PALETTE.poison;
-          ctx.font = `900 13px ${FONT_STACK}`;
-          ctx.textAlign = 'center';
-          const ry = y - m.r - 4 - ((time * 24 + m.id * 7) % 14);
-          ctx.fillText('+', x + m.r * 0.6, ry);
+          for (let k = 0; k < 2; k++) {
+            const rise = ((time * 1.1 + k * 0.5 + m.id * 0.17) % 1 + 1) % 1;
+            const rx = Math.round(x + (k === 0 ? m.r * 0.58 : -m.r * 0.52));
+            const ry = Math.round(y - m.r * 0.25 - rise * 22);
+            ctx.globalAlpha = 1 - rise * 0.75;
+            ctx.fillStyle = '#22c55e';
+            ctx.fillRect(rx - 1, ry - 4, 3, 9);
+            ctx.fillRect(rx - 4, ry - 1, 9, 3);
+            ctx.fillStyle = '#bbf7d0';
+            ctx.fillRect(rx, ry, 1, 1);
+          }
           ctx.restore();
         } else if (af === 'frenzy' && m.enraged) {
+          // Blazing crimson rage pulse + rising pixel embers around enraged elite
           ctx.save();
-          ctx.strokeStyle = PALETTE.hurt;
+          ctx.globalCompositeOperation = 'lighter';
+          const pulse = 0.55 + 0.35 * Math.sin(time * 14);
+          ctx.strokeStyle = `rgba(244, 63, 94, ${pulse.toFixed(2)})`;
           ctx.lineWidth = 2.6;
-          const ax = x + m.r * 0.75;
-          const ay = y - m.r * 0.85;
           ctx.beginPath();
-          ctx.moveTo(ax - 5, ay - 5);
-          ctx.lineTo(ax + 5, ay + 5);
-          ctx.moveTo(ax + 5, ay - 5);
-          ctx.lineTo(ax - 5, ay + 5);
+          ctx.ellipse(x, y + m.r * 0.65, m.r * 1.05, m.r * 0.32, 0, 0, TAU);
           ctx.stroke();
+          for (let k = 0; k < 4; k++) {
+            const rise = ((time * 1.8 + k * 0.25 + m.phase) % 1 + 1) % 1;
+            const ex = Math.round(x + Math.sin(k * 2.1 + time * 4) * m.r * 0.72);
+            const ey = Math.round(y + m.r * 0.4 - rise * (m.r * 1.5));
+            ctx.fillStyle = k % 2 === 0 ? '#fb7185' : '#fde047';
+            ctx.globalAlpha = (1 - rise) * 0.9;
+            ctx.fillRect(ex - 2, ey - 2, 4, 4);
+          }
           ctx.restore();
         }
       }

@@ -793,27 +793,67 @@ function drawBallLightningOrb(ctx: CanvasRenderingContext2D, a: Area, time: numb
     ? getLoadedVfxImage('ball_evo')
     : getLoadedVfxImage(frameToggle ? 'ball_a' : 'ball_b');
 
-  const hoverY = Math.sin(time * 8.5 + a.id * 1.7) * 3.5;
-  const pulse = 1 + Math.sin(time * 16 + a.id) * 0.055;
+  const hoverY = Math.sin(time * 8.5 + a.id * 1.7) * 3.0;
+  const bounceFlash = clamp(a.auxTimer / 0.18, 0, 1);
+  const pulse = (1 + Math.sin(time * 16 + a.id) * 0.055) * (1 + bounceFlash * 0.16);
   const basePx = isChild ? 78 : a.evolved ? 116 : 94;
   const size = Math.round(clamp(basePx * Math.max(0.8, a.width) * (0.75 + 0.25 * spawnK), 66, 148));
 
   ctx.save();
-  ctx.translate(Math.round(a.x), Math.round(a.y + hoverY));
   ctx.globalAlpha = clamp(fade, 0, 1);
 
-  if (img) {
-    // Subtle luminous plasma aura behind the pixel sphere
+  // Crisp DVD-style high-speed electric motion trail behind the moving orb
+  const spd = Math.hypot(a.vx, a.vy);
+  if (spd > 60) {
+    const ux = a.vx / spd;
+    const uy = a.vy / spd;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const auraR = size * 0.62 * pulse;
+    for (let t = 1; t <= 3; t++) {
+      const dist = t * 15;
+      const tx = Math.round(a.x - ux * dist);
+      const ty = Math.round(a.y + hoverY - uy * dist);
+      const tr = size * (0.34 - t * 0.065);
+      ctx.globalAlpha = clamp(fade, 0, 1) * (0.28 - t * 0.07);
+      ctx.fillStyle = a.evolved ? '#c084fc' : '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(tx, ty, tr, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  ctx.translate(Math.round(a.x), Math.round(a.y + hoverY));
+
+  if (img) {
+    // Subtle luminous plasma aura behind the pixel sphere (flares brightly on wall bounce!)
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const auraR = size * (0.62 + bounceFlash * 0.26) * pulse;
     const g = ctx.createRadialGradient(0, 0, auraR * 0.15, 0, 0, auraR);
-    g.addColorStop(0, a.evolved ? 'rgba(232, 121, 249, 0.34)' : 'rgba(56, 189, 248, 0.3)');
+    g.addColorStop(
+      0,
+      bounceFlash > 0.15
+        ? 'rgba(255, 255, 255, 0.62)'
+        : a.evolved
+          ? 'rgba(232, 121, 249, 0.34)'
+          : 'rgba(56, 189, 248, 0.3)',
+    );
     g.addColorStop(1, 'rgba(56, 189, 248, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, auraR, 0, TAU);
     ctx.fill();
+
+    // Crisp rebounding shock ring on every DVD wall bounce
+    if (bounceFlash > 0.02) {
+      ctx.strokeStyle = a.evolved ? '#fde047' : '#e0f2fe';
+      ctx.lineWidth = 2.4 * bounceFlash;
+      ctx.globalAlpha = clamp(fade, 0, 1) * bounceFlash * 0.85;
+      ctx.beginPath();
+      ctx.arc(0, 0, size * (0.48 + (1 - bounceFlash) * 0.42), 0, TAU);
+      ctx.stroke();
+    }
     ctx.restore();
 
     ctx.save();

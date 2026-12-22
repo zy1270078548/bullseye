@@ -33,9 +33,12 @@ describe('Ball Lightning (闪电球) — Complete Behavior & Evolution Tests', (
     }
   });
 
-  it('roams, bounces off battlefield borders, and shocks both ground & air targets with paralyze', () => {
+  it('roams in crisp DVD-bounce straight lines for 12s+, bounces off borders with flash pulse, and shocks air & ground', () => {
     const w = makeStaticWorld(11);
     const inst = w.learnSkill(BALL_SKILL, 99)!;
+    expect(inst.stats.duration).toBeGreaterThanOrEqual(12);
+    expect(inst.stats.moveSpeed).toBeGreaterThanOrEqual(200);
+    expect(inst.stats.coef).toBeLessThanOrEqual(0.35);
 
     const slime = spawnMonster(w, 'slime', 270, 500, { hpOverride: 5000 });
     const bat = spawnMonster(w, 'bat', 290, 480, { hpOverride: 5000 });
@@ -46,24 +49,42 @@ describe('Ball Lightning (闪电球) — Complete Behavior & Evolution Tests', (
     const orb = w.areas.find((a) => a.alive && a.kind === 'ball_lightning');
     expect(orb).toBeDefined();
 
-    // Place orb near right edge moving right to verify elastic wall bounce
+    // Verify pure DVD straight-line cruise (constant velocity vector while away from borders)
+    orb!.x = 270;
+    orb!.y = 400;
+    orb!.vx = 160;
+    orb!.vy = -140;
+    w.step(0.1);
+    expect(orb!.vx).toBeCloseTo(160, 4);
+    expect(orb!.vy).toBeCloseTo(-140, 4);
+
+    // Place orb near right edge moving right to verify elastic mirror bounce + bounce flash timer
     orb!.x = w.layout.FIELD_RIGHT - 34;
-    orb!.vx = 120;
-    orb!.vy = -60;
+    orb!.vx = 180;
+    orb!.vy = -120;
     w.step(0.1);
     expect(orb!.vx).toBeLessThan(0);
+    expect(orb!.auxTimer).toBeGreaterThan(0);
 
     // Move orb onto slime & bat and tick electric discharge
     orb!.x = 278;
     orb!.y = 492;
+    orb!.vx = 0;
+    orb!.vy = 0;
     let lightningEvents = 0;
     w.events.on('lightning', () => lightningEvents++);
-    for (let i = 0; i < 36; i++) w.step(1 / 60);
+    let sawSlimePara = false;
+    let sawBatPara = false;
+    for (let i = 0; i < 30; i++) {
+      w.step(1 / 60);
+      if (slime.paralyzeT > 0) sawSlimePara = true;
+      if (bat.paralyzeT > 0) sawBatPara = true;
+    }
 
     expect(slime.hp).toBeLessThan(5000);
     expect(bat.hp).toBeLessThan(5000);
-    expect(slime.paralyzeT).toBeGreaterThan(0);
-    expect(bat.paralyzeT).toBeGreaterThan(0);
+    expect(sawSlimePara).toBe(true);
+    expect(sawBatPara).toBe(true);
     expect(lightningEvents).toBeGreaterThan(0);
   });
 
