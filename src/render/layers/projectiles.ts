@@ -179,9 +179,8 @@ function drawMissile(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y:
 }
 
 /**
- * Sleek blazing pixel fire comet strictly aligned with travel angle `p.angle`
- * (nose at +x, flickering flame tongues & ember sparks trailing strictly behind along -x).
- * Impact explosion uses the dedicated `vfx_fireball` blast sprite in FxLayer.
+ * Studio 2-frame animated pixel-art Fireball & Evolved Pyroblast (`vfx_fireball_a/b`, `vfx_pyroblast_a/b`)
+ * strictly aligned with travel angle `p.angle` (fiery spherical core centered on hitbox, organic flame plume trailing -X).
  */
 function drawFireball(
   ctx: CanvasRenderingContext2D,
@@ -190,71 +189,86 @@ function drawFireball(
   y: number,
   time: number,
 ): void {
-  const r = Math.max(10, p.r * 1.18) * (p.evolved ? 1.18 : 1.0);
-  const flk1 = Math.sin(time * 28 + p.id * 1.7) * 3.2;
-  const flk2 = Math.cos(time * 22 + p.id * 2.3) * 2.4;
+  const isEvo = p.evolved;
+  const frameToggle = Math.floor(time * (isEvo ? 12 : 10) + p.id * 3) % 2 === 0;
+  const img = getLoadedVfxImage(
+    isEvo ? (frameToggle ? 'pyroblast_a' : 'pyroblast_b') : frameToggle ? 'fireball_a' : 'fireball_b',
+  );
+
+  const pulseX = 1 + Math.sin(time * 18 + p.id * 1.7) * 0.04;
+  const pulseY = 1 + Math.cos(time * 16 + p.id * 2.3) * 0.045;
+  const r = Math.max(10, p.r);
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   ctx.rotate(p.angle);
 
-  // Additive outer heat halo
+  // Additive outer heat aura centered on the blazing head
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const aura = ctx.createRadialGradient(0, 0, r * 0.2, -r * 0.4, 0, r * 2.4);
-  aura.addColorStop(0, p.evolved ? 'rgba(254, 240, 138, 0.72)' : 'rgba(251, 146, 60, 0.62)');
-  aura.addColorStop(0.5, 'rgba(234, 88, 12, 0.35)');
+  const haloR = isEvo ? Math.max(36, r * 2.4) : Math.max(22, r * 2.0);
+  const aura = ctx.createRadialGradient(0, 0, haloR * 0.12, -haloR * 0.25, 0, haloR);
+  aura.addColorStop(0, isEvo ? 'rgba(254, 240, 138, 0.52)' : 'rgba(251, 146, 60, 0.42)');
+  aura.addColorStop(0.52, isEvo ? 'rgba(239, 68, 68, 0.28)' : 'rgba(234, 88, 12, 0.22)');
   aura.addColorStop(1, 'rgba(234, 88, 12, 0)');
   ctx.fillStyle = aura;
   ctx.beginPath();
-  ctx.arc(-r * 0.35, 0, r * 2.4, 0, TAU);
+  ctx.arc(-haloR * 0.22, 0, haloR, 0, TAU);
   ctx.fill();
   ctx.restore();
 
-  // Outer crimson-orange flame comet body (nose at +r*1.1, tail streaming backward to -r*2.6)
-  ctx.fillStyle = p.evolved ? '#dc2626' : '#c2410c';
-  ctx.beginPath();
-  ctx.moveTo(r * 1.12, 0);
-  ctx.quadraticCurveTo(r * 0.4, r * 1.15, -r * 1.35, r * 0.72 + flk2);
-  ctx.lineTo(-r * 0.95, r * 0.28);
-  ctx.lineTo(-r * 2.6, flk1 * 0.65);
-  ctx.lineTo(-r * 0.95, -r * 0.28);
-  ctx.lineTo(-r * 1.35, -r * 0.72 - flk2);
-  ctx.quadraticCurveTo(r * 0.4, -r * 1.15, r * 1.12, 0);
-  ctx.closePath();
-  ctx.fill();
+  if (img) {
+    // Standardized head anchor baked into sprites: (0.74, 0.50) for Fireball, (0.73, 0.50) for Pyroblast
+    const anchorXFrac = isEvo ? 0.73 : 0.74;
+    const drawW = isEvo
+      ? Math.round(clamp(r * 6.2, 98, 146))
+      : Math.round(clamp(r * 5.2, 56, 88));
+    const drawH = Math.round(drawW * (img.naturalHeight / Math.max(1, img.naturalWidth)));
+    const ax = Math.round(drawW * anchorXFrac);
+    const ay = Math.round(drawH * 0.5);
 
-  // Mid bright orange flame layer
-  ctx.fillStyle = '#fb923c';
-  ctx.beginPath();
-  ctx.moveTo(r * 0.92, 0);
-  ctx.quadraticCurveTo(r * 0.25, r * 0.85, -r * 1.05, r * 0.45 + flk1 * 0.4);
-  ctx.lineTo(-r * 1.85, flk2 * 0.4);
-  ctx.lineTo(-r * 1.05, -r * 0.45 - flk1 * 0.4);
-  ctx.quadraticCurveTo(r * 0.25, -r * 0.85, r * 0.92, 0);
-  ctx.closePath();
-  ctx.fill();
+    ctx.save();
+    ctx.scale(pulseX, pulseY);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -ax, -ay, drawW, drawH);
 
-  // Hot golden-yellow inner core at leading head
-  ctx.fillStyle = p.evolved ? '#fef08a' : '#fde047';
-  ctx.beginPath();
-  ctx.arc(r * 0.12, 0, r * 0.56, 0, TAU);
-  ctx.fill();
+    // Evolved Pyroblast: fierce additive solar bloom pass for unmistakable T4 impact!
+    if (isEvo) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.28 + 0.08 * Math.sin(time * 22 + p.id);
+      const gw = Math.round(drawW * 1.07);
+      const gh = Math.round(drawH * 1.07);
+      ctx.drawImage(img, -Math.round(gw * anchorXFrac), -Math.round(gh * 0.5), gw, gh);
+    }
+    ctx.restore();
 
-  // Crisp pixel white-hot center
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(Math.round(-r * 0.15), Math.round(-r * 0.25), Math.round(r * 0.55), Math.round(r * 0.5));
-
-  // Trailing pixel ember sparks flying strictly backward (-x)
-  ctx.fillStyle = '#fde047';
-  ctx.fillRect(Math.round(-r * 2.2), Math.round(flk1 * 0.8 - 2), 4, 4);
-  ctx.fillStyle = '#fb923c';
-  ctx.fillRect(Math.round(-r * 2.8), Math.round(-flk2 - 1), 3, 3);
-  if (p.evolved) {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(Math.round(-r * 1.75), Math.round(-r * 0.65 + flk1 * 0.3), 3, 3);
+    // Crisp trailing pixel ember sparks flying strictly backward (-X)
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const sparkCount = isEvo ? 4 : 2;
+    for (let k = 0; k < sparkCount; k++) {
+      const drift = ((time * 2.8 + k * 0.31 + p.id * 0.17) % 1 + 1) % 1;
+      const sx = Math.round(-ax * (0.45 + drift * 0.78));
+      const sy = Math.round(Math.sin(time * 14 + k * 2.4 + p.id) * drawH * 0.26);
+      const sz = k % 2 === 0 ? (isEvo ? 4 : 3) : 3;
+      ctx.globalAlpha = 1 - drift * 0.85;
+      ctx.fillStyle = k === 0 ? '#fef08a' : '#fb923c';
+      ctx.fillRect(sx, sy, sz, sz);
+    }
+    ctx.restore();
+    ctx.restore();
+    return;
   }
 
+  // Minimal fiery sphere fallback before PNG decodes
+  ctx.fillStyle = isEvo ? '#dc2626' : '#ea580c';
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.95, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath();
+  ctx.arc(r * 0.12, 0, r * 0.52, 0, TAU);
+  ctx.fill();
   ctx.restore();
 }
 
