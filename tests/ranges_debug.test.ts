@@ -284,4 +284,42 @@ describe('Skill Attack Ranges & Debug Cheats (Monster God Mode, Solo Evolution, 
     // Both grenade (185) and meteor (300) must connect on the sprinting bomber!
     expect(5000 - runner.hp).toBeGreaterThanOrEqual(485);
   });
+
+  it('keeps both normal and evolved tornadoes actively pursuing wall threats instead of marching up to SPAWN_Y', () => {
+    for (const evolved of [false, true]) {
+      const w = createBattleWorld(
+        { seed: evolved ? 45 : 44, bare: true },
+        { updateWave: undefined, updateSpawn: undefined, updateSkills: undefined },
+      );
+      w.player.critRate = 0;
+      const torInst = w.learnSkill(getSkillDef('tornado')!, 0)!;
+      if (evolved) {
+        torInst.addTalent('double');
+        torInst.addTalent('size');
+        torInst.addTalent('haste');
+        torInst.addTalent('evo_super');
+        w.recomputeAllSkills();
+      }
+      // Fresh spawn near top vs menacing ground boss near wall
+      const fresh = spawnMonster(w, 'slime', 120, w.layout.SPAWN_Y + 32, { hpOverride: 5000 });
+      fresh.baseSpeed = 0;
+      const wallThreat = spawnMonster(w, 'slime', 340, w.layout.WALL_Y - 50, { hpOverride: 50000 });
+      wallThreat.rank = 'boss';
+      wallThreat.baseSpeed = 0;
+      w.monsterGrid.rebuild(w.monsters);
+
+      expect(castTornado(w, torInst)).toBe(true);
+      // Simulate 3 full seconds (old code would have marched straight up to SPAWN_Y+10!)
+      for (let i = 0; i < 180; i++) w.step(1 / 60);
+
+      const aliveTornados = w.areas.filter((a) => a.kind === 'tornado' && a.alive);
+      expect(aliveTornados.length).toBeGreaterThan(0);
+      // Tornado MUST stay locked near the wall threat (not camping near SPAWN_Y!)
+      for (const t of aliveTornados) {
+        expect(t.y).toBeGreaterThan(w.layout.WALL_Y - 140);
+      }
+      expect(fresh.hp).toBe(5000);
+      expect(50000 - wallThreat.hp).toBeGreaterThanOrEqual(200);
+    }
+  });
 });

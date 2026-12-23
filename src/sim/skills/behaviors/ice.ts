@@ -24,6 +24,7 @@ function spawnIceShard(
   y: number,
   dir: number,
   flags: number,
+  coefMul = 1,
 ): void {
   const s = inst.stats;
   const p = world.acquireProjectile();
@@ -48,7 +49,7 @@ function spawnIceShard(
   p.life = s.duration;
   p.maxLife = s.duration;
 
-  p.coef = s.coef;
+  p.coef = s.coef * coefMul;
   p.skillAmp = inst.skillAmp;
   p.pierceLeft = Math.max(0, Math.round(s.pierce));
   p.knockback = s.knockback;
@@ -83,18 +84,19 @@ export function castIce(world: World, inst: SkillInstance): boolean {
   const triParams = isEvoTri ? getTalentDef('ice', 'evo_tri')?.params : undefined;
   const parallelCount = isEvoTri ? (triParams?.parallelCount ?? 3) : 1;
   const spacing = triParams?.parallelSpacing ?? 18;
+  const parallelCoefMul = isEvoTri ? (triParams?.parallelCoefMul ?? 0.78) : 1;
 
   for (let i = 0; i < count; i++) {
     const dir = startAngle + stepAngle * i;
     if (parallelCount <= 1) {
-      spawnIceShard(world, inst, ox, oy, dir, flags);
+      spawnIceShard(world, inst, ox, oy, dir, flags, 1);
     } else {
       const perpX = -Math.sin(dir);
       const perpY = Math.cos(dir);
       const half = (parallelCount - 1) * 0.5;
       for (let k = 0; k < parallelCount; k++) {
         const off = (k - half) * spacing;
-        spawnIceShard(world, inst, ox + perpX * off, oy + perpY * off, dir, flags);
+        spawnIceShard(world, inst, ox + perpX * off, oy + perpY * off, dir, flags, parallelCoefMul);
       }
     }
   }

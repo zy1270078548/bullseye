@@ -65,6 +65,9 @@ export const WAVE_BALANCE = {
   budgetBase: 10,
   budgetPerWave: 4.2,
   hpGrowthPerWave: 0.105,
+  /** Mid-to-late wave quadratic HP ramp (Wave 9+ only, regular & elite mobs; Boss HP unchanged). */
+  lateHpCurveStartWave: 9,
+  lateHpCurveQuad: 0.008,
   spawnAboveLineMax: 60,
   targetableMarginBelowSpawn: 20,
   maxMonstersOnScreen: 300,
@@ -87,7 +90,7 @@ export const OFFER_BALANCE = {
     earlyLearnMaxWave: 4,
     normal: 12,
     cross: 14,
-    evolution: 30,
+    evolution: 20,
     negative: 6,
   },
   droughtThreshold: 3,
@@ -111,8 +114,13 @@ export const RESULT_STARS = {
   twoStarWallRatio: 0.3,
 } as const;
 
-/** XP needed to advance from level L to L+1 (tuned for ~20-25 level-ups per 20-wave stage). */
+/**
+ * XP needed to advance from level L to L+1:
+ * - Lv1-5 stay snappy so the opening build comes online cleanly (5, 10, 18, 28, 40)
+ * - Lv6+ ramps steeper so a full 20-wave clear finishes around Lv16-18 (1-2 core evolutions)
+ *   instead of snowballing to Lv25+ with 4-5 simultaneous evolutions.
+ */
 export function xpNeedForLevel(level: number): number {
   const n = Math.max(0, level - 1);
-  return Math.floor(5 + 4.2 * n + 0.32 * n * n);
+  return Math.floor(5 + 4.5 * n + 0.72 * n * n + 0.015 * n * n * n);
 }

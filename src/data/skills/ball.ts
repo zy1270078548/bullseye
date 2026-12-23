@@ -149,9 +149,9 @@ export const BALL_SKILL: SkillDef = {
       params: {
         holeDur: 1.8,
         holeRadius: 148,
-        holePullForce: 295,
-        holeTickCoef: 0.36,
-        blastCoef: 2.4,
+        holePullForce: 255,
+        holeTickCoef: 0.34,
+        blastCoef: 2.0,
         blastStun: 0.8,
       },
       descTpl:

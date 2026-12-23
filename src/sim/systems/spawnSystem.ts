@@ -77,10 +77,13 @@ export function spawnMonster(
   m.phase = world.rng.spawn.range(0, TAU);
   m.age = 0;
 
-  // HP scaling: Stage multiplier * wave growth * modifier/ascension scaling
+  // HP scaling: Stage multiplier * wave growth (linear W1-7, smooth quadratic ramp W8+) * modifier/ascension
+  const lateWaves = Math.max(0, waveNum - (WAVE_BALANCE.lateHpCurveStartWave - 1));
   const waveGrowth = stage.endless
     ? Math.pow(1.12, waveNum / 5)
-    : 1 + WAVE_BALANCE.hpGrowthPerWave * (waveNum - 1);
+    : 1 +
+      WAVE_BALANCE.hpGrowthPerWave * (waveNum - 1) +
+      WAVE_BALANCE.lateHpCurveQuad * lateWaves * lateWaves;
   const modHpMul =
     (world.hasStageModifier('arcane_surge') ? 1.15 : 1) * world.ascensionMods.hpMul;
 

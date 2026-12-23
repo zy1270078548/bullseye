@@ -54,7 +54,7 @@ describe('M3-1 All 13 Monsters & Traits', () => {
 
     const wallBefore = w.wall.hp;
     stepSec(w, 0.7);
-    expect(w.wall.hp).toBe(wallBefore - 25);
+    expect(w.wall.hp).toBe(wallBefore - 20);
   });
 
   it('bomber self-destructs on wall AND damages nearby monsters for 30% maxHp when killed by player', () => {
@@ -84,7 +84,7 @@ describe('M3-1 All 13 Monsters & Traits', () => {
     const hpBefore = w2.wall.hp;
     stepSec(w2, 0.1);
     expect(bomb2.alive).toBe(false);
-    expect(w2.wall.hp).toBe(hpBefore - 150);
+    expect(w2.wall.hp).toBe(hpBefore - 125);
   });
 
   it('armor slime reduces projectile damage by 70% and is immune to knockback', () => {

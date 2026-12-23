@@ -9,7 +9,7 @@ export const TORNADO_SKILL: SkillDef = {
   canHitAir: false,
   targeting: 'densest',
   unlockStage: 2,
-  desc: '在城墙前密集处召唤持续上移的旋风，吸附并切割地面敌人',
+  desc: '在城墙前密集处召唤追踪地面敌人的旋风，吸附并持续切割',
   base: {
     cd: 6.4,
     coef: 0.21,
@@ -128,8 +128,8 @@ export const TORNADO_SKILL: SkillDef = {
       maxStacks: 1,
       requires: { talents: ['double', 'size'] },
       effects: [
-        { stat: 'radius', op: 'mul', value: 1.5 },
-        { stat: 'pullRadius', op: 'mul', value: 1.5 },
+        { stat: 'radius', op: 'mul', value: 1.32 },
+        { stat: 'pullRadius', op: 'mul', value: 1.32 },
         { stat: 'duration', op: 'add', value: 1 },
       ],
       flags: ['tornado.evoSuper'],

@@ -91,11 +91,11 @@ describe('M1-3 waves, monsters, flying, enrage, and wall', () => {
     const s1 = spawnMonster(w, 'slime', 270, w.layout.WALL_Y - 12);
     const s2 = spawnMonster(w, 'slime', 271, w.layout.WALL_Y - 12);
 
-    // Step until they reach wall -> immediate first attack (20 dmg each = 40 dmg)
+    // Step until they reach wall -> immediate first attack (16 dmg each = 32 dmg)
     for (let i = 0; i < 20; i++) w.step(1 / 60);
     expect(s1.atWall).toBe(true);
     expect(s2.atWall).toBe(true);
-    expect(w.wall.hp).toBe(20);
+    expect(w.wall.hp).toBe(28);
     // Lateral queuing separates them along X
     expect(Math.abs(s1.x - s2.x)).toBeGreaterThan(8);
 

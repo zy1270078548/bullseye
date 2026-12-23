@@ -8,7 +8,7 @@ import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { handleFlameTornadoTick } from '../../systems/fusionSystem';
 import { applyHardCC, applyPull } from '../../systems/statusSystem';
-import { findDensestPoint, isTargetable } from '../targeting';
+import { findDensestPoint, isTargetable, isWallRedlineThreat, threatWeight } from '../targeting';
 
 export const AFLAG_TORNADO_CONVERGE = 1 << 8;
 export const AFLAG_TORNADO_ASSAULT = 1 << 9;
@@ -36,8 +36,11 @@ export function spawnTornadoAt(
   a.r = s.radius * scale;
   a.pullRadius = s.pullRadius * scale;
   a.pullForce = s.pullForce;
-  a.vy = -s.moveSpeed;
+  a.width = s.moveSpeed; // store base moveSpeed for dynamic threat-seeking steering
   a.vx = 0;
+  a.vy = 0;
+  a.targetId = 0;
+  a.tuneTime = 0; // retarget cadence timer (leaves auxTimer2 free for Flame Tornado fusion!)
   a.duration = durOverride ?? s.duration;
   a.tickInterval = Math.max(0.1, s.tick || 0.25);
   a.coef = s.coef;
@@ -130,18 +133,94 @@ function fireTornadoLightning(world: World, a: Area): void {
   }
 }
 
-export function updateTornadoArea(world: World, a: Area, dt: number): void {
-  // Linger slowly at the wall during first 1s when summoned against wall-chewing enemies
-  const nearWallLinger = a.age < 1.0 && world.layout.WALL_Y - a.y < 85 ? 0.25 : 1;
-  a.y += a.vy * nearWallLinger * dt;
-  a.x = clamp(
-    a.x + Math.sin(a.age * 3.5 + a.id) * 28 * dt,
-    world.layout.FIELD_LEFT + 32,
-    world.layout.FIELD_RIGHT - 32,
-  );
-  if (a.y < world.layout.SPAWN_Y + 10) {
-    a.y = world.layout.SPAWN_Y + 10;
+/**
+ * Picks the highest-priority ground monster for a live Tornado to steer toward:
+ * - Always prioritizes wall-redline ground threats (<=130px from wall) over distant spawns.
+ * - Outside redline, balances proximity-to-wall threatWeight against distance from this tornado
+ *   so tornadoes actively hunt & grind approaching waves instead of marching blindly to SPAWN_Y!
+ */
+function pickTornadoTarget(world: World, a: Area): Monster | null {
+  const list = world.monsters;
+  const ceilingY = world.layout.SPAWN_Y + 60;
+  let hasRedline = false;
+
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i]!;
+    if (!isTargetable(world, m, false)) continue;
+    if (isWallRedlineThreat(world, m)) {
+      hasRedline = true;
+      break;
+    }
   }
+
+  let best: Monster | null = null;
+  let bestScore = -1;
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i]!;
+    if (!isTargetable(world, m, false)) continue;
+    if (hasRedline && !isWallRedlineThreat(world, m)) continue;
+    // Skip freshly-entered monsters hugging the very top spawn line unless nothing else is lower
+    const topPenalty = m.y < ceilingY ? 0.35 : 1.0;
+    const d = Math.hypot(m.x - a.x, m.y - a.y);
+    // Keep slight stickiness on current target to prevent jittering between equidistant mobs
+    const sticky = m.id === a.targetId ? 1.18 : 1.0;
+    const score = (threatWeight(world, m) * topPenalty * sticky) / (1 + d / 220);
+    if (score > bestScore) {
+      bestScore = score;
+      best = m;
+    }
+  }
+  return best;
+}
+
+export function updateTornadoArea(world: World, a: Area, dt: number): void {
+  const moveSpeed = Math.max(20, a.width || 45);
+  const minY = world.layout.SPAWN_Y + 72; // never camp directly on top of the spawn border!
+  const maxY = world.layout.WALL_Y - 14;
+
+  // Periodically re-evaluate locked ground threat (or immediately if dead / out of redline)
+  a.tuneTime -= dt;
+  let target = world.getMonsterById(a.targetId);
+  if (target && !isTargetable(world, target, false)) {
+    target = null;
+  }
+  if (!target || a.tuneTime <= 0) {
+    target = pickTornadoTarget(world, a);
+    a.targetId = target ? target.id : 0;
+    a.tuneTime = 0.25;
+  }
+
+  if (target) {
+    const tx = clamp(target.x, world.layout.FIELD_LEFT + 32, world.layout.FIELD_RIGHT - 32);
+    const ty = clamp(target.y, minY, maxY);
+    const dx = tx - a.x;
+    const dy = ty - a.y;
+    const dist = Math.hypot(dx, dy);
+    const orbitR = Math.max(16, a.r * 0.45);
+
+    if (dist > orbitR) {
+      // Smoothly pursue the ground threat with subtle vortex sway
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const sway = Math.sin(a.age * 4.2 + a.id) * 16;
+      a.vx = ux * moveSpeed - uy * sway;
+      a.vy = uy * moveSpeed + ux * sway;
+    } else {
+      // Locked directly over the target/cluster: tighten into a slow grinding swirl instead of running past!
+      const swirlAng = a.age * 3.6 + a.id * 1.7;
+      a.vx = Math.cos(swirlAng) * moveSpeed * 0.28 + dx * 0.8;
+      a.vy = Math.sin(swirlAng) * moveSpeed * 0.22 + dy * 0.8;
+    }
+  } else {
+    // No ground monsters present: drift gently toward lower-mid patrol line instead of flying to spawn
+    const patrolY = clamp(world.layout.WALL_Y - 220, minY, maxY);
+    const dy = patrolY - a.y;
+    a.vx = Math.sin(a.age * 2.8 + a.id) * moveSpeed * 0.35;
+    a.vy = Math.abs(dy) > 12 ? Math.sign(dy) * moveSpeed * 0.45 : 0;
+  }
+
+  a.x = clamp(a.x + a.vx * dt, world.layout.FIELD_LEFT + 32, world.layout.FIELD_RIGHT - 32);
+  a.y = clamp(a.y + a.vy * dt, minY, maxY);
 
   // Pull ground monsters inside pullRadius toward center (Boss always immune; Elites pulled only with assault)
   const affectsElites = (a.flags & AFLAG_TORNADO_ASSAULT) !== 0;

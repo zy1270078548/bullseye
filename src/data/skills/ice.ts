@@ -141,8 +141,8 @@ export const ICE_SKILL: SkillDef = {
       requires: { talents: ['amp', 'pierce', 'frost'] },
       effects: [{ stat: 'freeze', op: 'add', value: 0.5 }],
       flags: ['ice.evoTri'],
-      params: { parallelCount: 3, parallelSpacing: 18 },
-      descTpl: '进化：每枚冰锥化为 {parallelCount} 枚平行冰锥，冻结时长 +{freeze} 秒',
+      params: { parallelCount: 3, parallelSpacing: 18, parallelCoefMul: 0.78 },
+      descTpl: '进化：每枚冰锥化为 {parallelCount} 枚平行冰锥（每枚 {parallelCoefMulPct}% 伤害），冻结时长 +{freeze} 秒',
     },
   ],
   recommended: [
