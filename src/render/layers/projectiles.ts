@@ -145,16 +145,16 @@ function drawMissile(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y:
       ctx.restore();
     }
 
-    // Crisp starlight trail sparks behind bolt
+    // Crisp centered symmetric starlight trail behind bolt
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const segs = isEvo ? 3 : 2;
     for (let s = 1; s <= segs; s++) {
       ctx.globalAlpha = (segs + 1 - s) * 0.28;
-      const tx = -ax - s * 6;
+      const tx = Math.round(-ax - s * 6);
       const sz = s === 1 ? 4 : 3;
       ctx.fillStyle = isEvo || s === 1 ? '#fef08a' : '#e879f9';
-      ctx.fillRect(Math.round(tx), Math.round(((s % 2 === 0 ? 1 : -1) * 2) - sz * 0.5), sz, sz);
+      ctx.fillRect(tx, Math.round(-sz * 0.5), sz, sz);
     }
     ctx.restore();
     ctx.restore();
@@ -339,13 +339,13 @@ function drawIceShard(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y
       ctx.restore();
     }
 
-    // Trailing diamond frost flecks
+    // Centered symmetric frost flecks trailing behind ice spear
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = '#bae6fd';
-    ctx.fillRect(-ax - 6, -2, 3, 3);
+    ctx.fillRect(-ax - 6, -1, 3, 2);
     ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(-ax - 13, 2, 3, 3);
+    ctx.fillRect(-ax - 13, -1, 2, 2);
     ctx.restore();
     ctx.restore();
     return;
