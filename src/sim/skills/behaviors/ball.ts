@@ -7,7 +7,7 @@ import type { Area, Monster } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { applyHardCC, applyPull } from '../../systems/statusSystem';
-import { findDensestPoint } from '../targeting';
+import { findDensestPoint, isTargetable, threatWeight } from '../targeting';
 
 export const AFLAG_BALL_PULL = 1 << 13;
 export const AFLAG_BALL_HIGH_VOLT = 1 << 14;
@@ -47,9 +47,9 @@ export function spawnBallLightningAt(
   a.r = Math.max(44, s.radius * scale);
   a.width = Math.max(0.75, (s.size || 1) * scale); // visual size scale multiplier
   a.duration = Math.max(0.8, durOverride ?? s.duration);
-  a.tickInterval = Math.max(0.14, s.tick || 0.35);
-  a.tickAcc = a.tickInterval * 0.72; // rapid initial discharge right after appearing
-  a.coef = s.coef * (isSplitChild ? 0.8 : 1);
+  a.tickInterval = Math.max(0.14, s.tick || 0.25);
+  a.tickAcc = a.tickInterval * 0.85; // rapid initial discharge right after appearing
+  a.coef = s.coef * (isSplitChild ? 0.82 : 1);
   a.skillAmp = inst.skillAmp;
   a.canHitAir = true;
   a.depth = depth;
@@ -111,22 +111,67 @@ export function spawnSingularityAt(
   return hole;
 }
 
+/**
+ * Picks a high-value monster target for Ball Lightning to ricochet toward on a wall bounce
+ * (or initial launch) while preserving crisp DVD-screensaver straight-line diagonal flight!
+ */
+function pickRicochetTarget(
+  world: World,
+  fromX: number,
+  fromY: number,
+  reqVxSign: number,
+  reqVySign: number,
+): Monster | null {
+  const list = world.monsters;
+  let best: Monster | null = null;
+  let bestScore = -1;
+
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i]!;
+    if (!isTargetable(world, m, true)) continue;
+    const dx = m.x - fromX;
+    const dy = m.y - fromY;
+    const d = Math.hypot(dx, dy);
+    if (d < 45) continue;
+    // Must lie on the inward side of whichever wall(s) we just bounced off
+    if (reqVxSign !== 0 && dx * reqVxSign <= 12) continue;
+    if (reqVySign !== 0 && dy * reqVySign <= 12) continue;
+
+    // Favor closer threats & monsters nearer the wall so ricochets cut back through active waves
+    const score = threatWeight(world, m) / (1 + d / 260);
+    if (score > bestScore) {
+      bestScore = score;
+      best = m;
+    }
+  }
+  return best;
+}
+
 export function castBallLightning(world: World, inst: SkillInstance): boolean {
   const dest = findDensestPoint(world, true, SKILL_RANGES.ball.baseRange, inst.stats.radius);
   if (!dest) return false;
 
   const count = Math.max(1, Math.round(inst.stats.count));
   const centerX = world.layout.W * 0.5;
-  // Launch on a crisp DVD-screensaver diagonal (35°–55° off vertical) so it carves across the entire arena
   const baseSide = dest.x >= centerX ? -1 : 1;
 
   let spawned = 0;
   for (let i = 0; i < count; i++) {
     const offX = count > 1 ? (i - (count - 1) * 0.5) * 68 : 0;
-    const dirSign = count > 1 ? (i % 2 === 0 ? -1 : 1) : baseSide;
-    const tilt = world.rng.combat.range(0.62, 0.96); // ~35°–55° diagonal angle
-    const angle = -Math.PI * 0.5 + dirSign * tilt;
-    if (spawnBallLightningAt(world, inst, dest.x + offX, dest.y + 18, angle, 1, undefined, false, 0)) {
+    const sx = dest.x + offX;
+    const sy = dest.y;
+
+    let angle: number;
+    const second = i === 0 ? pickRicochetTarget(world, sx, sy, 0, 0) : null;
+    if (second) {
+      angle = Math.atan2(second.y - sy, second.x - sx);
+    } else {
+      const dirSign = count > 1 ? (i % 2 === 0 ? -1 : 1) : baseSide;
+      const tilt = world.rng.combat.range(0.62, 0.96); // ~35°–55° crisp DVD diagonal
+      angle = -Math.PI * 0.5 + dirSign * tilt;
+    }
+
+    if (spawnBallLightningAt(world, inst, sx, sy, angle, 1, undefined, false, 0)) {
       spawned++;
     }
   }
@@ -187,7 +232,7 @@ export function updateBallLightningArea(world: World, a: Area, dt: number): void
     a.auxTimer = Math.max(0, a.auxTimer - dt);
   }
 
-  // 1. Crisp DVD-screensaver straight-line cruise & elastic mirror bounce off all 4 arena borders
+  // 1. Crisp DVD-screensaver straight-line cruise + smart-aimed elastic bounce off all 4 arena borders
   const minX = world.layout.FIELD_LEFT + WALL_PAD_X;
   const maxX = world.layout.FIELD_RIGHT - WALL_PAD_X;
   const minY = world.layout.SPAWN_Y + WALL_PAD_TOP;
@@ -197,28 +242,58 @@ export function updateBallLightningArea(world: World, a: Area, dt: number): void
   a.y += a.vy * dt;
 
   let bounced = false;
+  let reqVxSign = 0;
+  let reqVySign = 0;
   if (a.x < minX) {
     a.x = minX + (minX - a.x);
     a.vx = Math.abs(a.vx);
+    reqVxSign = 1;
     bounced = true;
   } else if (a.x > maxX) {
     a.x = maxX - (a.x - maxX);
     a.vx = -Math.abs(a.vx);
+    reqVxSign = -1;
     bounced = true;
   }
   if (a.y < minY) {
     a.y = minY + (minY - a.y);
     a.vy = Math.abs(a.vy);
+    reqVySign = 1;
     bounced = true;
   } else if (a.y > maxY) {
     a.y = maxY - (a.y - maxY);
     a.vy = -Math.abs(a.vy);
+    reqVySign = -1;
     bounced = true;
   }
   a.x = clamp(a.x, minX, maxX);
   a.y = clamp(a.y, minY, maxY);
   if (bounced) {
     a.auxTimer = 0.18;
+    // Smart DVD ricochet: aim the new straight-line rebound toward the highest-priority live monster
+    // so the orb cuts straight back through waves instead of bouncing in empty upper space!
+    const spd = Math.hypot(a.vx, a.vy);
+    if (spd > 10) {
+      const target = pickRicochetTarget(world, a.x, a.y, reqVxSign, reqVySign);
+      if (target) {
+        const dx = target.x - a.x;
+        const dy = target.y - a.y;
+        const d = Math.hypot(dx, dy) || 1;
+        let nx = dx / d;
+        let ny = dy / d;
+        // Ensure a minimum inward component off bounced walls so it never scrapes flat along a border
+        if (reqVxSign !== 0 && Math.abs(nx) < 0.35) {
+          nx = reqVxSign * 0.35;
+          ny = (ny >= 0 ? 1 : -1) * Math.sqrt(1 - nx * nx);
+        }
+        if (reqVySign !== 0 && Math.abs(ny) < 0.35) {
+          ny = reqVySign * 0.35;
+          nx = (nx >= 0 ? 1 : -1) * Math.sqrt(1 - ny * ny);
+        }
+        a.vx = nx * spd;
+        a.vy = ny * spd;
+      }
+    }
   }
 
   // 3. Optional Electromagnetic Pull talent (`ball.pull`)

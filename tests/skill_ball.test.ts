@@ -38,7 +38,8 @@ describe('Ball Lightning (闪电球) — Complete Behavior & Evolution Tests', (
     const inst = w.learnSkill(BALL_SKILL, 99)!;
     expect(inst.stats.duration).toBeGreaterThanOrEqual(12);
     expect(inst.stats.moveSpeed).toBeGreaterThanOrEqual(200);
-    expect(inst.stats.coef).toBeLessThanOrEqual(0.35);
+    expect(inst.stats.coef).toBeGreaterThanOrEqual(0.5);
+    expect(inst.stats.radius).toBeGreaterThanOrEqual(95);
 
     const slime = spawnMonster(w, 'slime', 270, 500, { hpOverride: 5000 });
     const bat = spawnMonster(w, 'bat', 290, 480, { hpOverride: 5000 });
