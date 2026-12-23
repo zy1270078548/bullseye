@@ -47,7 +47,7 @@ export function drawProjectilesLayer(
     }
   }
 
-  // Enemy ranged projectiles (rotated strictly along travel trajectory)
+  // Enemy ranged projectiles (studio pixel-art sprites rotated strictly along travel trajectory)
   const eList = world.enemyProjectiles;
   for (let i = 0; i < eList.length; i++) {
     const ep = eList[i]!;
@@ -57,125 +57,119 @@ export function drawProjectilesLayer(
     const travelAng = Math.atan2(ep.destY - ep.startY, ep.destX - ep.startX);
     ctx.save();
     ctx.translate(ex, ey);
-    if (ep.kind === 'arrow') {
-      ctx.rotate(travelAng - Math.PI * 0.5);
-      ctx.fillStyle = PALETTE.ink;
-      ctx.fillRect(-3, -15, 6, 26);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(-1.5, -13, 3, 20);
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(-4, 4, 8, 4);
-      ctx.fillRect(-2, 8, 4, 4);
-    } else if (ep.kind === 'ice_breath') {
-      ctx.rotate(travelAng - Math.PI * 0.5);
-      ctx.fillStyle = PALETTE.ink;
+    ctx.rotate(travelAng);
+    const spriteKey =
+      ep.kind === 'arrow'
+        ? 'enemy_arrow'
+        : ep.kind === 'ice_breath'
+          ? 'enemy_ice'
+          : ep.kind === 'acid'
+            ? 'enemy_acid'
+            : 'enemy_water';
+    const img = getLoadedVfxImage(spriteKey);
+
+    if (ep.kind !== 'arrow') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const glowR = ep.kind === 'ice_breath' ? 16 : 15;
+      const g = ctx.createRadialGradient(2, 0, 1, 0, 0, glowR);
+      if (ep.kind === 'acid') {
+        g.addColorStop(0, 'rgba(190, 242, 100, 0.55)');
+        g.addColorStop(1, 'rgba(132, 204, 22, 0)');
+      } else {
+        g.addColorStop(0, 'rgba(186, 230, 253, 0.55)');
+        g.addColorStop(1, 'rgba(14, 165, 233, 0)');
+      }
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.moveTo(0, 14);
-      ctx.lineTo(-7, -8);
-      ctx.lineTo(7, -8);
-      ctx.closePath();
+      ctx.arc(0, 0, glowR, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.moveTo(0, 12);
-      ctx.lineTo(-5, -6);
-      ctx.lineTo(5, -6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#e0f2fe';
-      ctx.fillRect(-1.5, -5, 3, 13);
-    } else if (ep.kind === 'acid') {
-      ctx.fillStyle = PALETTE.ink;
-      ctx.beginPath();
-      ctx.arc(0, 0, 8, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#84cc16';
-      ctx.beginPath();
-      ctx.arc(0, 0, 6.2, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#ecfccb';
-      ctx.fillRect(-3, -4, 3.5, 3.5);
+      ctx.restore();
+    }
+
+    if (img) {
+      const drawW = ep.kind === 'arrow' ? 42 : ep.kind === 'ice_breath' ? 40 : 32;
+      const drawH = Math.round(drawW * (img.naturalHeight / Math.max(1, img.naturalWidth)));
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, -Math.round(drawW * 0.58), -Math.round(drawH * 0.5), drawW, drawH);
     } else {
-      ctx.fillStyle = PALETTE.ink;
+      ctx.fillStyle = ep.kind === 'acid' ? '#84cc16' : ep.kind === 'arrow' ? '#e2e8f0' : '#38bdf8';
       ctx.beginPath();
-      ctx.arc(0, 0, 8, 0, TAU);
+      ctx.arc(0, 0, 6, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = '#0ea5e9';
-      ctx.beginPath();
-      ctx.arc(0, 0, 6.2, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#bae6fd';
-      ctx.fillRect(-3, -4, 4, 4);
     }
     ctx.restore();
   }
 }
 
 /**
- * Royal magenta-violet & starlight-gold arcane missile darts (matches redesigned purple-gold icon,
- * completely distinct from cyan Ice Shards).
+ * Studio pixel-art Arcane Missile & Evolved Arcane Storm (`vfx_missile`, `vfx_missile_evo`)
+ * strictly aligned along `p.angle` with luminous starlight wake.
  */
 function drawMissile(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y: number): void {
   const isEvo = p.evolved;
   const isSplit = p.kind === 'missile_split';
-  const len = isSplit ? 14 : isEvo ? 22 : 18;
-  const halfW = isSplit ? 4.5 : isEvo ? 7.5 : 6;
+  const img = getLoadedVfxImage(isEvo ? 'missile_evo' : 'missile');
+  const drawW = isSplit ? 40 : isEvo ? 66 : 52;
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   ctx.rotate(p.angle);
 
-  // Additive starry magenta-gold wake
+  // Luminous additive arcane aura centered on the bolt head
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const grad = ctx.createLinearGradient(-len * 2.2, 0, len, 0);
-  grad.addColorStop(0, 'rgba(192, 38, 211, 0)');
-  grad.addColorStop(0.55, isEvo ? 'rgba(250, 204, 21, 0.55)' : 'rgba(217, 70, 239, 0.55)');
-  grad.addColorStop(1, isEvo ? 'rgba(254, 240, 138, 0.9)' : 'rgba(245, 208, 254, 0.85)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(-len * 2.2, -halfW * 0.75, len * 3.1, halfW * 1.5);
-
-  // Pixel sparkle flecks behind bolt
-  const segs = isEvo ? 4 : 3;
-  for (let s = 1; s <= segs; s++) {
-    ctx.globalAlpha = (segs + 1 - s) * 0.25;
-    const tx = -len * 0.5 - s * 8;
-    const sz = Math.max(3, (segs + 2 - s) * 1.8);
-    ctx.fillStyle = s === 1 ? '#fef08a' : '#e879f9';
-    ctx.fillRect(Math.round(tx - sz * 0.5), Math.round(-sz * 0.5), Math.round(sz), Math.round(sz));
-  }
+  const haloR = isSplit ? 14 : isEvo ? 24 : 18;
+  const aura = ctx.createRadialGradient(4, 0, 1, -2, 0, haloR);
+  aura.addColorStop(0, isEvo ? 'rgba(254, 240, 138, 0.58)' : 'rgba(245, 208, 254, 0.52)');
+  aura.addColorStop(0.55, isEvo ? 'rgba(245, 158, 11, 0.25)' : 'rgba(192, 38, 211, 0.24)');
+  aura.addColorStop(1, 'rgba(192, 38, 211, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(-2, 0, haloR, 0, TAU);
+  ctx.fill();
   ctx.restore();
 
-  // Sharp tapered arcane dart silhouette
-  ctx.fillStyle = PALETTE.ink;
-  ctx.beginPath();
-  ctx.moveTo(len + 2, 0);
-  ctx.lineTo(-len * 0.55, halfW + 2);
-  ctx.lineTo(-len * 0.2, 0);
-  ctx.lineTo(-len * 0.55, -(halfW + 2));
-  ctx.closePath();
-  ctx.fill();
+  if (img) {
+    const drawH = Math.round(drawW * (img.naturalHeight / Math.max(1, img.naturalWidth)));
+    const ax = Math.round(drawW * 0.74);
+    const ay = Math.round(drawH * 0.5);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -ax, -ay, drawW, drawH);
 
+    if (isEvo) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.28;
+      ctx.drawImage(img, -Math.round(ax * 1.05), -Math.round(ay * 1.05), Math.round(drawW * 1.08), Math.round(drawH * 1.08));
+      ctx.restore();
+    }
+
+    // Crisp starlight trail sparks behind bolt
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const segs = isEvo ? 3 : 2;
+    for (let s = 1; s <= segs; s++) {
+      ctx.globalAlpha = (segs + 1 - s) * 0.28;
+      const tx = -ax - s * 6;
+      const sz = s === 1 ? 4 : 3;
+      ctx.fillStyle = isEvo || s === 1 ? '#fef08a' : '#e879f9';
+      ctx.fillRect(Math.round(tx), Math.round(((s % 2 === 0 ? 1 : -1) * 2) - sz * 0.5), sz, sz);
+    }
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  // Fallback before PNG decodes
   ctx.fillStyle = isEvo ? '#f59e0b' : '#c026d3';
   ctx.beginPath();
-  ctx.moveTo(len, 0);
-  ctx.lineTo(-len * 0.45, halfW);
-  ctx.lineTo(-len * 0.15, 0);
-  ctx.lineTo(-len * 0.45, -halfW);
+  ctx.moveTo(16, 0);
+  ctx.lineTo(-10, 5);
+  ctx.lineTo(-4, 0);
+  ctx.lineTo(-10, -5);
   ctx.closePath();
   ctx.fill();
-
-  ctx.fillStyle = isEvo ? '#fef08a' : '#f0abfc';
-  ctx.beginPath();
-  ctx.moveTo(len * 0.82, 0);
-  ctx.lineTo(-len * 0.18, halfW * 0.55);
-  ctx.lineTo(-len * 0.05, 0);
-  ctx.lineTo(-len * 0.18, -halfW * 0.55);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(Math.round(len * 0.12), -1.5, Math.round(len * 0.55), 3);
   ctx.restore();
 }
 
@@ -278,99 +272,101 @@ function drawSpark(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y: n
   ctx.translate(Math.round(x), Math.round(y));
   ctx.rotate(p.angle);
   ctx.globalCompositeOperation = 'lighter';
+  // Tapered incandescent ember shard
   ctx.fillStyle = '#ea580c';
-  ctx.fillRect(-7, -3.5, 14, 7);
-  ctx.fillStyle = '#fef08a';
-  ctx.fillRect(-4, -1.5, 8, 3);
+  ctx.beginPath();
+  ctx.moveTo(10, 0);
+  ctx.lineTo(-2, 4.5);
+  ctx.lineTo(-10, 0);
+  ctx.lineTo(-2, -4.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#fde047';
+  ctx.beginPath();
+  ctx.moveTo(7, 0);
+  ctx.lineTo(-1, 2.2);
+  ctx.lineTo(-6, 0);
+  ctx.lineTo(-1, -2.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, -1, 4, 2);
   ctx.restore();
 }
 
 /**
- * Sleek, noticeably elongated faceted glacial crystal spear (user-requested longer Ice Shard!).
+ * Sleek, extra-long faceted studio pixel-art glacial crystal spear (`vfx_ice` / `vfx_ice_evo`),
+ * preserving the user-approved elongated ice spear silhouette with sharper 16-bit crystal craft.
  */
 function drawIceShard(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y: number): void {
   const isSplit = p.kind === 'ice_split';
-  const scale = Math.max(0.9, p.r / 8);
-  // Generously elongated crystalline spear silhouette (~62px normal, ~76px evolved, ~38px split)
-  const tipLen = Math.round((isSplit ? 21 : p.evolved ? 40 : 34) * scale);
-  const tailLen = Math.round((isSplit ? 17 : p.evolved ? 36 : 28) * scale);
-  const halfW = Math.round((isSplit ? 4 : p.evolved ? 7.5 : 6) * scale);
+  const scale = Math.max(0.92, p.r / 8);
+  const img = getLoadedVfxImage(p.evolved && !isSplit ? 'ice_evo' : 'ice');
+  const drawW = Math.round((isSplit ? 46 : p.evolved ? 86 : 70) * scale);
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   ctx.rotate(p.angle);
 
-  // Additive icy frost aura & trailing crystal wake
+  // Subtle frost wake & crystalline glimmer behind spear
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const wakeGrad = ctx.createLinearGradient(-tailLen - 22, 0, tipLen, 0);
+  const wakeGrad = ctx.createLinearGradient(-drawW * 0.72, 0, drawW * 0.44, 0);
   wakeGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-  wakeGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.36)');
-  wakeGrad.addColorStop(1, 'rgba(224, 242, 254, 0.65)');
+  wakeGrad.addColorStop(0.55, p.evolved ? 'rgba(129, 140, 248, 0.34)' : 'rgba(56, 189, 248, 0.32)');
+  wakeGrad.addColorStop(1, 'rgba(224, 242, 254, 0.58)');
   ctx.fillStyle = wakeGrad;
   ctx.beginPath();
-  ctx.moveTo(tipLen + 4, 0);
-  ctx.lineTo(-tailLen - 22, halfW * 0.9);
-  ctx.lineTo(-tailLen - 22, -halfW * 0.9);
+  ctx.moveTo(drawW * 0.46, 0);
+  ctx.lineTo(-drawW * 0.72, p.evolved ? 9 : 6.5);
+  ctx.lineTo(-drawW * 0.72, p.evolved ? -9 : -6.5);
   ctx.closePath();
   ctx.fill();
-
-  // Sparkling frost chips trailing behind icicle
-  ctx.fillStyle = '#bae6fd';
-  ctx.fillRect(-tailLen - 8, -2, 4, 4);
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(-tailLen - 16, 2, 3, 3);
-  if (p.evolved) {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(-tailLen - 24, -3, 3, 3);
-  }
   ctx.restore();
 
-  // Crisp dark outline around elongated faceted diamond icicle
-  ctx.fillStyle = PALETTE.ink;
-  ctx.beginPath();
-  ctx.moveTo(tipLen + 2, 0);
-  ctx.lineTo(tipLen * 0.1, halfW + 2);
-  ctx.lineTo(-tailLen - 2, 0);
-  ctx.lineTo(tipLen * 0.1, -(halfW + 2));
-  ctx.closePath();
-  ctx.fill();
+  if (img) {
+    const drawH = Math.round(drawW * (img.naturalHeight / Math.max(1, img.naturalWidth)));
+    const ax = Math.round(drawW * 0.56);
+    const ay = Math.round(drawH * 0.5);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -ax, -ay, drawW, drawH);
 
-  // Deep glacier lower facet
-  ctx.fillStyle = '#0284c7';
-  ctx.beginPath();
-  ctx.moveTo(tipLen, 0);
-  ctx.lineTo(tipLen * 0.1, halfW);
-  ctx.lineTo(-tailLen, 0);
-  ctx.closePath();
-  ctx.fill();
+    if (p.evolved && !isSplit) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.25;
+      ctx.drawImage(img, -Math.round(ax * 1.04), -Math.round(ay * 1.04), Math.round(drawW * 1.06), Math.round(drawH * 1.06));
+      ctx.restore();
+    }
 
-  // Bright frost upper facet
+    // Trailing diamond frost flecks
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillRect(-ax - 6, -2, 3, 3);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(-ax - 13, 2, 3, 3);
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  // Minimal elongated crystal fallback before PNG decodes
   ctx.fillStyle = '#38bdf8';
   ctx.beginPath();
-  ctx.moveTo(tipLen, 0);
-  ctx.lineTo(tipLen * 0.1, -halfW);
-  ctx.lineTo(-tailLen, 0);
+  ctx.moveTo(34, 0);
+  ctx.lineTo(2, 6);
+  ctx.lineTo(-28, 0);
+  ctx.lineTo(2, -6);
   ctx.closePath();
   ctx.fill();
-
-  // Inner crystalline highlight prism
-  ctx.fillStyle = '#bae6fd';
-  ctx.beginPath();
-  ctx.moveTo(tipLen * 0.88, 0);
-  ctx.lineTo(tipLen * 0.1, -halfW * 0.45);
-  ctx.lineTo(-tailLen * 0.65, 0);
-  ctx.lineTo(tipLen * 0.1, halfW * 0.3);
-  ctx.closePath();
-  ctx.fill();
-
-  // Razor-bright white central ice ridge
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(Math.round(-tailLen * 0.35), -1, Math.round(tipLen * 0.95 + tailLen * 0.35), 2);
-
   ctx.restore();
 }
 
+/**
+ * 3-frame physically revolving 16-bit cylindrical Rolling Log (`vfx_log_0..2`, `vfx_log_evo_0..2`, `vfx_log_fire_0..2`)
+ * with true forward/reverse roll spin, kicked-up dust clouds, and blazing ember trails.
+ */
 function drawRollingLog(
   ctx: CanvasRenderingContext2D,
   p: Projectile,
@@ -379,68 +375,91 @@ function drawRollingLog(
   time: number,
   hasBlazingLog: boolean,
 ): void {
-  const drawW = Math.round(p.width * 1.14);
-  const drawH = Math.round(p.thickness * 1.38);
+  const onFire = (p.flags & PFLAG_LOG_IGNITE) !== 0 || hasBlazingLog;
+  const drawW = Math.round(clamp(p.width * 1.28, 126, 260));
+  const drawH = Math.round(drawW * (76 / 168));
   const halfW = Math.round(drawW * 0.5);
   const halfH = Math.round(drawH * 0.5);
-  const onFire = (p.flags & PFLAG_LOG_IGNITE) !== 0 || hasBlazingLog;
+
+  // Spin forward while charging up (-Y), reverse spin smoothly on return leg (+Y)!
+  const spinDir = p.returnLeg ? -1 : 1;
+  const rawFrame = Math.floor(time * 13 * spinDir + p.id) % 3;
+  const frameIdx = ((rawFrame % 3) + 3) % 3;
+  const spriteKey = onFire
+    ? frameIdx === 0
+      ? 'log_fire_0'
+      : frameIdx === 1
+        ? 'log_fire_1'
+        : 'log_fire_2'
+    : p.evolved
+      ? frameIdx === 0
+        ? 'log_evo_0'
+        : frameIdx === 1
+          ? 'log_evo_1'
+          : 'log_evo_2'
+      : frameIdx === 0
+        ? 'log_0'
+        : frameIdx === 1
+          ? 'log_1'
+          : 'log_2';
+  const img = getLoadedVfxImage(spriteKey);
+
+  // Subtle heavy timber rumble jitter as it barrels across dungeon stones
+  const rumbleY = Math.round(Math.sin(time * 32 + p.id) * 1.2);
+  const trailDirY = p.returnLeg ? -1 : 1; // dust kicks out behind travel direction
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
 
-  // Ground shadow
-  ctx.fillStyle = 'rgba(4, 6, 12, 0.45)';
-  ctx.fillRect(-halfW + 2, halfH + 2, drawW - 4, Math.max(6, Math.round(halfH * 0.52)));
+  // Soft wide contact shadow anchored on the stone floor beneath the rolling cylinder
+  ctx.fillStyle = 'rgba(4, 6, 12, 0.48)';
+  ctx.beginPath();
+  ctx.ellipse(0, Math.round(halfH * 0.44), halfW * 0.88, Math.max(8, halfH * 0.36), 0, 0, TAU);
+  ctx.fill();
 
-  // Chunkier pixel timber body
-  ctx.fillStyle = PALETTE.ink;
-  ctx.fillRect(-halfW - 2, -halfH - 2, drawW + 4, drawH + 4);
-  ctx.fillStyle = onFire ? '#9a3412' : '#78350f';
-  ctx.fillRect(-halfW, -halfH, drawW, drawH);
-  ctx.fillStyle = onFire ? '#c2410c' : '#92400e';
-  ctx.fillRect(-halfW + 2, -halfH + 2, drawW - 4, Math.max(5, drawH - 7));
-  ctx.fillStyle = onFire ? '#fb923c' : '#b45309';
-  ctx.fillRect(-halfW + 4, -halfH + 2, drawW - 8, 4);
-
-  const scrollY = (Math.round(((time * (p.returnLeg ? -56 : 56)) % drawH) + drawH) % drawH) - halfH;
-  ctx.fillStyle = '#451a03';
-  ctx.fillRect(-halfW + 8, scrollY, drawW - 16, 4);
-
-  const bandCol = p.evolved ? '#f59e0b' : '#94a3b8';
-  const bandHi = p.evolved ? '#fde047' : '#e2e8f0';
-  for (const frac of [-0.55, 0, 0.55]) {
-    const bx = Math.round(frac * halfW);
-    ctx.fillStyle = PALETTE.ink;
-    ctx.fillRect(bx - 5, -halfH - 1, 10, drawH + 2);
-    ctx.fillStyle = bandCol;
-    ctx.fillRect(bx - 4, -halfH, 8, drawH);
-    ctx.fillStyle = bandHi;
-    ctx.fillRect(bx - 3, -halfH + 1, 3, 5);
-    ctx.fillStyle = bandHi;
-    ctx.fillRect(bx - 2, -halfH - 6, 5, 5);
-    ctx.fillRect(bx - 2, halfH + 1, 5, 5);
-  }
-
-  for (const side of [-1, 1]) {
-    const ex = side < 0 ? -halfW : halfW - 7;
-    ctx.fillStyle = '#d97706';
-    ctx.fillRect(ex, -halfH + 2, 7, drawH - 4);
-    ctx.fillStyle = '#fde68a';
-    ctx.fillRect(ex + 2, -halfH + 4, 3, drawH - 8);
-  }
-
-  if (onFire) {
+  // Warm ground glow under blazing / evolved logs
+  if (onFire || p.evolved) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = -2; i <= 2; i++) {
-      const fx = Math.round(i * (halfW * 0.36));
-      const fh = Math.round(11 + Math.sin(time * 18 + i * 2) * 4);
-      ctx.fillStyle = '#ea580c';
-      ctx.fillRect(fx - 5, -halfH - fh, 10, fh);
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(fx - 3, -halfH - Math.round(fh * 0.65), 6, Math.round(fh * 0.65));
-    }
+    const g = ctx.createRadialGradient(0, 0, halfH * 0.25, 0, 0, halfW * 0.96);
+    g.addColorStop(0, onFire ? 'rgba(251, 146, 60, 0.34)' : 'rgba(250, 204, 21, 0.22)');
+    g.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, halfW * 0.96, halfH * 1.05, 0, 0, TAU);
+    ctx.fill();
     ctx.restore();
+  }
+
+  // Kicked-up stone dust & blazing embers streaming behind the rolling timber
+  ctx.save();
+  for (let i = 0; i < 6; i++) {
+    const prog = ((time * 2.8 + i * 0.167 + p.id * 0.13) % 1 + 1) % 1;
+    const laneFrac = ((i + 0.5) / 6) * 2 - 1;
+    const dx = Math.round(laneFrac * halfW * 0.78 + Math.sin(time * 10 + i * 2) * 3);
+    const dy = Math.round(trailDirY * (halfH * 0.36 + prog * 22));
+    const sz = Math.max(3, Math.round((1 - prog) * 6));
+    ctx.globalAlpha = (1 - prog) * (onFire ? 0.85 : 0.45);
+    ctx.fillStyle = onFire ? (i % 2 === 0 ? '#fde047' : '#f97316') : '#94a3b8';
+    ctx.fillRect(dx - Math.round(sz * 0.5), dy - Math.round(sz * 0.5), sz, sz);
+  }
+  ctx.restore();
+
+  if (img) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -halfW, -halfH + rumbleY, drawW, drawH);
+
+    if (onFire) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.22 + 0.08 * Math.sin(time * 24 + p.id);
+      ctx.drawImage(img, -halfW, -halfH + rumbleY, drawW, drawH);
+      ctx.restore();
+    }
+  } else {
+    // Minimal timber fallback before PNG decodes
+    ctx.fillStyle = onFire ? '#9a3412' : '#78350f';
+    ctx.fillRect(-halfW, -Math.round(p.thickness * 0.5), drawW, p.thickness);
   }
 
   ctx.restore();
@@ -570,11 +589,33 @@ function drawShrapnel(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   ctx.rotate(p.angle);
-  ctx.globalCompositeOperation = 'lighter';
+  // Dark-outlined hot iron shrapnel splinter + blazing molten tip
+  ctx.fillStyle = PALETTE.ink;
+  ctx.beginPath();
+  ctx.moveTo(9, 0);
+  ctx.lineTo(-4, 4.5);
+  ctx.lineTo(-8, 0);
+  ctx.lineTo(-3, -4);
+  ctx.closePath();
+  ctx.fill();
+
   ctx.fillStyle = '#f97316';
-  ctx.fillRect(-6, -3, 12, 6);
+  ctx.beginPath();
+  ctx.moveTo(7.5, 0);
+  ctx.lineTo(-3, 3);
+  ctx.lineTo(-6, 0);
+  ctx.lineTo(-2, -2.8);
+  ctx.closePath();
+  ctx.fill();
+
   ctx.fillStyle = '#fef08a';
-  ctx.fillRect(-2, -1.5, 7, 3);
+  ctx.beginPath();
+  ctx.moveTo(6, 0);
+  ctx.lineTo(-1, 1.5);
+  ctx.lineTo(-3, 0);
+  ctx.lineTo(-1, -1.5);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 }
 

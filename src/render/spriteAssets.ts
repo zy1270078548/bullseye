@@ -20,12 +20,29 @@ import stormLordUrl from '../assets/sprites/storm_lord.png';
 import vfxBallAUrl from '../assets/sprites/vfx_ball_a.png';
 import vfxBallBUrl from '../assets/sprites/vfx_ball_b.png';
 import vfxBallEvoUrl from '../assets/sprites/vfx_ball_evo.png';
+import vfxEnemyAcidUrl from '../assets/sprites/vfx_enemy_acid.png';
+import vfxEnemyArrowUrl from '../assets/sprites/vfx_enemy_arrow.png';
+import vfxEnemyIceUrl from '../assets/sprites/vfx_enemy_ice.png';
+import vfxEnemyWaterUrl from '../assets/sprites/vfx_enemy_water.png';
 import vfxFireballAUrl from '../assets/sprites/vfx_fireball_a.png';
 import vfxFireballBUrl from '../assets/sprites/vfx_fireball_b.png';
 import vfxFlameTornadoUrl from '../assets/sprites/vfx_flame_tornado.png';
 import vfxGrenadeUrl from '../assets/sprites/vfx_grenade.png';
 import vfxGrenadeDoomUrl from '../assets/sprites/vfx_grenade_doom.png';
+import vfxIceUrl from '../assets/sprites/vfx_ice.png';
+import vfxIceEvoUrl from '../assets/sprites/vfx_ice_evo.png';
+import vfxLog0Url from '../assets/sprites/vfx_log_0.png';
+import vfxLog1Url from '../assets/sprites/vfx_log_1.png';
+import vfxLog2Url from '../assets/sprites/vfx_log_2.png';
+import vfxLogEvo0Url from '../assets/sprites/vfx_log_evo_0.png';
+import vfxLogEvo1Url from '../assets/sprites/vfx_log_evo_1.png';
+import vfxLogEvo2Url from '../assets/sprites/vfx_log_evo_2.png';
+import vfxLogFire0Url from '../assets/sprites/vfx_log_fire_0.png';
+import vfxLogFire1Url from '../assets/sprites/vfx_log_fire_1.png';
+import vfxLogFire2Url from '../assets/sprites/vfx_log_fire_2.png';
 import vfxMeteorUrl from '../assets/sprites/vfx_meteor.png';
+import vfxMissileUrl from '../assets/sprites/vfx_missile.png';
+import vfxMissileEvoUrl from '../assets/sprites/vfx_missile_evo.png';
 import vfxNovaUrl from '../assets/sprites/vfx_nova.png';
 import vfxNovaEvoUrl from '../assets/sprites/vfx_nova_evo.png';
 import vfxPyroblastAUrl from '../assets/sprites/vfx_pyroblast_a.png';
@@ -80,6 +97,23 @@ export type VfxSpriteKey =
   | 'pyroblast_b'
   | 'grenade'
   | 'grenade_doom'
+  | 'log_0'
+  | 'log_1'
+  | 'log_2'
+  | 'log_evo_0'
+  | 'log_evo_1'
+  | 'log_evo_2'
+  | 'log_fire_0'
+  | 'log_fire_1'
+  | 'log_fire_2'
+  | 'missile'
+  | 'missile_evo'
+  | 'ice'
+  | 'ice_evo'
+  | 'enemy_arrow'
+  | 'enemy_ice'
+  | 'enemy_acid'
+  | 'enemy_water'
   | 'meteor'
   | 'nova'
   | 'nova_evo'
@@ -100,6 +134,23 @@ export const VFX_SPRITE_URLS: Record<VfxSpriteKey, string> = {
   pyroblast_b: vfxPyroblastBUrl,
   grenade: vfxGrenadeUrl,
   grenade_doom: vfxGrenadeDoomUrl,
+  log_0: vfxLog0Url,
+  log_1: vfxLog1Url,
+  log_2: vfxLog2Url,
+  log_evo_0: vfxLogEvo0Url,
+  log_evo_1: vfxLogEvo1Url,
+  log_evo_2: vfxLogEvo2Url,
+  log_fire_0: vfxLogFire0Url,
+  log_fire_1: vfxLogFire1Url,
+  log_fire_2: vfxLogFire2Url,
+  missile: vfxMissileUrl,
+  missile_evo: vfxMissileEvoUrl,
+  ice: vfxIceUrl,
+  ice_evo: vfxIceEvoUrl,
+  enemy_arrow: vfxEnemyArrowUrl,
+  enemy_ice: vfxEnemyIceUrl,
+  enemy_acid: vfxEnemyAcidUrl,
+  enemy_water: vfxEnemyWaterUrl,
   meteor: vfxMeteorUrl,
   nova: vfxNovaUrl,
   nova_evo: vfxNovaEvoUrl,

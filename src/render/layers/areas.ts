@@ -66,7 +66,7 @@ export function drawTopAreasLayer(
     } else if (a.kind === 'pulse_beam') {
       drawPulseBeam(ctx, a, world, time);
     } else if (a.kind === 'pulse_wave') {
-      drawPulseWave(ctx, a, world);
+      drawPulseWave(ctx, a, world, time);
     } else if (a.kind === 'focus_beam') {
       drawFocusBeam(ctx, a, world, time);
     } else if (a.kind === 'meteor_fall') {
@@ -94,35 +94,101 @@ function drawThunderPreFlash(ctx: CanvasRenderingContext2D, a: Area): void {
 }
 
 function drawElectricField(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
-  const fade = Math.min(1, (a.duration - a.age) / 0.4);
+  const spawnK = clamp(a.age / 0.16, 0, 1);
+  const fadeOut = clamp((a.duration - a.age) / 0.35, 0, 1);
+  const alpha = spawnK * fadeOut;
+  if (alpha <= 0.01) return;
+
+  const r = a.r * (0.85 + 0.15 * spawnK);
+  const frameSeed = Math.floor(time * 20) + a.id * 29;
+  const hash1 = (n: number): number => {
+    const s = Math.sin(n * 127.1 + frameSeed * 311.7) * 43758.5453;
+    return (s - Math.floor(s)) * 2 - 1;
+  };
+
   ctx.save();
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.85;
-  ctx.fillStyle = 'rgba(168, 85, 247, 0.16)';
+  ctx.globalAlpha = alpha;
+
+  // Scorched violet electromagnetic floor aura
+  const grad = ctx.createRadialGradient(a.x, a.y, r * 0.08, a.x, a.y, r);
+  grad.addColorStop(0, 'rgba(139, 92, 246, 0.32)');
+  grad.addColorStop(0.62, 'rgba(124, 58, 237, 0.16)');
+  grad.addColorStop(0.92, 'rgba(192, 132, 252, 0.22)');
+  grad.addColorStop(1, 'rgba(124, 58, 237, 0)');
+  ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(a.x, a.y, a.r, 0, TAU);
+  ctx.arc(a.x, a.y, r, 0, TAU);
   ctx.fill();
 
-  ctx.strokeStyle = '#c084fc';
-  ctx.lineWidth = 2.4;
-  ctx.setLineDash([7, 5]);
-  ctx.beginPath();
-  ctx.arc(a.x, a.y, a.r, time * 2, time * 2 + TAU);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  // Rotating arcane hexagon + inner octagonal electric containment rune
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.translate(a.x, a.y);
 
-  // Crackling bright pixel lightning sparks inside field
-  ctx.strokeStyle = '#fde047';
+  ctx.strokeStyle = 'rgba(192, 132, 252, 0.65)';
   ctx.lineWidth = 2;
-  for (let i = 0; i < 4; i++) {
-    const ang = time * 4.2 + (i * TAU) / 4;
-    const rx = a.x + Math.cos(ang) * a.r * 0.55;
-    const ry = a.y + Math.sin(ang) * a.r * 0.55;
-    ctx.beginPath();
-    ctx.moveTo(rx - 7, ry - 4);
-    ctx.lineTo(rx, ry + 3);
-    ctx.lineTo(rx + 7, ry - 3);
-    ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.98, 0, TAU);
+  ctx.stroke();
+
+  const hexRot = time * 1.45 + a.id;
+  ctx.strokeStyle = 'rgba(167, 139, 250, 0.48)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (let i = 0; i <= 6; i++) {
+    const ang = hexRot + (i * TAU) / 6;
+    const px = Math.cos(ang) * r * 0.86;
+    const py = Math.sin(ang) * r * 0.86;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
   }
+  ctx.stroke();
+
+  // 4 live-crackling multi-segment electric arcs snapping between perimeter nodes
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < 4; i++) {
+    const a1 = hexRot * 1.4 + i * 1.57 + hash1(i * 11.3) * 0.35;
+    const a2 = a1 + 1.35 + hash1(i * 17.9 + 3) * 0.55;
+    const x1 = Math.cos(a1) * r * 0.88;
+    const y1 = Math.sin(a1) * r * 0.88;
+    const x2 = Math.cos(a2) * r * 0.88;
+    const y2 = Math.sin(a2) * r * 0.88;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+
+    // Outer violet glow + crisp white-gold filament
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass === 0 ? 'rgba(192, 132, 252, 0.72)' : i % 2 === 0 ? '#ffffff' : '#fde047';
+      ctx.lineWidth = pass === 0 ? 4.2 : 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      for (let s = 1; s < 5; s++) {
+        const t = s / 5;
+        const env = Math.sin(t * Math.PI);
+        const disp = hash1(i * 31.7 + s * 7.3) * Math.min(20, r * 0.24) * env;
+        ctx.lineTo(x1 + dx * t + nx * disp, y1 + dy * t + ny * disp);
+      }
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+  }
+
+  // Rising static pixel sparks inside field
+  for (let k = 0; k < 6; k++) {
+    const rise = ((time * 1.7 + k * 0.167 + a.id * 0.23) % 1 + 1) % 1;
+    const ang = k * 1.05 + a.id * 2.1 + time * 1.1;
+    const dist = r * (0.24 + (k % 3) * 0.25);
+    const sx = Math.round(Math.cos(ang) * dist);
+    const sy = Math.round(Math.sin(ang) * dist - rise * 18);
+    ctx.globalAlpha = alpha * (1 - rise) * 0.9;
+    ctx.fillStyle = k % 2 === 0 ? '#fde047' : '#e9d5ff';
+    ctx.fillRect(sx - 2, sy - 2, 4, 4);
+  }
+  ctx.restore();
   ctx.restore();
 }
 
@@ -249,32 +315,68 @@ function drawChainArc(ctx: CanvasRenderingContext2D, a: Area, time: number): voi
 }
 
 function drawLightningOrb(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
-  const fade = Math.min(1, (a.duration - a.age) / 0.35);
-  const pulse = 1 + Math.sin(time * 18) * 0.12;
-  ctx.save();
-  ctx.globalAlpha = clamp(fade, 0, 1);
-  ctx.translate(Math.round(a.x), Math.round(a.y));
-  ctx.globalCompositeOperation = 'lighter';
+  const spawnK = clamp(a.age / 0.14, 0, 1);
+  const fadeOut = clamp((a.duration - a.age) / 0.3, 0, 1);
+  const alpha = spawnK * fadeOut;
+  if (alpha <= 0.01) return;
 
-  const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 26 * pulse);
-  g.addColorStop(0, '#ffffff');
-  g.addColorStop(0.35, '#e879f9');
-  g.addColorStop(0.7, 'rgba(168, 85, 247, 0.5)');
+  const pulse = 1 + Math.sin(time * 20 + a.id) * 0.07;
+  const img = getLoadedVfxImage('ball_evo') ?? getLoadedVfxImage('ball_a');
+  const size = Math.round(clamp(54 * (0.75 + 0.25 * spawnK) * pulse, 42, 68));
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(Math.round(a.x), Math.round(a.y + Math.sin(time * 9 + a.id) * 2.5));
+
+  // Violet-magenta electric corona halo
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(0, 0, size * 0.1, 0, 0, size * 0.72);
+  g.addColorStop(0, 'rgba(255, 255, 255, 0.65)');
+  g.addColorStop(0.42, 'rgba(216, 180, 254, 0.45)');
   g.addColorStop(1, 'rgba(168, 85, 247, 0)');
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(0, 0, 26 * pulse, 0, TAU);
+  ctx.arc(0, 0, size * 0.72, 0, TAU);
   ctx.fill();
+  ctx.restore();
 
-  // Crackling orbiting mini-arcs
-  ctx.strokeStyle = '#f5d0fe';
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 3; i++) {
-    const ang = time * 5.5 + (i * TAU) / 3;
+  if (img) {
+    ctx.save();
+    ctx.rotate(time * 2.4 * (a.id % 2 === 0 ? 1 : -1));
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -Math.round(size * 0.5), -Math.round(size * 0.5), size, size);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#c084fc';
     ctx.beginPath();
-    ctx.arc(0, 0, 16 * pulse, ang, ang + 0.9);
+    ctx.arc(0, 0, 15, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, TAU);
+    ctx.fill();
+  }
+
+  // Live crackling mini jagged bolts orbiting the sprite core
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  const tick = Math.floor(time * 22) + a.id * 11;
+  for (let i = 0; i < 3; i++) {
+    const ang = time * 6.5 + (i * TAU) / 3 + ((tick * 13 + i * 7) % 5) * 0.08;
+    const r0 = size * 0.28;
+    const r1 = size * 0.56;
+    const midA = ang + (i % 2 === 0 ? 0.24 : -0.24);
+    ctx.strokeStyle = i === 0 ? '#fde047' : '#f5d0fe';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+    ctx.lineTo(Math.cos(midA) * ((r0 + r1) * 0.52), Math.sin(midA) * ((r0 + r1) * 0.52));
+    ctx.lineTo(Math.cos(ang + 0.1) * r1, Math.sin(ang + 0.1) * r1);
     ctx.stroke();
   }
+  ctx.restore();
   ctx.restore();
 }
 
@@ -495,30 +597,109 @@ function drawTornadoFunnel(
 }
 
 function drawFireZone(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
-  const fade = Math.min(1, (a.duration - a.age) / 0.5);
+  const spawnK = clamp(a.age / 0.18, 0, 1);
+  const fadeOut = clamp((a.duration - a.age) / 0.5, 0, 1);
+  const alpha = spawnK * fadeOut;
+  if (alpha <= 0.01) return;
+
+  const r = a.r * (0.85 + 0.15 * spawnK);
+  const pulse = 0.85 + 0.15 * Math.sin(time * 9.5 + a.id);
+
   ctx.save();
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.85;
-  ctx.fillStyle = 'rgba(234, 88, 12, 0.24)';
-  ctx.strokeStyle = '#fb923c';
+  ctx.translate(Math.round(a.x), Math.round(a.y));
+  ctx.globalAlpha = alpha;
+
+  // 1. Charred volcanic scorch crater base
+  const scorch = ctx.createRadialGradient(0, 0, r * 0.12, 0, 0, r);
+  scorch.addColorStop(0, 'rgba(180, 35, 10, 0.42)');
+  scorch.addColorStop(0.55, 'rgba(28, 12, 8, 0.56)');
+  scorch.addColorStop(0.86, 'rgba(234, 88, 12, 0.24)');
+  scorch.addColorStop(1, 'rgba(234, 88, 12, 0)');
+  ctx.fillStyle = scorch;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r, r * 0.86, 0, 0, TAU);
+  ctx.fill();
+
+  // 2. Glowing jagged magma fissure cracks radiating from impact center
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < 6; i++) {
+    const baseAng = (i / 6) * TAU + (a.id % 7) * 0.43;
+    const len = r * (0.58 + ((i * 19 + a.id * 7) % 32) / 100);
+    const midA = baseAng + (i % 2 === 0 ? 0.22 : -0.22);
+    const mx = Math.cos(midA) * len * 0.52;
+    const my = Math.sin(midA) * len * 0.44;
+    const ex = Math.cos(baseAng) * len;
+    const ey = Math.sin(baseAng) * len * 0.84;
+
+    ctx.strokeStyle = 'rgba(234, 88, 12, 0.78)';
+    ctx.lineWidth = 4.2 * pulse;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(mx, my);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+
+  // Molten cracked perimeter ring
+  ctx.strokeStyle = 'rgba(251, 146, 60, 0.52)';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.arc(a.x, a.y, a.r, 0, TAU);
-  ctx.fill();
+  ctx.ellipse(0, 0, r * 0.94, r * 0.8, 0, 0, TAU);
   ctx.stroke();
 
-  // Pixel flames flickering inside fire zone
-  for (let i = 0; i < 6; i++) {
-    const ang = (i / 6) * TAU + a.id;
-    const distR = a.r * (i % 2 === 0 ? 0.55 : 0.28);
-    const fx = Math.round(a.x + Math.cos(ang) * distR);
-    const fy = Math.round(a.y + Math.sin(ang) * distR + Math.sin(time * 14 + i) * 2);
+  // 3. Tapered organic flickering flame tongues (faceted teardrop flame silhouettes, no matchstick bars)
+  for (let i = 0; i < 7; i++) {
+    const ang = (i / 7) * TAU + a.id * 1.1;
+    const dist = r * (i === 0 ? 0.08 : i % 2 === 0 ? 0.62 : 0.36);
+    const fx = Math.round(Math.cos(ang) * dist);
+    const fy = Math.round(Math.sin(ang) * dist * 0.82);
+    const flick = Math.sin(time * 15 + i * 2.1 + a.id);
+    const fh = Math.round((13 + (i % 3) * 4) * (0.85 + 0.22 * flick));
+    const fw = Math.round(6 + (i % 2) * 2.5);
+    const sway = Math.round(Math.cos(time * 12 + i * 1.7) * 3);
+
+    // Outer crimson-orange flame tongue
     ctx.fillStyle = '#ea580c';
-    ctx.fillRect(fx - 4, fy - 8, 8, 10);
-    ctx.fillStyle = '#fb923c';
-    ctx.fillRect(fx - 3, fy - 11, 6, 8);
+    ctx.beginPath();
+    ctx.moveTo(fx + sway, fy - fh);
+    ctx.lineTo(fx + fw, fy - fh * 0.3);
+    ctx.lineTo(fx, fy + 3);
+    ctx.lineTo(fx - fw, fy - fh * 0.3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner bright amber-gold core
     ctx.fillStyle = '#fde047';
-    ctx.fillRect(fx - 2, fy - 6, 4, 5);
+    ctx.beginPath();
+    ctx.moveTo(fx + sway * 0.6, fy - fh * 0.68);
+    ctx.lineTo(fx + fw * 0.52, fy - fh * 0.2);
+    ctx.lineTo(fx, fy + 1);
+    ctx.lineTo(fx - fw * 0.52, fy - fh * 0.2);
+    ctx.closePath();
+    ctx.fill();
   }
+
+  // 4. Rising glowing pixel embers drifting upward from the crater
+  for (let k = 0; k < 7; k++) {
+    const rise = ((time * 1.35 + k * 0.143 + a.id * 0.31) % 1 + 1) % 1;
+    const ang = k * 0.92 + a.id + Math.sin(time * 4 + k) * 0.25;
+    const dist = r * (0.2 + (k % 4) * 0.19);
+    const ex = Math.round(Math.cos(ang) * dist + Math.sin(time * 9 + k) * 4);
+    const ey = Math.round(Math.sin(ang) * dist * 0.8 - rise * 28);
+    ctx.globalAlpha = alpha * (1 - rise) * 0.92;
+    ctx.fillStyle = k % 2 === 0 ? '#fef08a' : '#fb923c';
+    const sz = k % 3 === 0 ? 4 : 3;
+    ctx.fillRect(ex - 2, ey - 2, sz, sz);
+  }
+
+  ctx.restore();
   ctx.restore();
 }
 
@@ -628,50 +809,201 @@ function drawPulseBeam(
   const fadeIn = Math.min(1, a.age / 0.08);
   const fadeOut = Math.min(1, (a.duration - a.age) / 0.18);
   const fade = clamp(Math.min(fadeIn, fadeOut), 0, 1);
+  if (fade <= 0.01) return;
+
   const pulse = 1 + Math.sin(time * 48 + a.id) * 0.08;
   const topY = world.layout.SPAWN_Y - 20;
   const botY = world.layout.WALL_Y;
   const w = a.width * pulse;
   const halfW = w * 0.5;
-  const glowPad = Math.max(4, Math.round(w * 0.22));
+  const glowPad = Math.max(6, Math.round(w * 0.34));
   const h = botY - topY;
 
   ctx.save();
-  ctx.globalAlpha = fade * 0.95;
-  ctx.fillStyle = 'rgba(245, 158, 11, 0.32)';
-  ctx.fillRect(a.x - halfW - glowPad, topY, w + glowPad * 2, h);
-  ctx.fillStyle = '#f59e0b';
-  ctx.fillRect(a.x - halfW, topY, w, h);
-  ctx.fillStyle = '#fde047';
-  ctx.fillRect(a.x - halfW * 0.62, topY, w * 0.62, h);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(a.x - halfW * 0.28, topY, w * 0.28, h);
+  ctx.globalAlpha = fade * 0.96;
 
-  // High-energy emitter muzzle flare anchored cleanly at the wall crest
+  // Soft additive outer thermal bloom + crisp high-energy beam core
+  ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const muzzleR = Math.max(14, w * 0.85);
+  const beamGrad = ctx.createLinearGradient(a.x - halfW - glowPad, 0, a.x + halfW + glowPad, 0);
+  beamGrad.addColorStop(0, 'rgba(245, 158, 11, 0)');
+  beamGrad.addColorStop(0.22, 'rgba(245, 158, 11, 0.45)');
+  beamGrad.addColorStop(0.38, '#f59e0b');
+  beamGrad.addColorStop(0.5, '#ffffff');
+  beamGrad.addColorStop(0.62, '#f59e0b');
+  beamGrad.addColorStop(0.78, 'rgba(245, 158, 11, 0.45)');
+  beamGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+  ctx.fillStyle = beamGrad;
+  ctx.fillRect(a.x - halfW - glowPad, topY, w + glowPad * 2, h);
+
+  // Razor-bright inner plasma filament
+  ctx.fillStyle = '#fef9c3';
+  ctx.fillRect(a.x - halfW * 0.42, topY, w * 0.42, h);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(a.x - halfW * 0.2, topY, w * 0.2, h);
+
+  // Surging upward plasma interference rings racing along the beam column
+  const ringCount = 7;
+  for (let i = 0; i < ringCount; i++) {
+    const prog = ((time * 2.4 + i / ringCount + a.id * 0.13) % 1 + 1) % 1;
+    const ry = botY - prog * h;
+    const rx = halfW * (0.95 + Math.sin(prog * Math.PI) * 0.35);
+    ctx.strokeStyle = i % 2 === 0 ? '#fef08a' : '#ffffff';
+    ctx.globalAlpha = fade * (0.38 + 0.36 * Math.sin(prog * Math.PI));
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(a.x, ry, rx, Math.max(3, rx * 0.24), 0, 0, TAU);
+    ctx.stroke();
+  }
+
+  // Live crackling golden-white plasma helixes hugging the beam boundary
+  const frameSeed = Math.floor(time * 24) + a.id * 19;
+  const segs = 12;
+  ctx.globalAlpha = fade * 0.82;
+  ctx.lineCap = 'round';
+  for (let side = -1; side <= 1; side += 2) {
+    ctx.strokeStyle = side < 0 ? '#fde047' : '#ffffff';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs;
+      const py = botY - t * h;
+      const wave = Math.sin(t * 18 - time * 32 + side * 1.4) * (halfW * 0.65);
+      const jitter = (Math.sin(s * 91.3 + frameSeed * 17.1 + side * 5) * 0.5) * Math.max(3, halfW * 0.28);
+      const px = a.x + side * halfW * 0.48 + wave * 0.55 + jitter;
+      if (s === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  // High-energy emitter crystal muzzle flare & anchor lens at wall crest
+  const muzzleR = Math.max(18, w * 1.05);
   const g = ctx.createRadialGradient(a.x, botY, 2, a.x, botY, muzzleR);
-  g.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-  g.addColorStop(0.42, 'rgba(253, 224, 71, 0.72)');
+  g.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+  g.addColorStop(0.38, 'rgba(253, 224, 71, 0.82)');
+  g.addColorStop(0.72, 'rgba(245, 158, 11, 0.35)');
   g.addColorStop(1, 'rgba(245, 158, 11, 0)');
+  ctx.globalAlpha = fade;
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.arc(a.x, botY, muzzleR, 0, TAU);
   ctx.fill();
+
+  // Horizontal crystal emitter lens flare cross
+  ctx.strokeStyle = '#fef9c3';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(a.x - muzzleR * 1.25, botY);
+  ctx.lineTo(a.x + muzzleR * 1.25, botY);
+  ctx.stroke();
+
+  ctx.restore();
   ctx.restore();
 }
 
-function drawPulseWave(ctx: CanvasRenderingContext2D, a: Area, world: WorldReadonlyView): void {
-  const halfH = a.height * 0.5;
+function drawPulseWave(
+  ctx: CanvasRenderingContext2D,
+  a: Area,
+  world: WorldReadonlyView,
+  time: number,
+): void {
+  const W = world.layout.W;
+  const halfH = Math.max(12, a.height * 0.5);
+  const dirY = a.vy > 0 ? 1 : -1; // normally -1 (sweeping upward from wall to top!)
+  const archDepth = Math.min(34, halfH * 1.35) * dirY;
+  const trailLen = Math.max(46, a.height * 2.2) * -dirY;
+  const frameSeed = Math.floor(time * 24) + a.id * 31;
+
+  const waveY = (x: number): number => {
+    const nx = (x / Math.max(1, W)) * 2 - 1; // [-1, 1]
+    // Graceful forward-bowed shockwave arc peaking at center
+    return a.y + (1 - nx * nx) * archDepth;
+  };
+
   ctx.save();
-  ctx.fillStyle = 'rgba(245, 158, 11, 0.35)';
-  ctx.fillRect(0, a.y - halfH - 4, world.layout.W, a.height + 8);
-  ctx.fillStyle = '#f59e0b';
-  ctx.fillRect(0, a.y - halfH, world.layout.W, a.height);
-  ctx.fillStyle = '#fde047';
-  ctx.fillRect(0, a.y - halfH * 0.55, world.layout.W, a.height * 0.55);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, a.y - halfH * 0.22, world.layout.W, a.height * 0.22);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // 1. Sweeping luminous plasma wake behind the arched wave front
+  const wakeGrad = ctx.createLinearGradient(0, a.y + archDepth, 0, a.y + trailLen);
+  wakeGrad.addColorStop(0, 'rgba(254, 240, 138, 0.72)');
+  wakeGrad.addColorStop(0.28, 'rgba(245, 158, 11, 0.48)');
+  wakeGrad.addColorStop(0.68, 'rgba(234, 88, 12, 0.16)');
+  wakeGrad.addColorStop(1, 'rgba(234, 88, 12, 0)');
+  ctx.fillStyle = wakeGrad;
+  ctx.beginPath();
+  ctx.moveTo(0, waveY(0));
+  for (let i = 1; i <= 18; i++) {
+    const px = (i / 18) * W;
+    ctx.lineTo(px, waveY(px));
+  }
+  for (let i = 18; i >= 0; i--) {
+    const px = (i / 18) * W;
+    ctx.lineTo(px, waveY(px) + trailLen);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // 2. Multi-layer glowing arched shockwave crest (amber -> solar gold -> razor white core)
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const strokeCrest = (offsetY: number, width: number, color: string): void => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (let i = 0; i <= 20; i++) {
+      const px = (i / 20) * W;
+      const py = waveY(px) + offsetY;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  };
+
+  strokeCrest(0, halfH * 1.45, 'rgba(245, 158, 11, 0.42)');
+  strokeCrest(0, halfH * 0.82, '#f59e0b');
+  strokeCrest(0, halfH * 0.42, '#fde047');
+  strokeCrest(dirY * 1.5, Math.max(3, halfH * 0.2), '#ffffff');
+
+  // 3. Live crackling horizontal electric plasma arc racing along the wave front
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i <= 24; i++) {
+    const px = (i / 24) * W;
+    const jitter = Math.sin(i * 43.7 + frameSeed * 19.3) * (halfH * 0.45);
+    const py = waveY(px) + jitter;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // 4. Pixel energy shards & supersonic wake sparks streaming behind the wave
+  for (let k = 0; k < 14; k++) {
+    const frac = (k + 0.5) / 14;
+    const px = Math.round(frac * W + Math.sin(time * 14 + k * 2.1) * 8);
+    const lag = ((time * 3.8 + k * 0.19 + a.id * 0.11) % 1 + 1) % 1;
+    const py = Math.round(waveY(px) + trailLen * (0.12 + lag * 0.82));
+    const sz = k % 3 === 0 ? 5 : 3;
+    ctx.globalAlpha = (1 - lag) * 0.92;
+    ctx.fillStyle = k % 2 === 0 ? '#ffffff' : '#fde047';
+    ctx.fillRect(px - Math.round(sz * 0.5), py - Math.round(sz * 0.5), sz, sz * 2);
+  }
+
+  // 5. Wall-edge plasma friction flares at left & right battlefield borders
+  ctx.globalAlpha = 0.95;
+  for (const edgeX of [4, W - 4]) {
+    const ey = waveY(edgeX);
+    const g = ctx.createRadialGradient(edgeX, ey, 2, edgeX, ey, 26);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.42, 'rgba(253, 224, 71, 0.85)');
+    g.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(edgeX, ey, 26, 0, TAU);
+    ctx.fill();
+  }
+
   ctx.restore();
 }
 
@@ -733,34 +1065,79 @@ function drawFocusBeam(
 }
 
 function drawFrostStorm(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
-  const fade = Math.min(1, (a.duration - a.age) / 0.5);
-  ctx.save();
-  ctx.globalAlpha = clamp(fade, 0, 1) * 0.85;
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.arc(a.x, a.y, a.r, 0, TAU);
-  ctx.fill();
-  ctx.stroke();
+  const spawnK = clamp(a.age / 0.2, 0, 1);
+  const fadeOut = clamp((a.duration - a.age) / 0.5, 0, 1);
+  const alpha = spawnK * fadeOut;
+  if (alpha <= 0.01) return;
 
-  ctx.strokeStyle = '#bae6fd';
-  ctx.lineWidth = 2.8;
-  for (let i = 0; i < 4; i++) {
-    const startA = time * 3.4 + (i * TAU) / 4;
+  const r = a.r * (0.85 + 0.15 * spawnK);
+  ctx.save();
+  ctx.translate(Math.round(a.x), Math.round(a.y));
+  ctx.globalAlpha = alpha;
+
+  // Frozen crystalline vortex floor
+  const grad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
+  grad.addColorStop(0, 'rgba(224, 242, 254, 0.36)');
+  grad.addColorStop(0.55, 'rgba(56, 189, 248, 0.2)');
+  grad.addColorStop(0.92, 'rgba(14, 165, 233, 0.24)');
+  grad.addColorStop(1, 'rgba(2, 132, 199, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, TAU);
+  ctx.fill();
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Rotating 6-point crystalline frost sigil in the storm core
+  const sigilRot = time * 1.15 + a.id;
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 6; i++) {
+    const ang = sigilRot + (i * TAU) / 6;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const tipR = r * 0.58;
+    const barbR = r * 0.36;
     ctx.beginPath();
-    ctx.arc(a.x, a.y, a.r * (0.45 + (i % 2) * 0.3), startA, startA + 1.1);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(ca * tipR, sa * tipR);
+    ctx.moveTo(ca * barbR, sa * barbR);
+    ctx.lineTo(Math.cos(ang + 0.35) * (barbR + 10), Math.sin(ang + 0.35) * (barbR + 10));
+    ctx.moveTo(ca * barbR, sa * barbR);
+    ctx.lineTo(Math.cos(ang - 0.35) * (barbR + 10), Math.sin(ang - 0.35) * (barbR + 10));
     ctx.stroke();
   }
-  // Swirling pixel snowflakes
-  for (let i = 0; i < 8; i++) {
-    const ang = -time * 2.4 + (i * TAU) / 8;
-    const dist = a.r * (0.28 + ((i * 23) % 58) / 100);
-    const sx = Math.round(a.x + Math.cos(ang) * dist);
-    const sy = Math.round(a.y + Math.sin(ang) * dist);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(sx - 2, sy - 2, 4, 4);
+
+  // Swirling multi-ring blizzard wind ribbons
+  for (let i = 0; i < 6; i++) {
+    const startA = time * (i % 2 === 0 ? 3.8 : -2.6) + (i * TAU) / 6 + a.id;
+    const arcR = r * (0.42 + (i % 3) * 0.26);
+    ctx.strokeStyle = i % 2 === 0 ? '#e0f2fe' : '#38bdf8';
+    ctx.lineWidth = i % 2 === 0 ? 2.6 : 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, arcR, startA, startA + 1.05);
+    ctx.stroke();
   }
+
+  // Faceted diamond ice shards & snow crystals spiraling in the storm
+  for (let i = 0; i < 10; i++) {
+    const ang = -time * 3.1 + (i * TAU) / 10 + a.id;
+    const dist = r * (0.24 + ((i * 29) % 68) / 100);
+    const sx = Math.cos(ang) * dist;
+    const sy = Math.sin(ang) * dist;
+    const s = i % 3 === 0 ? 5.5 : 3.8;
+    ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#bae6fd';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - s);
+    ctx.lineTo(sx + s * 0.65, sy);
+    ctx.lineTo(sx, sy + s);
+    ctx.lineTo(sx - s * 0.65, sy);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
   ctx.restore();
 }
 
