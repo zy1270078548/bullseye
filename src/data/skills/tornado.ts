@@ -9,7 +9,7 @@ export const TORNADO_SKILL: SkillDef = {
   canHitAir: false,
   targeting: 'densest',
   unlockStage: 2,
-  desc: '在城墙前密集处召唤追踪地面敌人的旋风，吸附并持续切割',
+  desc: '在城墙前密集处召唤四处游走的旋风，沿途吸附并切割地面敌人',
   base: {
     cd: 6.4,
     coef: 0.21,

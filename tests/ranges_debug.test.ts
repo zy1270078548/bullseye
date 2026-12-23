@@ -285,7 +285,7 @@ describe('Skill Attack Ranges & Debug Cheats (Monster God Mode, Solo Evolution, 
     expect(5000 - runner.hp).toBeGreaterThanOrEqual(485);
   });
 
-  it('keeps both normal and evolved tornadoes actively pursuing wall threats instead of marching up to SPAWN_Y', () => {
+  it('roams both normal and evolved tornadoes across multiple spread-out packs instead of parking on one target or camping SPAWN_Y', () => {
     for (const evolved of [false, true]) {
       const w = createBattleWorld(
         { seed: evolved ? 45 : 44, bare: true },
@@ -300,26 +300,29 @@ describe('Skill Attack Ranges & Debug Cheats (Monster God Mode, Solo Evolution, 
         torInst.addTalent('evo_super');
         w.recomputeAllSkills();
       }
-      // Fresh spawn near top vs menacing ground boss near wall
+      // Fresh spawn hugging top border vs 3 spread-out ground packs across mid-lower arena
       const fresh = spawnMonster(w, 'slime', 120, w.layout.SPAWN_Y + 32, { hpOverride: 5000 });
       fresh.baseSpeed = 0;
-      const wallThreat = spawnMonster(w, 'slime', 340, w.layout.WALL_Y - 50, { hpOverride: 50000 });
-      wallThreat.rank = 'boss';
-      wallThreat.baseSpeed = 0;
+      const packL = spawnMonster(w, 'golem', 140, w.layout.WALL_Y - 120, { hpOverride: 50000 });
+      const packM = spawnMonster(w, 'golem', 270, w.layout.WALL_Y - 160, { hpOverride: 50000 });
+      const packR = spawnMonster(w, 'golem', 390, w.layout.WALL_Y - 110, { hpOverride: 50000 });
+      packL.baseSpeed = 0;
+      packM.baseSpeed = 0;
+      packR.baseSpeed = 0;
       w.monsterGrid.rebuild(w.monsters);
 
       expect(castTornado(w, torInst)).toBe(true);
-      // Simulate 3 full seconds (old code would have marched straight up to SPAWN_Y+10!)
-      for (let i = 0; i < 180; i++) w.step(1 / 60);
+      // Simulate 3.5s: tornado must roam across at least 2 distinct spread-out packs without camping SPAWN_Y!
+      for (let i = 0; i < 210; i++) w.step(1 / 60);
 
       const aliveTornados = w.areas.filter((a) => a.kind === 'tornado' && a.alive);
       expect(aliveTornados.length).toBeGreaterThan(0);
-      // Tornado MUST stay locked near the wall threat (not camping near SPAWN_Y!)
       for (const t of aliveTornados) {
-        expect(t.y).toBeGreaterThan(w.layout.WALL_Y - 140);
+        expect(t.y).toBeGreaterThanOrEqual(w.layout.SPAWN_Y + 75);
       }
       expect(fresh.hp).toBe(5000);
-      expect(50000 - wallThreat.hp).toBeGreaterThanOrEqual(200);
+      const packsHit = [packL, packM, packR].filter((m) => m.hp < 50000).length;
+      expect(packsHit).toBeGreaterThanOrEqual(2);
     }
   });
 });

@@ -36,11 +36,14 @@ export function spawnTornadoAt(
   a.r = s.radius * scale;
   a.pullRadius = s.pullRadius * scale;
   a.pullForce = s.pullForce;
-  a.width = s.moveSpeed; // store base moveSpeed for dynamic threat-seeking steering
+  a.width = s.moveSpeed; // store base moveSpeed for active battlefield roaming
   a.vx = 0;
   a.vy = 0;
   a.targetId = 0;
-  a.tuneTime = 0; // retarget cadence timer (leaves auxTimer2 free for Flame Tornado fusion!)
+  a.prevTargetId = 0;
+  a.sweepStartX = a.x; // current roam waypoint X
+  a.sweepEndX = a.y; // current roam waypoint Y
+  a.tuneTime = 0.28; // brief initial sweep before picking next roam pack
   a.duration = durOverride ?? s.duration;
   a.tickInterval = Math.max(0.1, s.tick || 0.25);
   a.coef = s.coef;
@@ -134,92 +137,121 @@ function fireTornadoLightning(world: World, a: Area): void {
 }
 
 /**
- * Picks the highest-priority ground monster for a live Tornado to steer toward:
- * - Always prioritizes wall-redline ground threats (<=130px from wall) over distant spawns.
- * - Outside redline, balances proximity-to-wall threatWeight against distance from this tornado
- *   so tornadoes actively hunt & grind approaching waves instead of marching blindly to SPAWN_Y!
+ * Picks the next roaming destination across the battlefield so Tornado actively sweeps through
+ * multiple monster packs instead of stopping on the first enemy OR marching straight to SPAWN_Y.
  */
-function pickTornadoTarget(world: World, a: Area): Monster | null {
+function pickNextRoamWaypoint(
+  world: World,
+  a: Area,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+): void {
   const list = world.monsters;
-  const ceilingY = world.layout.SPAWN_Y + 60;
-  let hasRedline = false;
-
-  for (let i = 0; i < list.length; i++) {
-    const m = list[i]!;
-    if (!isTargetable(world, m, false)) continue;
-    if (isWallRedlineThreat(world, m)) {
-      hasRedline = true;
-      break;
-    }
-  }
+  const ceilingY = world.layout.SPAWN_Y + 65;
+  const skipDist = Math.max(58, a.r * 1.45);
 
   let best: Monster | null = null;
   let bestScore = -1;
+  let candidateCount = 0;
+
   for (let i = 0; i < list.length; i++) {
     const m = list[i]!;
     if (!isTargetable(world, m, false)) continue;
-    if (hasRedline && !isWallRedlineThreat(world, m)) continue;
-    // Skip freshly-entered monsters hugging the very top spawn line unless nothing else is lower
-    const topPenalty = m.y < ceilingY ? 0.35 : 1.0;
+    candidateCount++;
+
     const d = Math.hypot(m.x - a.x, m.y - a.y);
-    // Keep slight stickiness on current target to prevent jittering between equidistant mobs
-    const sticky = m.id === a.targetId ? 1.18 : 1.0;
-    const score = (threatWeight(world, m) * topPenalty * sticky) / (1 + d / 220);
+    // Strongly deprioritize monsters we just swept over so tornado keeps roaming across packs!
+    const recentlyVisited = m.id === a.targetId || m.id === a.prevTargetId || d < skipDist;
+    const revisitMul = recentlyVisited ? 0.06 : 1.0;
+
+    // Favor mid-hop distances (85..300px) for brisk pack-to-pack sweeping without stalling
+    const distMul =
+      d < 60 ? 0.35 : d <= 300 ? 1.35 : 1.35 / (1 + (d - 300) / 260);
+
+    // Stay in active combat zone (avoid darting up to fresh spawns hugging the top edge)
+    const topPenalty = m.y < ceilingY ? 0.25 : 1.0;
+    const redlineBonus = isWallRedlineThreat(world, m) ? 1.35 : 1.0;
+    const spreadJitter = world.rng.combat.range(0.84, 1.16);
+
+    const score =
+      (1 + Math.sqrt(threatWeight(world, m))) *
+      revisitMul *
+      distMul *
+      topPenalty *
+      redlineBonus *
+      spreadJitter;
+
     if (score > bestScore) {
       bestScore = score;
       best = m;
     }
   }
-  return best;
+
+  if (best && (candidateCount > 1 || Math.hypot(best.x - a.x, best.y - a.y) > skipDist)) {
+    a.prevTargetId = a.targetId;
+    a.targetId = best.id;
+    // Aim slightly past the target center along our sweep vector so we carve straight through the pack
+    const dx = best.x - a.x;
+    const dy = best.y - a.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const overshoot = Math.min(34, a.r * 0.7);
+    a.sweepStartX = clamp(best.x + (dx / d) * overshoot, minX, maxX);
+    a.sweepEndX = clamp(best.y + (dy / d) * overshoot * 0.5, minY, maxY);
+    a.tuneTime = 1.25;
+    return;
+  }
+
+  // Lone target (e.g. solo Boss) or empty field: roam in lively sweeping arcs across the active lane
+  const anchorX = best ? best.x : world.layout.W * 0.5;
+  const anchorY = best ? clamp(best.y, minY, maxY) : clamp(world.layout.WALL_Y - 210, minY, maxY);
+  const swingSide = a.x <= anchorX ? 1 : -1;
+  const swingDist = best ? Math.max(46, Math.min(72, a.r * 1.45)) : 120;
+  a.prevTargetId = a.targetId;
+  a.targetId = best ? best.id : 0;
+  a.sweepStartX = clamp(anchorX + swingSide * swingDist, minX, maxX);
+  a.sweepEndX = clamp(anchorY + world.rng.combat.range(-24, 24), minY, maxY);
+  a.tuneTime = 1.05;
 }
 
 export function updateTornadoArea(world: World, a: Area, dt: number): void {
-  const moveSpeed = Math.max(20, a.width || 45);
-  const minY = world.layout.SPAWN_Y + 72; // never camp directly on top of the spawn border!
-  const maxY = world.layout.WALL_Y - 14;
+  // Active roaming speed: noticeably brisker than old static climb so it sweeps across multiple packs
+  const roamSpeed = Math.max(60, (a.width || 45) * 1.65);
+  const minX = world.layout.FIELD_LEFT + 36;
+  const maxX = world.layout.FIELD_RIGHT - 36;
+  const minY = world.layout.SPAWN_Y + 76; // never camp directly on top of the spawn border
+  const maxY = world.layout.WALL_Y - 16;
 
-  // Periodically re-evaluate locked ground threat (or immediately if dead / out of redline)
-  a.tuneTime -= dt;
-  let target = world.getMonsterById(a.targetId);
-  if (target && !isTargetable(world, target, false)) {
-    target = null;
-  }
-  if (!target || a.tuneTime <= 0) {
-    target = pickTornadoTarget(world, a);
-    a.targetId = target ? target.id : 0;
-    a.tuneTime = 0.25;
-  }
-
-  if (target) {
-    const tx = clamp(target.x, world.layout.FIELD_LEFT + 32, world.layout.FIELD_RIGHT - 32);
-    const ty = clamp(target.y, minY, maxY);
-    const dx = tx - a.x;
-    const dy = ty - a.y;
-    const dist = Math.hypot(dx, dy);
-    const orbitR = Math.max(16, a.r * 0.45);
-
-    if (dist > orbitR) {
-      // Smoothly pursue the ground threat with subtle vortex sway
-      const ux = dx / dist;
-      const uy = dy / dist;
-      const sway = Math.sin(a.age * 4.2 + a.id) * 16;
-      a.vx = ux * moveSpeed - uy * sway;
-      a.vy = uy * moveSpeed + ux * sway;
-    } else {
-      // Locked directly over the target/cluster: tighten into a slow grinding swirl instead of running past!
-      const swirlAng = a.age * 3.6 + a.id * 1.7;
-      a.vx = Math.cos(swirlAng) * moveSpeed * 0.28 + dx * 0.8;
-      a.vy = Math.sin(swirlAng) * moveSpeed * 0.22 + dy * 0.8;
+  // Live-track current roam target while heading toward it, then immediately hop to a NEW pack on arrival!
+  if (a.targetId > 0) {
+    const live = world.getMonsterById(a.targetId);
+    if (!live || !isTargetable(world, live, false)) {
+      a.tuneTime = 0; // target died -> pivot right away to next roaming pack
     }
-  } else {
-    // No ground monsters present: drift gently toward lower-mid patrol line instead of flying to spawn
-    const patrolY = clamp(world.layout.WALL_Y - 220, minY, maxY);
-    const dy = patrolY - a.y;
-    a.vx = Math.sin(a.age * 2.8 + a.id) * moveSpeed * 0.35;
-    a.vy = Math.abs(dy) > 12 ? Math.sign(dy) * moveSpeed * 0.45 : 0;
   }
 
-  a.x = clamp(a.x + a.vx * dt, world.layout.FIELD_LEFT + 32, world.layout.FIELD_RIGHT - 32);
+  const distToWaypoint = Math.hypot(a.sweepStartX - a.x, a.sweepEndX - a.y);
+  a.tuneTime -= dt;
+  if (a.tuneTime <= 0 || distToWaypoint <= Math.max(22, a.r * 0.55)) {
+    pickNextRoamWaypoint(world, a, minX, maxX, minY, maxY);
+  }
+
+  // Smooth curved vortex steering at full continuous roaming speed (NEVER stalls on one enemy!)
+  const dx = a.sweepStartX - a.x;
+  const dy = a.sweepEndX - a.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const sway = Math.sin(a.age * 4.4 + a.id * 1.7) * (roamSpeed * 0.24);
+  const desVx = ux * roamSpeed - uy * sway;
+  const desVy = uy * roamSpeed + ux * sway;
+
+  const steer = Math.min(1, dt * 6.5);
+  a.vx += (desVx - a.vx) * steer;
+  a.vy += (desVy - a.vy) * steer;
+
+  a.x = clamp(a.x + a.vx * dt, minX, maxX);
   a.y = clamp(a.y + a.vy * dt, minY, maxY);
 
   // Pull ground monsters inside pullRadius toward center (Boss always immune; Elites pulled only with assault)

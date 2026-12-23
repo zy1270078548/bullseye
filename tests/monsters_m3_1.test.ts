@@ -176,11 +176,11 @@ describe('M3-1 All 13 Monsters & Traits', () => {
     expect(rLight.dealt).toBe(150);
   });
 
-  it('golem regens 1%/s with 0.5 ccScale and physical 0.5x / lightning 1.5x; drake is flying ranged ice-immune fire-weak', () => {
+  it('golem regens 1% per 3s with 0.5 ccScale and physical 0.5x / lightning 1.5x; drake is flying ranged ice-immune fire-weak', () => {
     const w = bareWorld();
     const golem = spawnMonster(w, 'golem', 270, 400);
     golem.hp = 2000;
-    stepSec(w, 1.0);
+    stepSec(w, 3.0);
     expect(Math.round(golem.hp)).toBe(2000 + Math.round(MONSTERS.golem.hp * 0.01));
     expect(applyHardCC(w, golem, 'stun', 1.0)).toBeCloseTo(0.5, 4);
 

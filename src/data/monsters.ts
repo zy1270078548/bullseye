@@ -185,7 +185,7 @@ export const MONSTERS: Readonly<Record<MonsterId, MonsterDef>> = {
     xp: 30,
     ccScale: 0.5,
     resist: { physical: 0.5, lightning: 1.5 },
-    traits: [{ kind: 'regen', pctPerSec: 0.01 }],
+    traits: [{ kind: 'regen', pctPerSec: 1 / 300 }],
   },
   drake: {
     id: 'drake',
