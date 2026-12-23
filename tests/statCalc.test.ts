@@ -19,7 +19,7 @@ describe('M1-4 statCalc', () => {
     inst.addTalent('multicast');
     inst.addTalent('volley');
     inst.addTalent('volley');
-    // evo_storm (cd *0.7, count +2)
+    // evo_storm (cd *0.95, count +2)
     inst.addTalent('evo_storm');
 
     inst.recompute([inst], 0.25);
@@ -31,8 +31,8 @@ describe('M1-4 statCalc', () => {
     expect(inst.stats.count).toBe(5); // 1 base + 2 volley + 2 evo
     expect(inst.stats.coef).toBeCloseTo(1.0 * 0.7 * 0.9 * 0.9, 5);
     expect(inst.evolved).toBe(true);
-    // finalCd = base.cd * 0.7 * (1 - 0.25)
-    expect(inst.finalCd).toBeCloseTo(MISSILE_SKILL.base.cd! * 0.7 * 0.75, 4);
+    // finalCd = base.cd * 0.95 * (1 - 0.25)
+    expect(inst.finalCd).toBeCloseTo(MISSILE_SKILL.base.cd! * 0.95 * 0.75, 4);
 
     // Global CDR capped at 50% and minSkillCd floored at 0.25s
     const fastSkill: SkillDef = {

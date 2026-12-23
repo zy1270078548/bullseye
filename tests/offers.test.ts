@@ -59,7 +59,7 @@ describe('M1-5 descGen templates', () => {
 
     // Spot-check exact values
     const evoStorm = MISSILE_SKILL.talents.find((t) => t.id === 'evo_storm')!;
-    expect(generateTalentDesc(evoStorm)).toContain('×0.7');
+    expect(generateTalentDesc(evoStorm)).toContain('×0.95');
     expect(generateTalentDesc(evoStorm)).toContain('+2');
     expect(generateTalentDesc(evoStorm)).toContain('15%');
 

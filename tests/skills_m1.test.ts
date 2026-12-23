@@ -188,11 +188,11 @@ describe('M1-4 Arcane Missile (all 12 talents)', () => {
     expect(m3.hp).toBeLessThan(5000);
   });
 
-  it('evo_storm cuts CD x0.7, adds +2 count, evolves trail, and triggers 15% non-recursive bonus missile', () => {
+  it('evo_storm trims CD x0.95, adds +2 count, evolves trail, and triggers 15% non-recursive bonus missile', () => {
     const w = createTestWorld(MISSILE_SKILL, ['multicast', 'multicast2', 'volley', 'amp', 'evo_storm'], 7);
     const inst = w.skills[0]!;
     expect(inst.evolved).toBe(true);
-    expect(inst.finalCd).toBeCloseTo(MISSILE_SKILL.base.cd! * 0.7, 4);
+    expect(inst.finalCd).toBeCloseTo(MISSILE_SKILL.base.cd! * 0.95, 4);
     expect(inst.stats.count).toBe(4); // 1 + 1 volley + 2 evo
 
     let bonusSpawned = 0;
