@@ -21,6 +21,7 @@ export class BuildPanel {
   private activeIdx = 0;
   private visible = false;
   private scrollRaf = 0;
+  private openedAt = 0;
 
   constructor(parent: HTMLElement, onClose: () => void) {
     this.el = document.createElement('div');
@@ -51,8 +52,13 @@ export class BuildPanel {
     this.trackEl = this.el.querySelector('[data-role="track"]') as HTMLDivElement;
     this.dotsEl = this.el.querySelector('[data-role="dots"]') as HTMLDivElement;
 
-    this.el.querySelector('[data-action="close"]')?.addEventListener('click', onClose);
+    this.el.querySelector('[data-action="close"]')?.addEventListener('click', () => {
+      if (performance.now() - this.openedAt < 260) return;
+      onClose();
+    });
     this.el.addEventListener('click', (e) => {
+      // Ignore synthetic mobile ghost-clicks arriving right after canvas pointerup opens the drawer
+      if (performance.now() - this.openedAt < 260) return;
       if (e.target === this.el || e.target === this.pausedPill) onClose();
     });
 
@@ -255,6 +261,7 @@ export class BuildPanel {
     this.tabsEl.innerHTML = tabsHtml;
     this.trackEl.innerHTML = slidesHtml;
     this.dotsEl.innerHTML = dotsHtml;
+    this.openedAt = performance.now();
     this.visible = true;
     this.el.classList.add('show');
 

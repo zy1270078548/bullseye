@@ -66,6 +66,7 @@ export class InputManager {
     this.target.addEventListener('pointermove', this.onPointerMove);
     this.target.addEventListener('pointerup', this.onPointerUp);
     this.target.addEventListener('pointercancel', this.onPointerCancel);
+    this.target.addEventListener('touchend', this.onTouchEnd, { passive: false });
     this.target.addEventListener('contextmenu', this.onContextMenu);
   }
 
@@ -79,6 +80,7 @@ export class InputManager {
     this.target.removeEventListener('pointermove', this.onPointerMove);
     this.target.removeEventListener('pointerup', this.onPointerUp);
     this.target.removeEventListener('pointercancel', this.onPointerCancel);
+    this.target.removeEventListener('touchend', this.onTouchEnd);
     this.target.removeEventListener('contextmenu', this.onContextMenu);
   }
 
@@ -109,6 +111,11 @@ export class InputManager {
 
   private readonly onContextMenu = (e: Event): void => {
     e.preventDefault();
+  };
+
+  /** Prevent iOS Safari / mobile browsers from synthesizing a delayed ghost `click` after canvas taps. */
+  private readonly onTouchEnd = (e: TouchEvent): void => {
+    if (e.cancelable) e.preventDefault();
   };
 
   private readonly onPointerDown = (e: PointerEvent): void => {
@@ -167,6 +174,7 @@ export class InputManager {
     }
 
     if (zone && this.hitTest(pt.x, pt.y)?.id === zone.id) {
+      if (e.pointerType === 'touch') e.preventDefault();
       zone.onTap?.();
       return;
     }

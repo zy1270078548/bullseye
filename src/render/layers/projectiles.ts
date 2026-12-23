@@ -1,4 +1,5 @@
 import { clamp, lerp, TAU } from '../../core/math';
+import { PFLAG_GRENADE_DOOM } from '../../sim/skills/behaviors/grenade';
 import { PFLAG_LOG_IGNITE } from '../../sim/skills/behaviors/log';
 import type { Projectile, WorldReadonlyView } from '../../sim/types';
 import { PALETTE } from '../palette';
@@ -454,33 +455,113 @@ function drawGrenade(
 ): void {
   const t = clamp(p.elapsed / Math.max(0.01, p.flightTime), 0, 1);
   const z = 4 * t * (1 - t) * p.arcHeight;
-  const shadowScale = 1 - 0.45 * (z / Math.max(1, p.arcHeight));
+  const heightNorm = z / Math.max(1, p.arcHeight);
+  const shadowScale = 1 - 0.42 * heightNorm;
+  const isDoom = p.evolved || (p.flags & PFLAG_GRENADE_DOOM) !== 0 || p.explodeRadius >= 95;
+  const img = getLoadedVfxImage(isDoom ? 'grenade_doom' : 'grenade');
 
-  const s = p.evolved ? 1.7 : 1.5;
   ctx.save();
-  ctx.fillStyle = 'rgba(4, 6, 12, 0.45)';
+
+  // Subtle pulsing impact reticle on the ground as the bomb arcs toward detonation
+  if (t > 0.25) {
+    const warnK = clamp((t - 0.25) / 0.75, 0, 1);
+    const ringR = Math.max(14, p.explodeRadius * (0.28 + 0.35 * warnK));
+    ctx.save();
+    ctx.globalAlpha = warnK * 0.42;
+    ctx.strokeStyle = isDoom ? '#f97316' : '#fb923c';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.arc(p.destX, p.destY, ringR, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // Arcing smoke & ember wake behind the airborne bomb
+  ctx.save();
+  for (let i = 1; i <= 4; i++) {
+    const bt = clamp(t - i * 0.055, 0, 1);
+    const bx = lerp(p.startX, p.destX, bt);
+    const by = lerp(p.startY, p.destY, bt);
+    const bz = 4 * bt * (1 - bt) * p.arcHeight;
+    const fade = (1 - i * 0.22) * clamp(t * 3, 0, 1);
+    ctx.globalAlpha = fade * 0.55;
+    ctx.fillStyle = i === 1 ? (isDoom ? '#fde047' : '#fb923c') : '#94a3b8';
+    const sz = Math.max(3, Math.round((7 - i) * (isDoom ? 1.15 : 1)));
+    ctx.fillRect(Math.round(bx - sz * 0.5), Math.round(by - bz - sz * 0.5), sz, sz);
+  }
+  ctx.restore();
+
+  // Ground contact shadow beneath the parabolic arc
+  ctx.fillStyle = 'rgba(4, 6, 12, 0.46)';
   ctx.beginPath();
-  ctx.ellipse(x, y, 16 * shadowScale, 7 * shadowScale, 0, 0, TAU);
+  ctx.ellipse(x, y, (isDoom ? 21 : 17) * shadowScale, (isDoom ? 9 : 7) * shadowScale, 0, 0, TAU);
   ctx.fill();
 
-  ctx.translate(Math.round(x), Math.round(y - z));
-  ctx.rotate(t * TAU * 1.4);
-  ctx.scale(s, s);
+  // 2.5D height pop (+22% larger near apex of arc) + crisp mid-air tumble around bomb center of mass
+  const arcPop = 1 + heightNorm * 0.22;
+  const drawSize = Math.round((isDoom ? 72 : 58) * arcPop);
+  const cxFrac = 58 / 128;
+  const cyFrac = 70 / 128;
 
-  ctx.fillStyle = PALETTE.ink;
-  ctx.fillRect(-10, -10, 20, 20);
-  ctx.fillStyle = p.evolved ? '#b91c1c' : '#334155';
-  ctx.fillRect(-8, -8, 16, 16);
-  ctx.fillStyle = p.evolved ? '#f59e0b' : '#ef4444';
-  ctx.fillRect(-8, -2, 16, 4);
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillRect(-6, -6, 4, 4);
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillRect(-3, -13, 6, 4);
-  ctx.fillStyle = Math.sin(time * 36) > 0 ? '#f97316' : '#fef08a';
-  ctx.fillRect(2, -18, 6, 6);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(4, -16, 2, 2);
+  ctx.translate(Math.round(x), Math.round(y - z));
+  ctx.rotate(t * TAU * (p.id % 2 === 0 ? 1.25 : -1.25));
+
+  if (img) {
+    // Flickering additive spark halo around the burning fuse tip (upper-right of sprite)
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const sparkX = Math.round(drawSize * (0.78 - cxFrac));
+    const sparkY = Math.round(drawSize * (0.22 - cyFrac));
+    const sparkR = drawSize * (0.24 + 0.06 * Math.sin(time * 42 + p.id));
+    const g = ctx.createRadialGradient(sparkX, sparkY, 1, sparkX, sparkY, sparkR);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+    g.addColorStop(0.42, isDoom ? 'rgba(253, 224, 71, 0.72)' : 'rgba(251, 146, 60, 0.65)');
+    g.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(sparkX, sparkY, sparkR, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      img,
+      -Math.round(drawSize * cxFrac),
+      -Math.round(drawSize * cyFrac),
+      drawSize,
+      drawSize,
+    );
+
+    // Subtle fiery pulse on upgraded Doom / Heavy siege bombs
+    if (isDoom && Math.sin(time * 26 + p.id) > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.22;
+      ctx.drawImage(
+        img,
+        -Math.round(drawSize * cxFrac),
+        -Math.round(drawSize * cyFrac),
+        drawSize,
+        drawSize,
+      );
+      ctx.restore();
+    }
+  } else {
+    // Minimal spherical bomb fallback before PNG decodes
+    const r = Math.round(drawSize * 0.28);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 2, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = isDoom ? '#9a3412' : '#334155';
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(r - 2, -r - 4, 5, 5);
+  }
 
   ctx.restore();
 }

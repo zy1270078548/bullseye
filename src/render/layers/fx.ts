@@ -611,19 +611,27 @@ export class FxLayer {
   }
 
   private onExplosion(ev: SimEvents['explosion']): void {
-    const color = this.elementColor(ev.element);
+    const isGrenade = ev.skillId === 'grenade';
+    const isFiery = ev.element === 'fire' || isGrenade;
+    const color = isGrenade ? '#f97316' : this.elementColor(ev.element);
     this.rings.push({
       alive: true,
       x: ev.x,
       y: ev.y,
       maxR: ev.r,
       age: 0,
-      dur: ev.element === 'fire' ? 0.36 : 0.3,
+      dur: isFiery ? 0.36 : 0.3,
       color,
-      fillGlow: ev.element === 'fire' || ev.element === 'arcane' || ev.element === 'ice',
-      isFireBlast: ev.element === 'fire',
+      fillGlow: isFiery || ev.element === 'arcane' || ev.element === 'ice',
+      isFireBlast: isFiery,
     });
-    if (ev.element === 'fire') {
+    if (isGrenade) {
+      // Punchy concussive bomb detonation: blazing shrapnel sparks + dark iron/smoke debris
+      if (ev.r >= 65) this.addShake(3.5);
+      this.spawnBurst(ev.x, ev.y, 12, '#fef08a', 240, 0.32, 3.4);
+      this.spawnBurst(ev.x, ev.y, 10, '#fb923c', 185, 0.4, 4.4);
+      this.spawnBurst(ev.x, ev.y, 7, '#64748b', 150, 0.46, 4.2);
+    } else if (ev.element === 'fire') {
       // Rich 360-degree radial sparks + glowing embers (火花四溅)
       this.spawnBurst(ev.x, ev.y, 12, '#fef08a', 235, 0.34, 3.4);
       this.spawnBurst(ev.x, ev.y, 10, '#fb923c', 175, 0.42, 4.4);

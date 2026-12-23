@@ -23,6 +23,8 @@ import vfxBallEvoUrl from '../assets/sprites/vfx_ball_evo.png';
 import vfxFireballAUrl from '../assets/sprites/vfx_fireball_a.png';
 import vfxFireballBUrl from '../assets/sprites/vfx_fireball_b.png';
 import vfxFlameTornadoUrl from '../assets/sprites/vfx_flame_tornado.png';
+import vfxGrenadeUrl from '../assets/sprites/vfx_grenade.png';
+import vfxGrenadeDoomUrl from '../assets/sprites/vfx_grenade_doom.png';
 import vfxMeteorUrl from '../assets/sprites/vfx_meteor.png';
 import vfxNovaUrl from '../assets/sprites/vfx_nova.png';
 import vfxNovaEvoUrl from '../assets/sprites/vfx_nova_evo.png';
@@ -76,6 +78,8 @@ export type VfxSpriteKey =
   | 'fireball_b'
   | 'pyroblast_a'
   | 'pyroblast_b'
+  | 'grenade'
+  | 'grenade_doom'
   | 'meteor'
   | 'nova'
   | 'nova_evo'
@@ -94,6 +98,8 @@ export const VFX_SPRITE_URLS: Record<VfxSpriteKey, string> = {
   fireball_b: vfxFireballBUrl,
   pyroblast_a: vfxPyroblastAUrl,
   pyroblast_b: vfxPyroblastBUrl,
+  grenade: vfxGrenadeUrl,
+  grenade_doom: vfxGrenadeDoomUrl,
   meteor: vfxMeteorUrl,
   nova: vfxNovaUrl,
   nova_evo: vfxNovaEvoUrl,
