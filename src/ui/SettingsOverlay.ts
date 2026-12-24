@@ -113,7 +113,7 @@ export class SettingsOverlay {
           </div>
         </div>
 
-        <div class="settings-version" data-role="version">正中靶心 · ${APP_VERSION}</div>
+        <div class="settings-version" data-role="version">星穹法阵 · ${APP_VERSION}</div>
       </div>
     `;
 
@@ -235,7 +235,7 @@ export class SettingsOverlay {
       this.versionTapCount++;
       if (this.versionTapCount >= 7) {
         this.versionTapCount = 0;
-        this.versionEl.textContent = `正中靶心 · ${APP_VERSION} · 调试面板已开启`;
+        this.versionEl.textContent = `星穹法阵 · ${APP_VERSION} · 调试面板已开启`;
         this.handlers.onUnlockDebug();
       }
     });
