@@ -34,7 +34,7 @@ describe('M3-2 Elites & All 7 Affixes', () => {
     const w = bareWorld();
     const el = spawnMonster(w, 'big', 270, 400, { elite: true, affixes: ['tough'] });
     expect(el.rank).toBe('elite');
-    expect(el.maxHp).toBe(MONSTERS.big.hp * 6);
+    expect(el.maxHp).toBe(MONSTERS.big.hp * 4);
     expect(el.wallDmg).toBe(MONSTERS.big.wallDmg * 2);
     expect(el.xp).toBe(MONSTERS.big.xp * 5 + 20);
     expect(el.ccScale).toBe(0.5);

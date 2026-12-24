@@ -15,6 +15,7 @@ export const AFLAG_TORNADO_ASSAULT = 1 << 9;
 export const AFLAG_TORNADO_LIGHTNING = 1 << 10;
 export const AFLAG_TORNADO_EVO_SUPER = 1 << 11;
 export const AFLAG_TORNADO_IS_MINI = 1 << 12;
+export const AFLAG_TORNADO_CHANNEL_OWNED = 1 << 20;
 
 export function spawnTornadoAt(
   world: World,
@@ -24,6 +25,7 @@ export function spawnTornadoAt(
   scale = 1,
   durOverride?: number,
   isMini = false,
+  channelOwned = true,
 ): Area | null {
   if (world.areas.length >= SIM_LIMITS.maxAreas) return null;
   const s = inst.stats;
@@ -58,8 +60,23 @@ export function spawnTornadoAt(
   if (inst.flags.has('tornado.lightning')) flags |= AFLAG_TORNADO_LIGHTNING;
   if (inst.flags.has('tornado.evoSuper') && !isMini) flags |= AFLAG_TORNADO_EVO_SUPER;
   if (isMini) flags |= AFLAG_TORNADO_IS_MINI;
+  if (channelOwned) flags |= AFLAG_TORNADO_CHANNEL_OWNED;
   a.flags = flags;
   return a;
+}
+
+function maybeFinishTornadoChannel(world: World): void {
+  for (let i = 0; i < world.areas.length; i++) {
+    const ar = world.areas[i]!;
+    if (ar.alive && ar.kind === 'tornado' && (ar.flags & AFLAG_TORNADO_CHANNEL_OWNED) !== 0) {
+      return;
+    }
+  }
+  const inst = world.getSkill('tornado');
+  if (inst && inst.channeling) {
+    inst.channeling = false;
+    inst.cdLeft = inst.finalCd;
+  }
 }
 
 export function castTornado(world: World, inst: SkillInstance): boolean {
@@ -67,10 +84,17 @@ export function castTornado(world: World, inst: SkillInstance): boolean {
   if (!dest) return false;
 
   const count = Math.max(1, Math.round(inst.stats.count));
+  let spawned = 0;
   for (let i = 0; i < count; i++) {
     const offX = count > 1 ? (i - (count - 1) * 0.5) * 90 : 0;
-    spawnTornadoAt(world, inst, dest.x + offX, dest.y + 10, 1, undefined, false);
+    if (spawnTornadoAt(world, inst, dest.x + offX, dest.y + 10, 1, undefined, false, true)) {
+      spawned++;
+    }
   }
+  if (spawned === 0) return false;
+
+  // Defer cooldown until all primary tornadoes (and evo_super split minis) finish!
+  inst.channeling = true;
   return true;
 }
 
@@ -364,9 +388,22 @@ export function updateTornadoArea(world: World, a: Area, dt: number): void {
         const dur = params?.splitDur ?? 2;
         for (let i = 0; i < cnt; i++) {
           const offX = (i === 0 ? -1 : 1) * 48;
-          spawnTornadoAt(world, inst, a.x + offX, a.y, scale, dur, true);
+          spawnTornadoAt(
+            world,
+            inst,
+            a.x + offX,
+            a.y,
+            scale,
+            dur,
+            true,
+            (a.flags & AFLAG_TORNADO_CHANNEL_OWNED) !== 0,
+          );
         }
       }
+    }
+
+    if ((a.flags & AFLAG_TORNADO_CHANNEL_OWNED) !== 0) {
+      maybeFinishTornadoChannel(world);
     }
   }
 }

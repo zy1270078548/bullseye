@@ -4,7 +4,7 @@ import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Monster, Projectile } from '../../types';
 import type { World } from '../../World';
-import { findTopThreatTargets } from '../targeting';
+import { findTopThreatTargets, isTargetable, isWallRedlineThreat } from '../targeting';
 
 export const PFLAG_MISSILE_BLAST = 1 << 0;
 export const PFLAG_MISSILE_FIRE = 1 << 1;
@@ -18,8 +18,8 @@ export const PFLAG_ICE_IMPACT = 1 << 8;
 export const PFLAG_ICE_FROSTBITE = 1 << 9;
 export const PFLAG_ICE_SPLIT = 1 << 10;
 
-const MISSILE_TURN_RATE = 13.5; // rad/s (tight enough to track corner wall-biters reliably)
-const MISSILE_LAUNCH_SPREAD = 18 * DEG2RAD;
+const MISSILE_TURN_RATE = 13.5; // rad/s base turn rate (boosted dynamically at close range)
+const MISSILE_LAUNCH_SPREAD = 16 * DEG2RAD;
 const MISSILE_RADIUS = 7;
 
 export function buildMissileFlags(inst: SkillInstance, isBonus = false): number {
@@ -41,11 +41,14 @@ export function spawnSingleMissile(
 ): Projectile {
   const s = inst.stats;
   const p = world.acquireProjectile();
-  const ox = world.layout.CAST_ORIGIN_X + world.rng.combat.range(-6, 6);
+  const ox = world.layout.CAST_ORIGIN_X + world.rng.combat.range(-4, 4);
   const oy = world.layout.CAST_ORIGIN_Y;
   const baseAim = target ? angle(ox, oy, target.x, target.y) : -Math.PI * 0.5;
-  const launchAngle =
-    baseAim + world.rng.combat.range(-MISSILE_LAUNCH_SPREAD, MISSILE_LAUNCH_SPREAD);
+  // Shrink launch spread near the wall so close-range missiles lock dead-on without curving past!
+  const targetDist = target ? Math.hypot(target.x - ox, target.y - oy) : 300;
+  const spreadScale = targetDist < 180 ? Math.max(0.12, (targetDist - 40) / 140) : 1;
+  const spread = MISSILE_LAUNCH_SPREAD * spreadScale;
+  const launchAngle = baseAim + world.rng.combat.range(-spread, spread);
 
   p.kind = 'missile';
   p.skillId = 'missile';
@@ -98,8 +101,24 @@ export function castMissile(world: World, inst: SkillInstance): boolean {
   );
   if (targets.length === 0) return false;
 
+  // Wall-redline focus: whenever any targetable enemy is inside WALL_REDLINE_DIST (<=130px)
+  // or chewing on the wall, concentrate the ENTIRE volley onto redline threats instead of
+  // sending extra volley missiles past them at distant spawns!
+  let redlineCount = 0;
+  for (let i = 0; i < targets.length; i++) {
+    const m = targets[i]!;
+    if (isTargetable(world, m, true, SKILL_RANGES.missile.baseRange) && isWallRedlineThreat(world, m)) {
+      if (i !== redlineCount) {
+        targets[i] = targets[redlineCount]!;
+        targets[redlineCount] = m;
+      }
+      redlineCount++;
+    }
+  }
+  const poolLen = redlineCount > 0 ? redlineCount : targets.length;
+
   for (let i = 0; i < count; i++) {
-    const target = targets[i % targets.length]!;
+    const target = targets[i % poolLen]!;
     spawnSingleMissile(world, inst, target, false);
   }
   return true;

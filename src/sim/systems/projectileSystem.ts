@@ -670,7 +670,10 @@ export function updateProjectileSystem(world: World, dt: number): void {
       if (target) {
         const desired = angle(p.x, p.y, target.x, target.y);
         const diff = normalizeAngle(desired - p.angle);
-        const maxTurn = p.turnRate * dt;
+        // Tight close-range snap steering so fast homing missiles NEVER orbit or overshoot near-wall enemies
+        const d2 = dist2(p.x, p.y, target.x, target.y);
+        const closeBoost = d2 < 160 * 160 ? 2.6 : 1;
+        const maxTurn = p.turnRate * closeBoost * dt;
         if (Math.abs(diff) <= maxTurn) {
           p.angle = desired;
         } else {

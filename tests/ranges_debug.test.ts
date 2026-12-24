@@ -325,4 +325,66 @@ describe('Skill Attack Ranges & Debug Cheats (Monster God Mode, Solo Evolution, 
       expect(packsHit).toBeGreaterThanOrEqual(2);
     }
   });
+
+  it('concentrates multi-volley Arcane Missiles onto close wall-biters with zero overshoot misses, and defers Tornado CD until expiry', () => {
+    // 1. Multi-volley Arcane Missile (5 bolts) vs 1 close wall-biter + 5 distant mobs -> ALL 5 hit the close wall-biter!
+    const wMis = createBattleWorld(
+      { seed: 88, bare: true },
+      { updateWave: undefined, updateSpawn: undefined, updateSkills: undefined },
+    );
+    wMis.player.critRate = 0;
+    const misInst = wMis.learnSkill(getSkillDef('missile')!, 0)!;
+    misInst.addTalent('volley');
+    misInst.addTalent('volley');
+    misInst.addTalent('amp');
+    misInst.addTalent('multicast');
+    misInst.addTalent('multicast2');
+    misInst.addTalent('evo_storm');
+    wMis.recomputeAllSkills();
+
+    const closeMob = spawnMonster(wMis, 'bomber', 285, wMis.layout.WALL_Y - 8, { hpOverride: 50000 });
+    closeMob.baseSpeed = 0;
+    closeMob.atWall = true;
+    const farMobs = [];
+    for (let i = 0; i < 5; i++) {
+      const fm = spawnMonster(wMis, 'slime', 100 + i * 80, wMis.layout.WALL_Y - 450, { hpOverride: 5000 });
+      fm.baseSpeed = 0;
+      farMobs.push(fm);
+    }
+    wMis.monsterGrid.rebuild(wMis.monsters);
+
+    expect(castMissile(wMis, misInst)).toBe(true);
+    expect(wMis.projectiles.length).toBe(5);
+    for (const p of wMis.projectiles) {
+      expect(p.targetId).toBe(closeMob.id);
+    }
+    for (let i = 0; i < 30; i++) wMis.step(1 / 60);
+    // All 5 bolts connect cleanly on the close wall-biter, leaving distant mobs completely untouched!
+    expect(closeMob.hp).toBeLessThan(50000 - 300);
+    for (const fm of farMobs) {
+      expect(fm.hp).toBe(5000);
+    }
+
+    // 2. Tornado defers CD while active (including evo_super split minis) and starts CD only after all finish
+    const wTor = createBattleWorld(
+      { seed: 89, bare: true },
+      { updateWave: undefined, updateSpawn: undefined },
+    );
+    const torInst = wTor.learnSkill(getSkillDef('tornado')!, 0)!;
+    const dummy = spawnMonster(wTor, 'golem', 270, wTor.layout.WALL_Y - 120, { hpOverride: 999999 });
+    dummy.baseSpeed = 0;
+    wTor.step(1 / 60);
+    expect(torInst.channeling).toBe(true);
+    expect(torInst.cdLeft).toBe(0);
+
+    // Mid-duration (2.0s in): still active -> channeling stays true, CD has NOT started
+    for (let i = 0; i < 120; i++) wTor.step(1 / 60);
+    expect(torInst.channeling).toBe(true);
+    expect(torInst.cdLeft).toBe(0);
+
+    // Past 4.0s duration: tornado expires -> channeling ends and full CD begins
+    for (let i = 0; i < 130; i++) wTor.step(1 / 60);
+    expect(torInst.channeling).toBe(false);
+    expect(torInst.cdLeft).toBeGreaterThan(torInst.finalCd - 0.35);
+  });
 });

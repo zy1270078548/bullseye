@@ -3,6 +3,7 @@ import { SKILL_SCHEDULE } from '../../data/balance';
 import { CRATE_CONSTANTS } from '../../data/crates';
 import { castSkillBehavior } from '../skills/behaviors';
 import { updateLogReserve } from '../skills/behaviors/log';
+import { AFLAG_TORNADO_CHANNEL_OWNED } from '../skills/behaviors/tornado';
 import type { World } from '../World';
 
 /**
@@ -68,6 +69,14 @@ export function updateSkillSystem(world: World, dt: number): void {
           break;
         }
         if (inst.id === 'ball' && (ar.kind === 'ball_lightning' || ar.kind === 'singularity')) {
+          hasActiveArea = true;
+          break;
+        }
+        if (
+          inst.id === 'tornado' &&
+          ar.kind === 'tornado' &&
+          (ar.flags & AFLAG_TORNADO_CHANNEL_OWNED) !== 0
+        ) {
           hasActiveArea = true;
           break;
         }

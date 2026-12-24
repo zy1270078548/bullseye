@@ -71,7 +71,7 @@ export const WAVE_BALANCE = {
   spawnAboveLineMax: 60,
   targetableMarginBelowSpawn: 20,
   maxMonstersOnScreen: 300,
-  eliteHpMul: 6.0,
+  eliteHpMul: 4.0,
   eliteRadiusMul: 1.25,
   eliteDmgMul: 2.0,
   eliteXpMul: 5.0,

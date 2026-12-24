@@ -301,6 +301,7 @@ export function updateHurricaneProjectile(world: World, p: Projectile, dt: numbe
           params?.miniScale ?? 0.5,
           params?.miniDur ?? 2,
           true,
+          false,
         );
       }
     }
