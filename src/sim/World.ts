@@ -17,6 +17,7 @@ import {
   getGemTierValue,
   getGemTierValue2,
   getMetaTalentDef,
+  getSpellbookCdReduction,
   getSpellbookDmgBonus,
 } from '../data/upgrades';
 import { getStageDef } from '../data/stages';
@@ -467,6 +468,7 @@ export class World implements WorldReadonlyView {
     hp: PLAYER_BASE.wallHp as number,
     max: PLAYER_BASE.wallHp as number,
     shield: 0,
+    armorPct: 0,
     regenPerWave: 0,
     hitT: 0,
   };
@@ -587,10 +589,11 @@ export class World implements WorldReadonlyView {
       }
     }
 
-    // 2. Permanent talents (06 §3)
+    // 2. Permanent talents (06 §3 + wallArmor)
     if (meta.talents) {
       const atkLv = meta.talents.atk ?? 0;
       const wallLv = meta.talents.wallHp ?? 0;
+      const armorLv = meta.talents.wallArmor ?? 0;
       const critLv = meta.talents.critRate ?? 0;
       const critDmgLv = meta.talents.critDmg ?? 0;
       const cdrLv = meta.talents.cdr ?? 0;
@@ -605,6 +608,7 @@ export class World implements WorldReadonlyView {
         PLAYER_BASE.wallHp * (1 + wallLv * getMetaTalentDef('wallHp').perLevel),
       );
       this.wall.hp = this.wall.max;
+      this.wall.armorPct = Math.min(0.6, armorLv * getMetaTalentDef('wallArmor').perLevel);
       this.player.critRate =
         PLAYER_BASE.critRate + critLv * getMetaTalentDef('critRate').perLevel;
       this.player.critDmg =
@@ -826,9 +830,11 @@ export class World implements WorldReadonlyView {
       s.recompute(
         this.skills,
         this.player.cdrPct,
-        getSpellbookDmgBonus(bookLv) + starterBonus,
+        getSpellbookDmgBonus(bookLv),
         hasMulticastGem,
         multicastPenalty,
+        starterBonus,
+        getSpellbookCdReduction(bookLv),
       );
     }
   }

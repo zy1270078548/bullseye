@@ -101,6 +101,8 @@ export function computeSkillStats(
   spellbookDmgBonus = 0,
   hasMulticastGem = false,
   multicastPenalty = 0.15,
+  starterDmgBonus = 0,
+  spellbookCdr = 0,
 ): StatCalcOutput {
   const stats = outStats ?? createZeroStats();
   const defaults = createZeroStats();
@@ -170,9 +172,18 @@ export function computeSkillStats(
   }
 
   const clampedGlobalCdr = clamp(globalCdrPct, 0, PLAYER_BASE.maxGlobalCdr);
-  const finalCd = Math.max(PLAYER_BASE.minSkillCd, stats.cd * (1 - clampedGlobalCdr));
+  const clampedBookCdr = clamp(spellbookCdr, 0, 0.3);
+  const finalCd = Math.max(
+    PLAYER_BASE.minSkillCd,
+    stats.cd * (1 - clampedGlobalCdr) * (1 - clampedBookCdr),
+  );
 
-  let skillAmp = Math.max(0.1, 1 + dmgPctSum + spellbookDmgBonus);
+  // Spellbook damage acts as an independent multiplier so late-game Spellbook levels (Lv1..15)
+  // never get diluted out by in-run dmgPct talents.
+  let skillAmp = Math.max(
+    0.1,
+    (1 + dmgPctSum + starterDmgBonus) * (1 + Math.max(0, spellbookDmgBonus)),
+  );
   // Multicast Gem (06 §4 + Phase C-1): skills with extraCasts gain +1 extra cast at rarity-scaled penalty
   if (hasMulticastGem && stats.extraCasts > 0) {
     stats.extraCasts += 1;

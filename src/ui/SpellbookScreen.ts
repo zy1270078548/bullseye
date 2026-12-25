@@ -1,5 +1,6 @@
 import { ALL_SKILLS } from '../data/skills';
 import {
+  getSpellbookCdReduction,
   getSpellbookDmgBonus,
   getSpellbookUpgradeCost,
   SPELLBOOK_MAX_LEVEL,
@@ -38,7 +39,7 @@ export class SpellbookScreen {
         <div class="gift-banner" data-role="gift" style="display:none">
           ${pxIcon('gift', 15)} 第 1 关首通赠礼：任选 1 本 Lv.1 法术书免费升至 Lv.2
         </div>
-        <div class="meta-hint">法术书等级决定局内可刷出的词条最高层级（Lv.n 解锁 T1~Tn），每级额外提升该技能伤害 +8%。</div>
+        <div class="meta-hint">Lv.1~5 解锁局内词条阶位（T1~T5）；每级提供独立技能增伤（不被局内词条稀释），Lv.8 / 12 / 15 额外缩短该技能冷却。</div>
         <div class="meta-list" data-role="list"></div>
       </div>
     `;
@@ -98,6 +99,16 @@ export class SpellbookScreen {
       }
 
       const dmgBonus = Math.round(getSpellbookDmgBonus(lv) * 100);
+      const cdBonus = Math.round(getSpellbookCdReduction(lv) * 100);
+      const tierCap = Math.min(5, lv);
+      const nextMilestone =
+        lv < 8
+          ? ' · Lv.8 冷却-5%'
+          : lv < 12
+            ? ' · Lv.12 冷却-10%'
+            : lv < 15
+              ? ' · Lv.15 冷却-12%'
+              : '';
       const isMax = lv >= SPELLBOOK_MAX_LEVEL;
       const freeNow = lv === 1 && hasGift;
       const cost = getSpellbookUpgradeCost(lv);
@@ -117,7 +128,7 @@ export class SpellbookScreen {
               ${def.name}
               <span class="meta-lv-tag">Lv.${lv}/${SPELLBOOK_MAX_LEVEL}</span>
             </div>
-            <div class="meta-desc">词条层级 T1~T${lv} · 伤害 +${dmgBonus}%</div>
+            <div class="meta-desc">T1~T${tierCap} · 独立伤 +${dmgBonus}%${cdBonus > 0 ? ` · 冷却 -${cdBonus}%` : ''}${nextMilestone}</div>
           </div>
           <button
             type="button"

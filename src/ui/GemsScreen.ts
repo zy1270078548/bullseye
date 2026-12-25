@@ -1,4 +1,10 @@
-import { GEM_CRAFT_COUNT, GEM_RARITIES, GEM_RARITY_META, GEMS } from '../data/upgrades';
+import {
+  GEM_CRAFT_COUNT,
+  GEM_FORGE_COST,
+  GEM_RARITIES,
+  GEM_RARITY_META,
+  GEMS,
+} from '../data/upgrades';
 import type { GemPresetIndex, SaveManager } from '../meta/save';
 import type { GemId, GemRarity } from '../sim/types';
 import { pxIcon } from './pixelIcons';
@@ -84,6 +90,16 @@ export class GemsScreen {
         return;
       }
 
+      const forgeBtn = target.closest<HTMLButtonElement>('[data-forge-gem]');
+      if (forgeBtn && !forgeBtn.disabled) {
+        const gid = forgeBtn.dataset.forgeGem as GemId;
+        if (this.save.forgeGemCopy(gid)) {
+          this.handlers.onChanged();
+          this.render();
+        }
+        return;
+      }
+
       const fuseBtn = target.closest<HTMLButtonElement>('[data-fuse-gem]');
       if (fuseBtn && !fuseBtn.disabled) {
         const gid = fuseBtn.dataset.fuseGem as GemId;
@@ -141,7 +157,7 @@ export class GemsScreen {
       <button type="button" class="btn small${hasAnyFuseable ? ' primary' : ''}" data-action="fuse-all" ${hasAnyFuseable ? '' : 'disabled'}>${pxIcon('forge', 14)} 一键3合1</button>
     `;
 
-    this.slotsEl.textContent = `方案 ${activePreset + 1} 已装备：${activeEntries.length} / ${maxSlots} 槽（通关掉落宝石，同品质 3合1 升阶，随时免费切换）`;
+    this.slotsEl.textContent = `方案 ${activePreset + 1} 已装备：${activeEntries.length} / ${maxSlots} 槽（第5/6/12/20关及苦难5解锁新槽，同品质3合1升阶，符石可定向锻造稀有胚子）`;
 
     this.listEl.innerHTML = GEMS.map((def) => {
       const highestRarity = this.save.getHighestOwnedRarity(def.id);
@@ -174,6 +190,18 @@ export class GemsScreen {
       }
 
       if (owned) {
+        if (highestRarity !== 'legendary') {
+          const canForge = cur.runestones >= GEM_FORGE_COST;
+          actionButtons.push(`
+            <button
+              type="button"
+              class="btn small"
+              data-forge-gem="${def.id}"
+              title="消耗 ${GEM_FORGE_COST} 符石定向锻造 1 颗稀有品质用于 3合1 升阶"
+              ${canForge ? '' : 'disabled'}
+            >锻造 ${pxIcon('gem', 12)}${GEM_FORGE_COST}</button>
+          `);
+        }
         const slotsFull = !equipped && activeEntries.length >= maxSlots;
         const targetRarity = highestRarity;
         const canUpgradeEquipped = equipped && equippedRarity !== highestRarity;

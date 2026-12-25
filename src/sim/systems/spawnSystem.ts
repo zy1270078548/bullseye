@@ -77,7 +77,13 @@ export function spawnMonster(
   m.phase = world.rng.spawn.range(0, TAU);
   m.age = 0;
 
-  // HP scaling: Stage multiplier * wave growth (linear W1-7, smooth quadratic ramp W8+) * modifier/ascension
+  // HP scaling: Stage multiplier (with smooth W1-W4 opening ramp on high campaign stages)
+  // * wave growth (linear W1-8, smooth quadratic ramp W9+) * modifier/ascension
+  const earlyRamp =
+    !stage.endless && !isBoss && waveNum < 5 && stage.hpMul > 1
+      ? 0.55 + 0.1125 * (waveNum - 1)
+      : 1;
+  const effStageHpMul = 1 + (stage.hpMul - 1) * earlyRamp;
   const lateWaves = Math.max(0, waveNum - (WAVE_BALANCE.lateHpCurveStartWave - 1));
   const waveGrowth = stage.endless
     ? Math.pow(1.12, waveNum / 5)
@@ -98,7 +104,7 @@ export function spawnMonster(
     );
   } else {
     const eliteMul = isElite ? WAVE_BALANCE.eliteHpMul : 1;
-    maxHp = Math.round(def.hp * stage.hpMul * waveGrowth * eliteMul * modHpMul);
+    maxHp = Math.round(def.hp * effStageHpMul * waveGrowth * eliteMul * modHpMul);
   }
   m.maxHp = Math.max(1, maxHp);
   m.hp = m.maxHp;

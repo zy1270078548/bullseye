@@ -6,8 +6,8 @@ import {
   CAMPAIGN_STAGES,
   CHAPTERS,
   ENDLESS_STAGE,
+  getRecommendedPower,
   getStageDef,
-  RECOMMENDED_POWER,
 } from '../data/stages';
 import { STRINGS } from '../data/strings.zh';
 import type { SaveManager } from '../meta/save';
@@ -466,7 +466,7 @@ export class MenuScreen {
       const st = ALL_HOME_STAGES[i]!;
       const unlocked = save.isStageUnlocked(st.id);
       const themeSpec = getStageThemeAccent(st);
-      const recPower = RECOMMENDED_POWER[st.id] ?? 0;
+      const recPower = getRecommendedPower(st.id, 0);
       const powerOk = myPower >= recPower;
       const boss1 = getBossDef(st.bossId);
       const boss2 = st.boss2Id ? getBossDef(st.boss2Id) : undefined;
@@ -534,7 +534,7 @@ export class MenuScreen {
             <div class="home-stage-title">${st.name}</div>
             <div class="home-stage-sub">
               <span>领主：${bossName}</span>
-              <span class="${powerOk ? 'pwr-ok' : 'pwr-warn'}">战力 ${myPower}/${recPower}</span>
+              <span class="${powerOk ? 'pwr-ok' : 'pwr-warn'}" data-power-readout="${i}">战力 ${myPower}/${recPower}</span>
             </div>
             ${modsHtml ? `<div class="home-card-mods">${modsHtml}</div>` : ''}
           </div>
@@ -646,12 +646,23 @@ export class MenuScreen {
       this.ascDescEl.textContent =
         asc === 0
           ? '苦难 0 · 标准难度'
-          : `苦难 ${asc} ${tierDef?.title ?? ''} · 金币 ×${ascMods.coinMul.toFixed(2)}`;
+          : `苦难 ${asc} ${tierDef?.title ?? ''} · 金币 ×${ascMods.coinMul.toFixed(2)} · 符石 +${ascMods.repeatableRunestones}`;
       this.ascDecBtn.disabled = asc <= 0;
       this.ascIncBtn.disabled = asc >= maxAsc;
       this.ascRow.style.display = 'flex';
     } else {
       this.ascRow.style.display = 'none';
+    }
+
+    // Dynamically refresh active slide's Recommended Power to include current Ascension level
+    const activeSlide = this.slideEls[this.selectedIdx];
+    const pwrEl = activeSlide?.querySelector<HTMLElement>('[data-power-readout]');
+    if (pwrEl) {
+      const myPower = save.getPlayerPower();
+      const effAsc = st.endless || !unlocked ? 0 : this.selectedAscension;
+      const recPower = getRecommendedPower(st.id, effAsc);
+      pwrEl.textContent = `战力 ${myPower}/${recPower}`;
+      pwrEl.className = myPower >= recPower ? 'pwr-ok' : 'pwr-warn';
     }
 
     // Resume strip + Start CTA

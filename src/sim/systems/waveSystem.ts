@@ -115,9 +115,14 @@ function buildBudgetGroups(
 ): SurgeGroupSpec[] {
   const stage = world.stage;
   const rng = world.rng.spawn;
+  const earlyBudgetRamp =
+    !stage.endless && waveNum < 4 && stage.budgetMul > 1
+      ? 0.5 + 0.17 * (waveNum - 1)
+      : 1;
+  const effBudgetMul = 1 + (stage.budgetMul - 1) * earlyBudgetRamp;
   const budget =
     (WAVE_BALANCE.budgetBase + WAVE_BALANCE.budgetPerWave * waveNum) *
-    stage.budgetMul *
+    effBudgetMul *
     budgetScale;
 
   const unlocked: MonsterPoolEntry[] = [];

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getSkillDef } from '../src/data/skills';
-import { GEMS, rollRunGemDrops } from '../src/data/upgrades';
+import { getRecommendedPower } from '../src/data/stages';
+import { GEM_FORGE_COST, GEMS, getGemSlotCount, rollRunGemDrops } from '../src/data/upgrades';
 import { MemoryStorageBackend, SaveManager } from '../src/meta/save';
 import { createBattleWorld } from '../src/sim/createBattleWorld';
 import { applyDamage } from '../src/sim/systems/damageSystem';
@@ -270,5 +271,71 @@ describe('Phase C: 28 Gems, 4 Rarities, 3-to-1 Crafting & 3 Presets', () => {
     // Preset 1 stayed untouched
     sm.setActivePreset(1);
     expect(sm.getActiveGemEntries()).toEqual([{ id: 'last_stand', rarity: 'rare' }]);
+  });
+
+  it('expands Gem slots to 6 across Stages 5/6/12/20 + Ascension 5, supports Runestone targeted forging, and aligns dynamic Recommended Power', () => {
+    expect(getGemSlotCount(0, 0)).toBe(1);
+    expect(getGemSlotCount(5, 0)).toBe(2);
+    expect(getGemSlotCount(6, 0)).toBe(3);
+    expect(getGemSlotCount(12, 0)).toBe(4);
+    expect(getGemSlotCount(20, 0)).toBe(5);
+    expect(getGemSlotCount(20, 5)).toBe(6);
+
+    // Targeted Runestone forging lets owned gems craft extra Rare copies for 3-to-1 Epic/Legendary upgrades
+    const backend = new MemoryStorageBackend();
+    const sm = new SaveManager(backend);
+    sm.devUnlockOverride = false;
+    sm.debugGrantCurrency(0, 20);
+    expect(sm.forgeGemCopy('first_strike')).toBe(false); // must own first
+    expect(sm.unlockGem('first_strike')).toBe(true); // -5 runestones -> 15 left, 1 rare
+    expect(sm.forgeGemCopy('first_strike')).toBe(true); // -4 -> 11 left, 2 rare
+    expect(sm.forgeGemCopy('first_strike')).toBe(true); // -4 -> 7 left, 3 rare
+    expect(sm.current.runestones).toBe(20 - 5 - GEM_FORGE_COST * 2);
+    expect(sm.fuseGem('first_strike', 'rare')).toBe('epic');
+    expect(sm.getGemBagCount('first_strike', 'epic')).toBe(1);
+
+    // Clearing Stage 20 & Ascension 5 unlocks all 6 slots and survives save reload
+    sm.settleRun({
+      stageId: 20,
+      endless: false,
+      won: true,
+      wave: 20,
+      kills: 500,
+      stars: 3,
+      durationSec: 300,
+      ascension: 5,
+      rand: () => 0.4,
+    });
+    expect(sm.getGemSlots()).toBe(6);
+    const sixGems = [
+      'first_strike',
+      'last_stand',
+      'crit_surge',
+      'cooldown_core',
+      'opening_draft',
+      'wall_aegis',
+    ] as const;
+    for (const gid of sixGems) {
+      sm.addGemToBag(gid, 'legendary', 1);
+      if (sm.getEquippedGemRarity(gid) !== 'legendary') {
+        sm.toggleEquipGem(gid, 'legendary');
+      }
+    }
+    expect(sm.getActiveGemEntries().length).toBe(6);
+    const reloaded = new SaveManager(backend);
+    reloaded.devUnlockOverride = false;
+    expect(reloaded.getGemSlots()).toBe(6);
+    expect(reloaded.getActiveGemEntries().length).toBe(6);
+
+    // Recommended Power scales dynamically with Ascension and remains strictly below max attainable power
+    expect(getRecommendedPower(30, 10)).toBeGreaterThan(getRecommendedPower(30, 0));
+    expect(getRecommendedPower(30, 10)).toBeLessThanOrEqual(320);
+
+    // High campaign stages apply smooth W1..W4 opening HP ramp while Stage 1 stays unchanged
+    const w30 = createBattleWorld({ seed: 7, stageId: 30, bare: true });
+    const mW1 = spawnMonster(w30, 'slime', 200, 300, { waveNum: 1 });
+    const mW5 = spawnMonster(w30, 'slime', 200, 300, { waveNum: 5 });
+    // W5 should have significantly higher ratio than pure waveGrowth (1.42x) due to W1 opening ramp
+    expect(mW5.maxHp / mW1.maxHp).toBeGreaterThan(2.0);
   });
 });

@@ -6,8 +6,8 @@ import {
   CAMPAIGN_STAGES,
   CHAPTERS,
   ENDLESS_STAGE,
+  getRecommendedPower,
   getStageDef,
-  RECOMMENDED_POWER,
 } from '../data/stages';
 import type { SaveManager } from '../meta/save';
 import { THEME_PAPER } from '../render/palette';
@@ -178,7 +178,7 @@ export class StageSelect {
     const unlocked = this.progress.isStageUnlocked(st.id);
     const active = st.id === this.selectedId;
     const swatch = THEME_PAPER[st.theme];
-    const recPower = RECOMMENDED_POWER[st.id] ?? 0;
+    const recPower = getRecommendedPower(st.id, 0);
     const myPower = this.progress.getPlayerPower();
     const bestAsc = st.endless ? 0 : this.progress.getStageBestAscension(st.id);
 
@@ -251,10 +251,12 @@ export class StageSelect {
       this.selectedAscension = asc;
       const ascMods = computeAscensionModifiers(asc);
       const tierDef = asc > 0 ? ASCENSION_TIERS[asc - 1] : null;
+      const recWithAsc = getRecommendedPower(st.id, asc);
+      const myPwr = this.progress.getPlayerPower();
       const desc =
         asc === 0
-          ? '标准难度（正常掉落）'
-          : `苦难 ${asc} · ${tierDef?.title ?? ''}（金币 ×${ascMods.coinMul.toFixed(2)}，高品宝石掉率↑）`;
+          ? `标准难度（推荐战力 ${recWithAsc}，当前 ${myPwr}）`
+          : `苦难 ${asc} · ${tierDef?.title ?? ''}（金币 ×${ascMods.coinMul.toFixed(2)}，符石 +${ascMods.repeatableRunestones}，推荐战力 ${recWithAsc}）`;
       ascHtml = `
         <div class="asc-bar">
           <div class="asc-controls">

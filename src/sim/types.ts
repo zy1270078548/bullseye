@@ -28,6 +28,7 @@ export type SkillId =
 export type MetaTalentId =
   | 'atk'
   | 'wallHp'
+  | 'wallArmor'
   | 'critRate'
   | 'critDmg'
   | 'cdr'
@@ -767,7 +768,7 @@ export interface RunSnapshot {
   time: number;
   seed: number;
   seedState: [number, number, number];
-  wall: { hp: number; max: number; shield?: number; regenPerWave: number };
+  wall: { hp: number; max: number; shield?: number; armorPct?: number; regenPerWave: number };
   level: number;
   xp: number;
   rerolls: number;
@@ -949,7 +950,14 @@ export interface WorldReadonlyView {
   readonly areas: readonly Area[];
   readonly skills: readonly SkillInstanceView[];
   readonly fusions: ReadonlySet<FusionId>;
-  readonly wall: Readonly<{ hp: number; max: number; shield: number; regenPerWave: number; hitT: number }>;
+  readonly wall: Readonly<{
+    hp: number;
+    max: number;
+    shield: number;
+    armorPct: number;
+    regenPerWave: number;
+    hitT: number;
+  }>;
   readonly overdriveT: number;
   readonly player: Readonly<{
     atk: number;

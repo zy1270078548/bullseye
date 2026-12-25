@@ -48,6 +48,7 @@ export function exportRunSnapshot(world: World, savedAt = 0): RunSnapshot {
       hp: world.wall.hp,
       max: world.wall.max,
       shield: world.wall.shield,
+      armorPct: world.wall.armorPct,
       regenPerWave: world.wall.regenPerWave,
     },
     level: world.progression.level,
@@ -95,6 +96,9 @@ export function restoreWorldFromSnapshot(
   world.wall.max = Math.max(1, snap.wall.max);
   world.wall.hp = Math.min(world.wall.max, Math.max(1, snap.wall.hp));
   world.wall.shield = Math.max(0, snap.wall.shield ?? 0);
+  if (snap.wall.armorPct !== undefined) {
+    world.wall.armorPct = Math.max(0, Math.min(0.6, snap.wall.armorPct));
+  }
   world.wall.regenPerWave = snap.wall.regenPerWave ?? 0;
   world.player.globalDmgPct = snap.globalAmpPct ?? 0;
 

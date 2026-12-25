@@ -5,7 +5,8 @@ import { handleGemsOnWallHit } from './gemSystem';
 import { isHardCCed } from './statusSystem';
 
 function damageWall(world: World, rawDmg: number): void {
-  const dmg = world.godMode ? 0 : Math.max(0, Math.round(rawDmg));
+  const mitigated = rawDmg > 0 ? Math.max(1, Math.round(rawDmg * (1 - world.wall.armorPct))) : 0;
+  const dmg = world.godMode ? 0 : mitigated;
   let hpLost = dmg;
   if (dmg > 0) {
     if (world.wall.shield > 0) {

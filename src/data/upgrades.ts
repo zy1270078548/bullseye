@@ -19,18 +19,32 @@ export const STAGE_UNLOCK_SKILLS: Readonly<Record<number, readonly SkillId[]>> =
   4: ['focus', 'hurricane'],
 };
 
-/** Spellbook upgrade costs (Lv1->2, Lv2->3, Lv3->4, Lv4->5) per 06 §2. */
-export const SPELLBOOK_COSTS: readonly number[] = [300, 900, 2400, 6000];
-export const SPELLBOOK_MAX_LEVEL = 5;
-export const SPELLBOOK_DMG_PER_LEVEL = 0.08; // +8% per level above Lv1 (Lv5 = +32%)
+/** Spellbook upgrade costs (Lv1->2 .. Lv14->15) aligned with 30-stage x 10-Ascension economy. */
+export const SPELLBOOK_COSTS: readonly number[] = [
+  300, 600, 1100, 1600, 2100, 2600, 3200, 3800, 4500, 5200, 6000, 6800, 7700, 8600,
+];
+export const SPELLBOOK_MAX_LEVEL = 15;
+export const SPELLBOOK_DMG_PER_LEVEL = 0.08; // Lv1->5: +8%/lv (0..+32%); Lv6->15: +6%/lv (+32%..+92% independent)
+export const SPELLBOOK_HIGH_DMG_PER_LEVEL = 0.06;
 
 export function getSpellbookUpgradeCost(currentLevel: number): number | null {
   if (currentLevel < 1 || currentLevel >= SPELLBOOK_MAX_LEVEL) return null;
   return SPELLBOOK_COSTS[currentLevel - 1] ?? null;
 }
 
+/** Independent skill damage multiplier bonus (Lv1=0, Lv5=+32%, Lv10=+62%, Lv15=+92%). */
 export function getSpellbookDmgBonus(level: number): number {
-  return Math.max(0, level - 1) * SPELLBOOK_DMG_PER_LEVEL;
+  const lv = Math.max(1, Math.min(SPELLBOOK_MAX_LEVEL, Math.floor(level)));
+  if (lv <= 5) return (lv - 1) * SPELLBOOK_DMG_PER_LEVEL;
+  return 4 * SPELLBOOK_DMG_PER_LEVEL + (lv - 5) * SPELLBOOK_HIGH_DMG_PER_LEVEL;
+}
+
+/** Spellbook mastery CD milestones: Lv8 -5%, Lv12 -10%, Lv15 -12% independent skill CD. */
+export function getSpellbookCdReduction(level: number): number {
+  if (level >= 15) return 0.12;
+  if (level >= 12) return 0.1;
+  if (level >= 8) return 0.05;
+  return 0;
 }
 
 export interface MetaTalentDef {
@@ -48,73 +62,82 @@ export const META_TALENTS: readonly MetaTalentDef[] = [
     id: 'atk',
     name: '攻击强化',
     desc: '基础攻击力每级 +6%',
-    maxLevel: 20,
+    maxLevel: 30,
     perLevel: 0.06,
     unit: '%',
-    cost: (lv) => Math.round(100 * Math.pow(1.35, lv)),
+    cost: (lv) => Math.round(100 + 85 * lv + 8 * lv * lv),
   },
   {
     id: 'wallHp',
     name: '城墙加固',
     desc: '城墙最大耐久每级 +8%',
-    maxLevel: 20,
+    maxLevel: 25,
     perLevel: 0.08,
     unit: '%',
-    cost: (lv) => Math.round(100 * Math.pow(1.35, lv)),
+    cost: (lv) => Math.round(100 + 80 * lv + 7 * lv * lv),
+  },
+  {
+    id: 'wallArmor',
+    name: '城墙护甲',
+    desc: '城墙所受伤害每级降低 2.5%',
+    maxLevel: 15,
+    perLevel: 0.025,
+    unit: '%',
+    cost: (lv) => Math.round(150 + 130 * lv + 14 * lv * lv),
   },
   {
     id: 'critRate',
     name: '致命一击',
     desc: '暴击率每级 +1%',
-    maxLevel: 15,
+    maxLevel: 20,
     perLevel: 0.01,
     unit: '%',
-    cost: (lv) => Math.round(150 * Math.pow(1.4, lv)),
+    cost: (lv) => Math.round(140 + 110 * lv + 11 * lv * lv),
   },
   {
     id: 'critDmg',
     name: '暴击伤害',
     desc: '暴击伤害每级 +6%',
-    maxLevel: 15,
+    maxLevel: 20,
     perLevel: 0.06,
     unit: '%',
-    cost: (lv) => Math.round(150 * Math.pow(1.4, lv)),
+    cost: (lv) => Math.round(140 + 110 * lv + 11 * lv * lv),
   },
   {
     id: 'cdr',
     name: '冥想',
     desc: '全局冷却缩减每级 +1%',
-    maxLevel: 10,
+    maxLevel: 15,
     perLevel: 0.01,
     unit: '%',
-    cost: (lv) => Math.round(200 * Math.pow(1.45, lv)),
+    cost: (lv) => Math.round(180 + 150 * lv + 16 * lv * lv),
   },
   {
     id: 'wallRegen',
     name: '修复符文',
     desc: '每波开始回复城墙 +0.5% 最大耐久',
-    maxLevel: 10,
+    maxLevel: 15,
     perLevel: 0.005,
     unit: '%',
-    cost: (lv) => Math.round(200 * Math.pow(1.45, lv)),
+    cost: (lv) => Math.round(160 + 120 * lv + 13 * lv * lv),
   },
   {
     id: 'reroll',
     name: '预言',
     desc: '每局免费刷新次数 +1',
-    maxLevel: 2,
+    maxLevel: 3,
     perLevel: 1,
     unit: '次',
-    cost: (lv) => (lv === 0 ? 1500 : 5000),
+    cost: (lv) => (lv === 0 ? 1200 : lv === 1 ? 3000 : 6000),
   },
   {
     id: 'xpGain',
     name: '学识',
     desc: '局内经验获取每级 +3%',
-    maxLevel: 10,
+    maxLevel: 15,
     perLevel: 0.03,
     unit: '%',
-    cost: (lv) => Math.round(200 * Math.pow(1.45, lv)),
+    cost: (lv) => Math.round(160 + 120 * lv + 13 * lv * lv),
   },
 ];
 
@@ -174,6 +197,8 @@ export interface GemDef {
 }
 
 export const GEM_UNLOCK_COST = 5;
+/** Targeted Runestone craft cost for an extra Rare copy of an owned gem (fuels 3-to-1 Epic/Legendary crafting). */
+export const GEM_FORGE_COST = 4;
 
 export function getGemTierValue(def: GemDef, rarity: GemRarity): number {
   return def.tiers[GEM_RARITY_INDEX[rarity]]!;
@@ -474,11 +499,17 @@ export function getGemDef(id: GemId): GemDef | undefined {
   return GEMS.find((g) => g.id === id);
 }
 
-/** Max equippable gem slots based on clearedStage (1 initial, +1 at Stage 5, +1 at Stage 6 per 06 §4). */
-export function getGemSlotCount(clearedStage: number): number {
+/**
+ * Max equippable gem slots scaled across campaign & Ascension (up to 6):
+ * 1 initial -> +1 Stage 5 -> +1 Stage 6 -> +1 Stage 12 -> +1 Stage 20 -> +1 clearing Ascension 5.
+ */
+export function getGemSlotCount(clearedStage: number, bestAscensionCleared = 0): number {
   let slots = 1;
   if (clearedStage >= 5) slots++;
   if (clearedStage >= 6) slots++;
+  if (clearedStage >= 12) slots++;
+  if (clearedStage >= 20) slots++;
+  if (bestAscensionCleared >= 5) slots++;
   return slots;
 }
 
@@ -523,14 +554,14 @@ export function rollRunGemDrops(params: {
     const def = pool[Math.floor(rand() * pool.length)] ?? pool[0]!;
     const r = rand();
     let rarity: GemRarity;
-    const score = r + stageId * 0.014 + ascension * 0.045;
+    const score = r + stageId * 0.016 + ascension * 0.052;
     if (ascension >= 10 && i === 0) {
-      rarity = r > 0.65 ? 'legendary' : 'epic';
-    } else if (score >= 1.18) {
+      rarity = r > 0.5 ? 'legendary' : 'epic';
+    } else if (score >= 1.12) {
       rarity = 'legendary';
-    } else if (score >= 0.88) {
+    } else if (score >= 0.84) {
       rarity = 'epic';
-    } else if (score >= 0.5) {
+    } else if (score >= 0.48) {
       rarity = 'rare';
     } else {
       rarity = 'common';
@@ -541,7 +572,7 @@ export function rollRunGemDrops(params: {
 }
 
 /**
- * Computes run-end Coins, Runestones, unlocks & Ascension bonuses (06 §1 + Phase B-2).
+ * Computes run-end Coins, Runestones, unlocks & Ascension bonuses (06 §1 + Long-Term Progression Sync).
  */
 export function computeRunRewards(params: {
   stageId: number;
@@ -554,6 +585,7 @@ export function computeRunRewards(params: {
   prevBestStars: number;
   ascension?: number;
   prevBestAscension?: number;
+  prevMaxBestAscension?: number;
 }): RunRewardBreakdown {
   const {
     stageId,
@@ -566,9 +598,11 @@ export function computeRunRewards(params: {
     prevBestStars,
     ascension = 0,
     prevBestAscension = 0,
+    prevMaxBestAscension = 0,
   } = params;
   const ascMods = computeAscensionModifiers(ascension);
-  const winBonus = !endless && won ? stageId * 80 : 0;
+  const winBonus =
+    !endless && won ? Math.round(stageId * 100 + Math.pow(stageId, 1.35) * 16) : 0;
   const baseCoins = Math.max(
     0,
     Math.floor((wave * 10 + kills * 0.5 + winBonus) * ascMods.coinMul),
@@ -582,8 +616,11 @@ export function computeRunRewards(params: {
   } else if (won) {
     if (firstClear) runestones += 3;
     if (stars >= 3 && prevBestStars < 3) runestones += 2;
-    if (ascension > 0 && ascension > prevBestAscension) {
-      runestones += ascMods.bonusRunestones;
+    if (ascension > 0) {
+      runestones += ascMods.repeatableRunestones;
+      if (ascension > prevBestAscension) {
+        runestones += ascMods.bonusRunestones;
+      }
     }
   }
 
@@ -592,7 +629,10 @@ export function computeRunRewards(params: {
     for (const s of STAGE_UNLOCK_SKILLS[stageId]!) unlockedSkills.push(s);
   }
 
-  const unlockedGemSlot = firstClear && (stageId === 5 || stageId === 6);
+  const unlockedStageGemSlot =
+    firstClear && (stageId === 5 || stageId === 6 || stageId === 12 || stageId === 20);
+  const unlockedAscGemSlot = !endless && won && ascension >= 5 && prevMaxBestAscension < 5;
+  const unlockedGemSlot = unlockedStageGemSlot || unlockedAscGemSlot;
   const stage1FreeGift = firstClear && stageId === 1;
 
   return {

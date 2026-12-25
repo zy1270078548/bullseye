@@ -10,6 +10,7 @@ import { MAX_CAMPAIGN_STAGE } from '../data/stages';
 import {
   computeRunRewards,
   GEM_CRAFT_COUNT,
+  GEM_FORGE_COST,
   GEM_RARITY_INDEX,
   GEM_RARITY_META,
   getGemDef,
@@ -323,7 +324,11 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
   }
 
   // Gems (bag + 3 presets)
-  const maxSlots = getGemSlotCount(fresh.progress.clearedStage);
+  let maxBestAsc = 0;
+  for (const v of Object.values(fresh.progress.bestAscension)) {
+    if (v > maxBestAsc) maxBestAsc = v;
+  }
+  const maxSlots = getGemSlotCount(fresh.progress.clearedStage, maxBestAsc);
   if (obj.gems && typeof obj.gems === 'object') {
     const gm = obj.gems as Record<string, unknown>;
     if (Array.isArray(gm.bag)) {
@@ -670,6 +675,14 @@ export class SaveManager {
     return this.data.progress.bestAscension[stageId] ?? 0;
   }
 
+  getMaxBestAscensionCleared(): number {
+    let best = 0;
+    for (const v of Object.values(this.data.progress.bestAscension)) {
+      if (v > best) best = v;
+    }
+    return best;
+  }
+
   getEndlessBestWave(): number {
     return this.data.progress.endlessBest;
   }
@@ -807,6 +820,7 @@ export class SaveManager {
     const prevStars = params.endless ? 0 : (this.data.progress.stars[params.stageId] ?? 0);
     const asc = params.endless ? 0 : Math.max(0, Math.min(MAX_ASCENSION, Math.floor(params.ascension ?? 0)));
     const prevBestAsc = params.endless ? 0 : (this.data.progress.bestAscension[params.stageId] ?? 0);
+    const prevMaxBestAsc = this.getMaxBestAscensionCleared();
 
     const reward = computeRunRewards({
       stageId: params.stageId,
@@ -819,6 +833,7 @@ export class SaveManager {
       prevBestStars: prevStars,
       ascension: asc,
       prevBestAscension: prevBestAsc,
+      prevMaxBestAscension: prevMaxBestAsc,
     });
 
     this.data.coins += reward.coins;
@@ -925,8 +940,8 @@ export class SaveManager {
   // ---- Gems, Bag, 3-to-1 Crafting & 3 Loadout Presets (06 §4 + Phase C) ----
 
   getGemSlots(): number {
-    if (this.devUnlockOverride) return 3;
-    return getGemSlotCount(this.data.progress.clearedStage);
+    if (this.devUnlockOverride) return 6;
+    return getGemSlotCount(this.data.progress.clearedStage, this.getMaxBestAscensionCleared());
   }
 
   isGemUnlockable(gemId: GemId): boolean {
@@ -1075,6 +1090,21 @@ export class SaveManager {
     }
     syncGemViews(this.data, this.getGemSlots());
     this.flush();
+    return true;
+  }
+
+  /**
+   * Targeted Runestone forge: crafts an extra Rare copy of any unlocked & already-owned gem
+   * (4 Runestones) so Runestones always provide deterministic progress toward Epic & Legendary 3-to-1 fusion.
+   */
+  forgeGemCopy(gemId: GemId): boolean {
+    const def = getGemDef(gemId);
+    if (!def) return false;
+    if (!this.isGemUnlockable(gemId)) return false;
+    if (!this.data.gems.owned.includes(gemId)) return false;
+    if (this.data.runestones < GEM_FORGE_COST) return false;
+    this.data.runestones -= GEM_FORGE_COST;
+    this.addGemToBag(gemId, 'rare', 1, true);
     return true;
   }
 

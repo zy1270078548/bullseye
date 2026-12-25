@@ -51,6 +51,8 @@ export class SkillInstance implements SkillInstanceView {
     spellbookDmgBonus = 0,
     hasMulticastGem = false,
     multicastPenalty = 0.15,
+    starterDmgBonus = 0,
+    spellbookCdr = 0,
   ): void {
     const res = computeSkillStats(
       this,
@@ -61,6 +63,8 @@ export class SkillInstance implements SkillInstanceView {
       spellbookDmgBonus,
       hasMulticastGem,
       multicastPenalty,
+      starterDmgBonus,
+      spellbookCdr,
     );
     this.skillAmp = res.skillAmp;
     this.finalCd = res.finalCd;
