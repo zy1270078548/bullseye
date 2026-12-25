@@ -79,19 +79,56 @@ describe('M2-4 Pulse Laser (all 10 talents)', () => {
     expect(far.hp).toBeLessThan(10000); // hit by flash rays!
   });
 
-  it('evo_wave replaces column with full-width advancing light wave + knockback, and excludes sweeping', () => {
+  it('evo_wave unleashes 3 crescent slashes + charged finale dealing > normal beam damage, inherits sweep/flash/vuln/wide, and excludes sweeping', () => {
+    // Compare normal overloaded beam vs evolved multi-wave barrage + charged finale on identical single target
+    const wNorm = createSkillWorld(PULSE_SKILL, ['amp', 'wide', 'overload']);
+    const normTarget = addDummy(wNorm, 270, 500, 50000);
+    wNorm.step(1 / 60);
+    wNorm.skills[0]!.cdLeft = 99;
+    stepSec(wNorm, 4.0);
+    const normDmg = 50000 - normTarget.hp;
+
     const w = createSkillWorld(PULSE_SKILL, ['amp', 'wide', 'overload', 'evo_wave']);
     expect(w.skills[0]!.evolved).toBe(true);
-    const left = addDummy(w, 80, 500, 5000);
-    const right = addDummy(w, 460, 400, 5000);
+    const left = addDummy(w, 80, 500, 50000);
+    const right = addDummy(w, 460, 400, 50000);
     w.step(1 / 60);
     w.skills[0]!.cdLeft = 99;
-    expect(w.areas.some((a) => a.kind === 'pulse_wave')).toBe(true);
+    const waves = w.areas.filter((a) => a.kind === 'pulse_wave');
+    expect(waves.length).toBe(4); // 3 crescent slashes + 1 charged finale
 
-    stepSec(w, 1.0);
-    expect(left.hp).toBeLessThan(5000 - 150);
-    expect(right.hp).toBeLessThan(5000 - 150);
-    expect(left.y).toBeLessThan(500); // knockback 40
+    stepSec(w, 3.2);
+    const evoDmgLeft = 50000 - left.hp;
+    const evoDmgRight = 50000 - right.hp;
+    // Full-screen barrage + charged finale must strictly outdamage stationary overloaded beam (~131%)
+    expect(evoDmgLeft).toBeGreaterThan(normDmg * 1.25);
+    expect(evoDmgRight).toBeGreaterThan(normDmg * 1.25);
+    expect(left.y).toBeLessThan(500); // knocked back by slashes + heavy finale push
+
+    // Synergy check: sweep adds 4th slash (5 total waves), flash fires extra rays, range thickens finale
+    const wSyn = createSkillWorld(PULSE_SKILL, [
+      'amp',
+      'wide',
+      'range',
+      'overload',
+      'sweep',
+      'flash',
+      'vuln',
+      'evo_wave',
+    ]);
+    const synTarget = addDummy(wSyn, 270, 450, 50000);
+    let flashBolts = 0;
+    wSyn.events.on('lightning', () => flashBolts++);
+    wSyn.step(1 / 60);
+    wSyn.skills[0]!.cdLeft = 99;
+    const synWaves = wSyn.areas.filter((a) => a.kind === 'pulse_wave');
+    expect(synWaves.length).toBe(5); // 4 slashes + 1 finale
+    const finaleWave = synWaves[synWaves.length - 1]!;
+    expect(finaleWave.height).toBeGreaterThan(72); // scaled up by wide + range
+    stepSec(wSyn, 3.5);
+    expect(flashBolts).toBeGreaterThanOrEqual(15);
+    expect(synTarget.vulns.some((v) => v.source === 'pulse.vuln')).toBe(true);
+    expect(50000 - synTarget.hp).toBeGreaterThan(evoDmgLeft * 1.15);
 
     // Mutual exclusion with sweeping
     for (let i = 0; i < 200; i++) {

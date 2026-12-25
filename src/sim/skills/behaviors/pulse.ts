@@ -13,6 +13,9 @@ export const AFLAG_PULSE_VULN = 1 << 13;
 export const AFLAG_PULSE_FLASH = 1 << 14;
 export const AFLAG_PULSE_SWEEPING = 1 << 15;
 export const AFLAG_PULSE_SWEEP_BONUS = 1 << 16;
+export const AFLAG_PULSE_WAVE_FINALE = 1 << 17;
+export const AFLAG_PULSE_WAVE_TILT_L = 1 << 18;
+export const AFLAG_PULSE_WAVE_TILT_R = 1 << 19;
 
 function spawnPulseColumn(
   world: World,
@@ -68,31 +71,80 @@ export function castPulse(world: World, inst: SkillInstance): boolean {
   const colX = findDensestColumnX(world, true, s.width, SKILL_RANGES.pulse.baseRange);
   if (colX === null) return false;
 
-  // Evolution: full-width advancing pulse wave from wall upward
+  // Evolution: Dynasty-Warriors style multi-wave crescent slash barrage -> charged finale mega-wave!
+  // Fully inherits sweep (+1 extra slash), flash (rays throughout barrage & finale), wide/range (thicker waves), and vuln.
   if (inst.flags.has('pulse.evoWave')) {
     if (world.areas.length >= SIM_LIMITS.maxAreas) return false;
     const params = getTalentDef('pulse', 'evo_wave')?.params;
-    const waveH = params?.waveHeight ?? 60;
-    const waveSpeed = params?.waveSpeed ?? 900;
-    const waveKb = params?.waveKb ?? 40;
+    const baseSlashes = Math.round(params?.slashCount ?? 3);
+    const slashCount = baseSlashes + (inst.flags.has('pulse.sweep') ? 1 : 0);
+    const slashGap = params?.slashGap ?? 0.24;
+    const slashSpeed = params?.slashSpeed ?? 680;
+    const baseSlashH = params?.slashHeight ?? 38;
+    const slashRatio = params?.slashRatio ?? 0.22;
+    const slashKb = params?.slashKb ?? 22;
+    const chargeSec = params?.chargeSec ?? 0.55;
+    const finaleSpeed = params?.finaleSpeed ?? 420;
+    const baseFinaleH = params?.finaleHeight ?? 72;
+    const finaleRatio = params?.finaleRatio ?? 0.65;
+    const finaleKb = params?.finaleKb ?? 68;
 
-    const a = world.acquireArea();
-    a.kind = 'pulse_wave';
-    a.skillId = 'pulse';
-    a.element = 'light';
-    a.x = world.layout.W * 0.5;
-    a.y = world.layout.WALL_Y;
-    a.vy = -waveSpeed;
-    a.width = world.layout.W;
-    a.height = waveH;
-    a.duration = 2.0;
-    a.hitsTotal = Math.max(1, Math.round(s.hits * 0.5));
-    a.coef = s.coef;
-    a.skillAmp = inst.skillAmp;
-    a.knockback = waveKb;
-    a.canHitAir = true;
-    a.evolved = true;
-    a.flags = inst.flags.has('pulse.vuln') ? AFLAG_PULSE_VULN : 0;
+    const widthScale = clamp(s.width / 65, 1.0, 1.55);
+    const baseFlags = inst.flags.has('pulse.vuln') ? AFLAG_PULSE_VULN : 0;
+    const hasFlash = inst.flags.has('pulse.flash');
+
+    // 1. Rapid crescent sword-energy slashes (alternating subtle left/right tilt)
+    const slashHits = Math.max(1, Math.round(s.hits * slashRatio));
+    for (let i = 0; i < slashCount; i++) {
+      if (world.areas.length >= SIM_LIMITS.maxAreas) break;
+      const a = world.acquireArea();
+      a.kind = 'pulse_wave';
+      a.skillId = 'pulse';
+      a.element = 'light';
+      a.x = world.layout.W * 0.5;
+      a.y = world.layout.WALL_Y;
+      a.vy = -slashSpeed;
+      a.width = world.layout.W;
+      a.height = Math.round(baseSlashH * (0.88 + 0.12 * widthScale));
+      a.duration = 2.0;
+      a.hitsTotal = slashHits;
+      a.coef = s.coef;
+      a.skillAmp = inst.skillAmp;
+      a.knockback = slashKb;
+      a.canHitAir = true;
+      a.evolved = true;
+      a.auxTimer = i * slashGap;
+      a.tuneTime = 0;
+      a.auxTimer2 = 0;
+      const tiltFlag = i % 2 === 0 ? AFLAG_PULSE_WAVE_TILT_L : AFLAG_PULSE_WAVE_TILT_R;
+      a.flags = baseFlags | tiltFlag;
+    }
+
+    // 2. Charged Finale Mega-Wave (charges along wall right after last slash, then blasts full field)
+    if (world.areas.length < SIM_LIMITS.maxAreas) {
+      const waitBeforeCharge = Math.max(0.12, (slashCount - 1) * slashGap + 0.12);
+      const a = world.acquireArea();
+      a.kind = 'pulse_wave';
+      a.skillId = 'pulse';
+      a.element = 'light';
+      a.x = world.layout.W * 0.5;
+      a.y = world.layout.WALL_Y;
+      a.vy = -finaleSpeed;
+      a.width = world.layout.W;
+      a.height = Math.round(baseFinaleH * widthScale);
+      a.duration = 2.8;
+      a.hitsTotal = Math.max(2, Math.round(s.hits * finaleRatio));
+      a.coef = s.coef;
+      a.skillAmp = inst.skillAmp;
+      a.knockback = finaleKb;
+      a.canHitAir = true;
+      a.evolved = true;
+      a.auxTimer = waitBeforeCharge + chargeSec;
+      a.tuneTime = chargeSec;
+      a.auxTimer2 = 0;
+      a.flags = baseFlags | AFLAG_PULSE_WAVE_FINALE | (hasFlash ? AFLAG_PULSE_FLASH : 0);
+    }
+
     return true;
   }
 
@@ -285,6 +337,72 @@ export function updatePulseBeam(world: World, a: Area, dt: number): void {
 }
 
 export function updatePulseWave(world: World, a: Area, dt: number): void {
+  const isFinale = (a.flags & AFLAG_PULSE_WAVE_FINALE) !== 0;
+
+  // Flash thin ray runs throughout the barrage, charge-up, and finale sweep (attached to finale wave so zero overlap)
+  if ((a.flags & AFLAG_PULSE_FLASH) !== 0) {
+    const params = getTalentDef('pulse', 'flash')?.params;
+    const fTick = params?.flashTick ?? 0.1;
+    const fCoef = params?.flashCoef ?? 0.2;
+    a.auxTimer2 += dt;
+    while (a.auxTimer2 >= fTick - 1e-6) {
+      a.auxTimer2 = Math.max(0, a.auxTimer2 - fTick);
+      const randTarget = findRandomTarget(world, true);
+      if (randTarget) {
+        const originY = a.auxTimer > 0 ? world.layout.WALL_Y - 18 : a.y;
+        world.events.emit('lightning', {
+          x1: world.layout.W * 0.5,
+          y1: originY,
+          x2: randTarget.x,
+          y2: randTarget.y,
+          isSkyBolt: false,
+        });
+        applyDamage(world, randTarget, {
+          skillId: 'pulse',
+          source: 'pulse.flash',
+          element: 'light',
+          delivery: 'instant',
+          canHitAir: true,
+          isDot: false,
+          isPrimary: false,
+          coef: fCoef,
+          skillAmp: 1,
+          depth: a.depth + 1,
+        });
+      }
+    }
+  }
+
+  // Delayed launch (for rapid slash cadence) and wall charge-up windup (for finale mega-wave)
+  if (a.auxTimer > 0) {
+    a.auxTimer = Math.max(0, a.auxTimer - dt);
+    a.age = 0; // don't consume active sweep duration before launch
+    if (a.auxTimer <= 0) {
+      if (isFinale) {
+        world.events.emit('cast', {
+          skillId: 'pulse',
+          x: world.layout.CAST_ORIGIN_X,
+          y: world.layout.CAST_ORIGIN_Y,
+        });
+        world.events.emit('explosion', {
+          x: world.layout.W * 0.5,
+          y: world.layout.WALL_Y - 12,
+          r: 130,
+          element: 'light',
+          skillId: 'pulse',
+        });
+        world.events.emit('shake', { amount: 6 });
+      } else {
+        world.events.emit('cast', {
+          skillId: 'pulse',
+          x: world.layout.CAST_ORIGIN_X,
+          y: world.layout.CAST_ORIGIN_Y,
+        });
+      }
+    }
+    return;
+  }
+
   const prevY = a.y;
   a.y += a.vy * dt;
   const topY = Math.min(prevY, a.y) - a.height * 0.5;
@@ -315,12 +433,11 @@ export function updatePulseWave(world: World, a: Area, dt: number): void {
   for (let i = 0; i < snap.length; i++) {
     const m = snap[i]!;
     if (!m.alive) continue;
-    // Each enemy hit by wave receives hits/2 ticks of damage + knockback 40 (03 §6)
     const ticks = Math.max(1, a.hitsTotal);
     for (let t = 0; t < ticks && m.alive; t++) {
       const res = applyDamage(world, m, {
         skillId: 'pulse',
-        source: 'pulse.wave',
+        source: isFinale ? 'pulse.waveFinale' : 'pulse.wave',
         element: 'light',
         delivery: 'instant',
         canHitAir: true,

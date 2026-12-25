@@ -1,6 +1,11 @@
 import { clamp, TAU } from '../../core/math';
 import type { Area, WorldReadonlyView } from '../../sim/types';
 import { AFLAG_BALL_IS_SPLIT } from '../../sim/skills/behaviors/ball';
+import {
+  AFLAG_PULSE_WAVE_FINALE,
+  AFLAG_PULSE_WAVE_TILT_L,
+  AFLAG_PULSE_WAVE_TILT_R,
+} from '../../sim/skills/behaviors/pulse';
 import { AFLAG_TORNADO_IS_MINI } from '../../sim/skills/behaviors/tornado';
 import { PALETTE } from '../palette';
 import { getLoadedVfxImage } from '../spriteAssets';
@@ -908,17 +913,92 @@ function drawPulseWave(
   world: WorldReadonlyView,
   time: number,
 ): void {
+  const isFinale = (a.flags & AFLAG_PULSE_WAVE_FINALE) !== 0;
+
+  // Still queued behind prior slashes: invisible until launch or charge window starts
+  if (a.auxTimer > 0) {
+    if (!isFinale || a.tuneTime <= 0 || a.auxTimer > a.tuneTime) return;
+    // Charged Finale wind-up visual along the wall!
+    const W = world.layout.W;
+    const cy = world.layout.WALL_Y - 10;
+    const cx = W * 0.5;
+    const charge = clamp(1 - a.auxTimer / Math.max(0.01, a.tuneTime), 0, 1);
+    const ease = charge * charge;
+    const span = W * (0.28 + 0.72 * charge);
+    const pulse = 1 + Math.sin(time * 48) * 0.14;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    // Gathering wall-wide energy band
+    const bandGrad = ctx.createLinearGradient(cx - span * 0.5, cy, cx + span * 0.5, cy);
+    bandGrad.addColorStop(0, 'rgba(245, 158, 11, 0)');
+    bandGrad.addColorStop(0.25, `rgba(251, 191, 36, ${0.35 + 0.55 * ease})`);
+    bandGrad.addColorStop(0.5, `rgba(255, 255, 255, ${0.55 + 0.45 * ease})`);
+    bandGrad.addColorStop(0.75, `rgba(251, 191, 36, ${0.35 + 0.55 * ease})`);
+    bandGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.strokeStyle = bandGrad;
+    ctx.lineWidth = (6 + 18 * ease) * pulse;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - span * 0.5, cy + 4);
+    ctx.quadraticCurveTo(cx, cy - (10 + 26 * ease), cx + span * 0.5, cy + 4);
+    ctx.stroke();
+
+    // Central converging solar orb & imploding charge ring
+    const orbR = (14 + 34 * ease) * pulse;
+    const orbGrad = ctx.createRadialGradient(cx, cy - 10 * ease, 2, cx, cy - 10 * ease, orbR);
+    orbGrad.addColorStop(0, '#ffffff');
+    orbGrad.addColorStop(0.4, `rgba(254, 240, 138, ${0.7 + 0.3 * charge})`);
+    orbGrad.addColorStop(0.75, `rgba(245, 158, 11, ${0.4 + 0.4 * charge})`);
+    orbGrad.addColorStop(1, 'rgba(192, 132, 252, 0)');
+    ctx.fillStyle = orbGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 10 * ease, orbR, 0, TAU);
+    ctx.fill();
+
+    // Imploding focus ring shrinking down onto the core
+    const ringR = Math.max(8, (1 - charge) * 95 + 10);
+    ctx.strokeStyle = `rgba(254, 249, 195, ${0.35 + 0.65 * charge})`;
+    ctx.lineWidth = 2 + 2.5 * charge;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 10 * ease, ringR, Math.PI, TAU);
+    ctx.stroke();
+
+    // Inward-streaming pixel charge particles
+    for (let i = 0; i < 12; i++) {
+      const ang = Math.PI + ((i + 0.5) / 12) * Math.PI;
+      const dist = (1 - ((charge * 1.8 + i * 0.13) % 1)) * 120 + 12;
+      const px = Math.round(cx + Math.cos(ang) * dist * 1.6);
+      const py = Math.round(cy + Math.sin(ang) * dist * 0.75);
+      const sz = i % 2 === 0 ? 4 : 3;
+      ctx.fillStyle = i % 3 === 0 ? '#ffffff' : '#fde047';
+      ctx.globalAlpha = 0.45 + 0.55 * charge;
+      ctx.fillRect(px - 2, py - 2, sz, sz);
+    }
+
+    ctx.restore();
+    return;
+  }
+
   const W = world.layout.W;
   const halfH = Math.max(12, a.height * 0.5);
   const dirY = a.vy > 0 ? 1 : -1; // normally -1 (sweeping upward from wall to top!)
-  const archDepth = Math.min(34, halfH * 1.35) * dirY;
-  const trailLen = Math.max(46, a.height * 2.2) * -dirY;
+  const archDepth = Math.min(isFinale ? 48 : 30, halfH * (isFinale ? 1.45 : 1.25)) * dirY;
+  const trailLen = Math.max(isFinale ? 95 : 42, a.height * (isFinale ? 2.6 : 1.85)) * -dirY;
   const frameSeed = Math.floor(time * 24) + a.id * 31;
+  const tiltDir =
+    (a.flags & AFLAG_PULSE_WAVE_TILT_L) !== 0
+      ? -1
+      : (a.flags & AFLAG_PULSE_WAVE_TILT_R) !== 0
+        ? 1
+        : 0;
+  const tiltOffset = isFinale ? 0 : tiltDir * 24;
 
   const waveY = (x: number): number => {
     const nx = (x / Math.max(1, W)) * 2 - 1; // [-1, 1]
-    // Graceful forward-bowed shockwave arc peaking at center
-    return a.y + (1 - nx * nx) * archDepth;
+    // Graceful forward-bowed crescent blade arc (subtle sword-slash slant on rapid slashes)
+    return a.y + (1 - nx * nx) * archDepth + nx * tiltOffset;
   };
 
   ctx.save();
@@ -926,10 +1006,18 @@ function drawPulseWave(
 
   // 1. Sweeping luminous plasma wake behind the arched wave front
   const wakeGrad = ctx.createLinearGradient(0, a.y + archDepth, 0, a.y + trailLen);
-  wakeGrad.addColorStop(0, 'rgba(254, 240, 138, 0.72)');
-  wakeGrad.addColorStop(0.28, 'rgba(245, 158, 11, 0.48)');
-  wakeGrad.addColorStop(0.68, 'rgba(234, 88, 12, 0.16)');
-  wakeGrad.addColorStop(1, 'rgba(234, 88, 12, 0)');
+  if (isFinale) {
+    wakeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
+    wakeGrad.addColorStop(0.22, 'rgba(254, 240, 138, 0.72)');
+    wakeGrad.addColorStop(0.55, 'rgba(245, 158, 11, 0.42)');
+    wakeGrad.addColorStop(0.82, 'rgba(192, 132, 252, 0.18)');
+    wakeGrad.addColorStop(1, 'rgba(192, 132, 252, 0)');
+  } else {
+    wakeGrad.addColorStop(0, 'rgba(254, 249, 195, 0.68)');
+    wakeGrad.addColorStop(0.3, 'rgba(56, 189, 248, 0.42)');
+    wakeGrad.addColorStop(0.7, 'rgba(245, 158, 11, 0.14)');
+    wakeGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+  }
   ctx.fillStyle = wakeGrad;
   ctx.beginPath();
   ctx.moveTo(0, waveY(0));
@@ -944,7 +1032,7 @@ function drawPulseWave(
   ctx.closePath();
   ctx.fill();
 
-  // 2. Multi-layer glowing arched shockwave crest (amber -> solar gold -> razor white core)
+  // 2. Multi-layer glowing arched shockwave crest
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const strokeCrest = (offsetY: number, width: number, color: string): void => {
@@ -960,18 +1048,27 @@ function drawPulseWave(
     ctx.stroke();
   };
 
-  strokeCrest(0, halfH * 1.45, 'rgba(245, 158, 11, 0.42)');
-  strokeCrest(0, halfH * 0.82, '#f59e0b');
-  strokeCrest(0, halfH * 0.42, '#fde047');
-  strokeCrest(dirY * 1.5, Math.max(3, halfH * 0.2), '#ffffff');
+  if (isFinale) {
+    // Charged Finale: violet-gold outer aura -> blazing amber -> solar yellow -> blinding white core
+    strokeCrest(0, halfH * 1.7, 'rgba(192, 132, 252, 0.34)');
+    strokeCrest(0, halfH * 1.25, 'rgba(245, 158, 11, 0.62)');
+    strokeCrest(0, halfH * 0.72, '#fde047');
+    strokeCrest(dirY * 2, Math.max(5, halfH * 0.36), '#ffffff');
+  } else {
+    // Rapid Crescent Sword Slash: razor cyan-gold plasma edge
+    strokeCrest(0, halfH * 1.25, 'rgba(56, 189, 248, 0.38)');
+    strokeCrest(0, halfH * 0.72, '#fbbf24');
+    strokeCrest(0, halfH * 0.36, '#fef08a');
+    strokeCrest(dirY * 1.5, Math.max(3, halfH * 0.18), '#ffffff');
+  }
 
   // 3. Live crackling horizontal electric plasma arc racing along the wave front
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = isFinale ? 3 : 1.8;
   ctx.beginPath();
   for (let i = 0; i <= 24; i++) {
     const px = (i / 24) * W;
-    const jitter = Math.sin(i * 43.7 + frameSeed * 19.3) * (halfH * 0.45);
+    const jitter = Math.sin(i * 43.7 + frameSeed * 19.3) * (halfH * (isFinale ? 0.5 : 0.38));
     const py = waveY(px) + jitter;
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
@@ -979,28 +1076,31 @@ function drawPulseWave(
   ctx.stroke();
 
   // 4. Pixel energy shards & supersonic wake sparks streaming behind the wave
-  for (let k = 0; k < 14; k++) {
-    const frac = (k + 0.5) / 14;
+  const sparkCount = isFinale ? 22 : 12;
+  for (let k = 0; k < sparkCount; k++) {
+    const frac = (k + 0.5) / sparkCount;
     const px = Math.round(frac * W + Math.sin(time * 14 + k * 2.1) * 8);
-    const lag = ((time * 3.8 + k * 0.19 + a.id * 0.11) % 1 + 1) % 1;
-    const py = Math.round(waveY(px) + trailLen * (0.12 + lag * 0.82));
-    const sz = k % 3 === 0 ? 5 : 3;
-    ctx.globalAlpha = (1 - lag) * 0.92;
-    ctx.fillStyle = k % 2 === 0 ? '#ffffff' : '#fde047';
+    const lag = ((time * (isFinale ? 4.4 : 3.8) + k * 0.19 + a.id * 0.11) % 1 + 1) % 1;
+    const py = Math.round(waveY(px) + trailLen * (0.1 + lag * 0.85));
+    const sz = isFinale ? (k % 3 === 0 ? 6 : 4) : k % 3 === 0 ? 4 : 3;
+    ctx.globalAlpha = (1 - lag) * 0.94;
+    ctx.fillStyle =
+      k % 3 === 0 ? '#ffffff' : isFinale ? (k % 2 === 0 ? '#fde047' : '#e879f9') : '#bae6fd';
     ctx.fillRect(px - Math.round(sz * 0.5), py - Math.round(sz * 0.5), sz, sz * 2);
   }
 
   // 5. Wall-edge plasma friction flares at left & right battlefield borders
   ctx.globalAlpha = 0.95;
+  const flareR = isFinale ? 38 : 22;
   for (const edgeX of [4, W - 4]) {
     const ey = waveY(edgeX);
-    const g = ctx.createRadialGradient(edgeX, ey, 2, edgeX, ey, 26);
+    const g = ctx.createRadialGradient(edgeX, ey, 2, edgeX, ey, flareR);
     g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.42, 'rgba(253, 224, 71, 0.85)');
+    g.addColorStop(0.42, isFinale ? 'rgba(253, 224, 71, 0.92)' : 'rgba(125, 211, 252, 0.82)');
     g.addColorStop(1, 'rgba(245, 158, 11, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(edgeX, ey, 26, 0, TAU);
+    ctx.arc(edgeX, ey, flareR, 0, TAU);
     ctx.fill();
   }
 

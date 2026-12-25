@@ -112,8 +112,21 @@ export const PULSE_SKILL: SkillDef = {
       excludes: ['sweeping'],
       effects: [],
       flags: ['pulse.evoWave'],
-      params: { waveHeight: 60, waveSpeed: 900, waveKb: 40 },
-      descTpl: '进化：化为从城墙向上推进的全宽光波（速度 {waveSpeed}），造成半数跳次伤害并击退 {waveKb}',
+      params: {
+        slashCount: 3,
+        slashGap: 0.24,
+        slashSpeed: 680,
+        slashHeight: 38,
+        slashRatio: 0.22,
+        slashKb: 22,
+        chargeSec: 0.55,
+        finaleSpeed: 420,
+        finaleHeight: 72,
+        finaleRatio: 0.65,
+        finaleKb: 68,
+      },
+      descTpl:
+        '进化：连续斩出 {slashCount} 道全宽剑气光波（每道击退 {slashKb}），随后蓄力释放超重终结光波（重击退 {finaleKb}），总伤超越常规形态且完整继承扫射/闪射/宽幅',
     },
     {
       id: 'sweeping',
