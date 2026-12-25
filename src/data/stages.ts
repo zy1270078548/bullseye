@@ -258,7 +258,7 @@ export const STAGE_6: StageDef = {
   dmgMul: 1.65,
   budgetMul: 1.34,
   bossId: 'earth_lord',
-  bossHpMul: 0.26,
+  bossHpMul: 0.22,
   modifiers: ['iron_wall'],
   unlockNote: '通关解锁：宝石槽 3 · 第2章',
   monsterPool: [
