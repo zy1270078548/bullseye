@@ -465,8 +465,9 @@ export class AudioManager {
     if (!this.masterGain || !this.sfxGain || !this.musicGain || !this.ctx) return;
     const t = this.ctx.currentTime;
     this.masterGain.gain.setValueAtTime(this.muted || this.bgSuspended ? 0 : 1, t);
-    // Punchy mobile loudness: SFX sits cleanly above BGM
-    this.sfxGain.gain.setValueAtTime(this.sfxVolume * 1.4, t);
+    // Reserve mix headroom after the SFX compressor. At 80/40 the signature
+    // attacks sit about 4 dB above the score without clipping the stereo sum.
+    this.sfxGain.gain.setValueAtTime(this.sfxVolume * 0.59, t);
     this.musicGain.gain.setValueAtTime(this.musicVolume * 1.3, t);
   }
 

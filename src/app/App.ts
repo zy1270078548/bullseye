@@ -33,6 +33,7 @@ import { QualityGovernor } from './perfMonitor';
 import type { GameSettings } from './settingsStore';
 
 type AppScene = 'menu' | 'battle' | 'result';
+const AUDIO_GESTURES = ['pointerdown', 'pointerup', 'keydown', 'click'] as const;
 
 /**
  * Top-level scene state machine: Home(Swipe Stage Select) -> Battle -> Result (+ Codex, Settings, ConfirmModal).
@@ -103,12 +104,10 @@ export class App {
 
     this.menuScreen = new MenuScreen(uiRoot, {
       onResumeRun: () => {
-        this.audio.unlock();
         this.audio.play('select');
         this.resumeFromSnapshot();
       },
       onStartStage: (stageId, ascension) => {
-        this.audio.unlock();
         this.audio.play('select');
         this.currentStageId = stageId;
         this.currentAscension = stageId === 0 ? 0 : ascension;
@@ -119,35 +118,29 @@ export class App {
         this.currentAscension = stageId === 0 ? 0 : ascension;
       },
       onOpenSpellbook: () => {
-        this.audio.unlock();
         this.audio.play('select');
         this.menuScreen.hide();
         this.spellbookScreen.show();
       },
       onOpenTalents: () => {
-        this.audio.unlock();
         this.audio.play('select');
         this.menuScreen.hide();
         this.talentsScreen.show();
       },
       onOpenGems: () => {
-        this.audio.unlock();
         this.audio.play('select');
         this.menuScreen.hide();
         this.gemsScreen.show();
       },
       onOpenCodex: () => {
-        this.audio.unlock();
         this.audio.play('select');
         this.codexScreen.show(null);
       },
       onOpenAchievements: () => {
-        this.audio.unlock();
         this.audio.play('select');
         this.achievementsOverlay.show();
       },
       onOpenSettings: () => {
-        this.audio.unlock();
         this.audio.play('select');
         this.settingsOverlay.show(this.save.current.settings);
       },
@@ -338,34 +331,19 @@ export class App {
 
     this.debugPanel = isDebugEnabled() ? this.createDebugPanel() : null;
 
-    this.input = new InputManager(canvas, this.viewport, {
-      onFirstGesture: () => {
-        this.audio.unlock();
-        if (this.scene === 'menu' && this.bgm.currentMode === 'stopped') {
-          this.bgm.start('menu');
-        }
-      },
-    });
+    this.input = new InputManager(canvas, this.viewport);
+    // Capture both canvas and UI interactions. A touch may only unlock audio on pointerup.
+    for (const event of AUDIO_GESTURES) window.addEventListener(event, this.unlockAudio, true);
 
-    // Also unlock audio & kick off menu BGM on the very first DOM button tap (since #ui overlays canvas)
-    const onFirstDomGesture = (): void => {
-      this.audio.unlock();
-      if (this.scene === 'menu' && this.bgm.currentMode === 'stopped') {
-        this.bgm.start('menu');
-      }
-      uiRoot.removeEventListener('pointerdown', onFirstDomGesture, true);
+    const background = (): void => {
+      this.bgm.pause();
+      this.audio.suspendForBackground();
+      this.saveCurrentRunSnapshot();
+      if (this.scene === 'battle') this.pauseBattle();
     };
-    uiRoot.addEventListener('pointerdown', onFirstDomGesture, true);
-
     this.lifecycle = new LifecycleManager({
-      onBackground: () => {
-        this.bgm.pause();
-        this.audio.suspendForBackground();
-        this.saveCurrentRunSnapshot();
-        if (this.scene === 'battle' && this.battle && this.battle.world.state === 'playing') {
-          this.pauseBattle();
-        }
-      },
+      onBackground: background,
+      onPageHide: background,
       onForeground: () => {
         this.lastMs = performance.now();
         this.renderer.invalidateCaches();
@@ -375,17 +353,17 @@ export class App {
           this.bgm.resume();
         }
       },
-      onPageHide: () => {
-        this.bgm.pause();
-        this.audio.suspendForBackground();
-        this.saveCurrentRunSnapshot();
-      },
     });
 
     // Apply persisted settings before entering Menu
     this.applySettings(this.save.current.settings);
     this.enterMenu();
   }
+
+  private readonly unlockAudio = (): void => {
+    if (this.audio.isUnlocked) return;
+    if (this.audio.unlock() && !this.bgm.isPaused) this.bgm.resume();
+  };
 
   private createDebugPanel(): DebugPanel {
     const panel = new DebugPanel(this.uiRoot);
@@ -516,9 +494,7 @@ export class App {
       this.currentAscension = 0;
     }
     this.menuScreen.show(this.currentStageId, this.save, this.currentAscension);
-    if (this.audio.isUnlocked) {
-      this.bgm.start('menu');
-    }
+    this.bgm.start('menu');
     void this.lifecycle.setWakeLock(false);
   }
 
@@ -624,10 +600,7 @@ export class App {
             body: '滚木 / 火球 / 榴弹打不到飞行怪，记得搭配飞弹、冰锥、雷击或激光！',
           });
         }
-        // Return BGM to normal tempo on non-boss endless waves
-        if (world.stage.endless && ev.wave % 10 !== 0) {
-          this.bgm.setMode('normal');
-        }
+        this.bgm.setMode(ev.isBoss ? 'boss' : 'normal');
       }),
       world.events.on('cast', (ev) => {
         this.audio.play(mapCastSfx(ev.skillId));
@@ -892,7 +865,6 @@ export class App {
 
   private teardownBattle(): void {
     this.runSnapshotPending = false;
-    this.bgm.stop();
     if (this.resultDelayTimer !== null) {
       window.clearTimeout(this.resultDelayTimer);
       this.resultDelayTimer = null;
@@ -913,6 +885,8 @@ export class App {
       this.rafId = 0;
     }
     this.teardownBattle();
+    this.bgm.stop();
+    for (const event of AUDIO_GESTURES) window.removeEventListener(event, this.unlockAudio, true);
     this.menuScreen.dispose();
     this.input.dispose();
     this.lifecycle.dispose();

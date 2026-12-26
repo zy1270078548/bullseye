@@ -3,6 +3,15 @@ import type { AudioManager } from './audio';
 export type BgmMode = 'stopped' | 'menu' | 'normal' | 'boss';
 export type ActiveBgmMode = Exclude<BgmMode, 'stopped'>;
 
+// afconvert writes 2112 priming + 960 remainder frames at 48 kHz. Decoders that
+// honor the edit list already return the exact musical period, even after resampling.
+function getBgmLoopRange(mode: ActiveBgmMode, buffer: AudioBuffer) {
+  const period = mode === 'normal' ? 96 : 48;
+  const priming = 2112 / 48000;
+  const start = buffer.duration >= period + priming ? priming : 0;
+  return { start, end: start + period };
+}
+
 export const BGM_STEPS_PER_LOOP = 64; // 8 bars * 8 eighth-notes per bar
 
 export interface BgmStepNotes {
@@ -211,25 +220,31 @@ export function getBgmStepNotes(mode: ActiveBgmMode, rawStep: number): BgmStepNo
   };
 }
 
-/**
- * 5-Track 16-bit Dark Pixel Chiptune BGM Player with built-in atmospheric delay echo
- * and seamless optional custom MP3/OGG track hook (`setCustomTrackUrl`).
- */
+interface BgmVoice {
+  mode: ActiveBgmMode;
+  url: string;
+  gain: GainNode;
+  source: AudioBufferSourceNode | null;
+  origin: number;
+}
+
+const CROSSFADE_SEC = 1;
+
+/** A scene can change while its music is decoding. Keep the last voice until the new one is ready. */
 export class BgmPlayer {
   private mode: BgmMode = 'stopped';
   private paused = false;
+  private position = 0;
+  private active: BgmVoice | null = null;
+  private fading: BgmVoice | null = null;
+  private readonly customTrackUrls = new Map<ActiveBgmMode, string>();
+  private readonly pending = new Map<ActiveBgmMode, string>();
+  // Hold just one decoded track for pause/resume. The outgoing source owns its buffer during a fade.
+  private decoded: { url: string; buffer: AudioBuffer | null } | null = null;
+
   private stepIndex = 0;
   private nextNoteTime = 0;
   private timerId: number | null = null;
-
-  // Lightweight shared delay echo send attached lazily once per AudioContext
-  private echoCtxRef: AudioContext | null = null;
-  private echoSend: GainNode | null = null;
-
-  // Optional custom MP3/OGG track URLs (drop-in upgrade path if user adds custom audio files later)
-  private readonly customTrackUrls = new Map<ActiveBgmMode, string>();
-  private readonly customBuffers = new Map<ActiveBgmMode, AudioBuffer>();
-  private customSource: AudioBufferSourceNode | null = null;
 
   constructor(private readonly audio: AudioManager) {}
 
@@ -241,122 +256,145 @@ export class BgmPlayer {
     return this.paused;
   }
 
-  /** Registers an optional external MP3/OGG URL for a given BGM mode (with automatic synth fallback). */
   setCustomTrackUrl(mode: ActiveBgmMode, url: string): void {
     this.customTrackUrls.set(mode, url);
+    if (this.mode === mode) {
+      this.position = 0;
+      if (!this.paused) void this.play(mode);
+    }
   }
 
   start(mode: ActiveBgmMode): void {
-    const modeChanged = this.mode !== mode;
-    this.mode = mode;
     this.paused = false;
-
-    if (modeChanged) {
-      this.stopCustomSource();
-      this.stepIndex = 0;
-      const bus = this.audio.getMusicBus();
-      if (bus) {
-        this.nextNoteTime = bus.ctx.currentTime + 0.05;
-      }
-      this.tryStartCustomTrack(mode);
-    }
-
-    this.ensureTimer();
+    this.setMode(mode);
   }
 
   setMode(mode: ActiveBgmMode): void {
-    if (this.mode === 'stopped') {
-      this.start(mode);
-      return;
+    if (mode !== this.mode) {
+      this.position = 0;
+      this.mode = mode;
     }
-    if (this.mode === mode) return;
-    this.stopCustomSource();
-    this.mode = mode;
-    this.stepIndex = 0;
-    const bus = this.audio.getMusicBus();
-    if (bus) {
-      this.nextNoteTime = Math.max(this.nextNoteTime, bus.ctx.currentTime + 0.04);
-    }
-    this.tryStartCustomTrack(mode);
+    if (!this.paused) void this.play(mode);
   }
 
   pause(): void {
+    if (this.paused || this.mode === 'stopped') return;
     this.paused = true;
-    this.clearTimer();
-    this.stopCustomSource();
+    const voice = this.active;
+    if (voice?.source && voice.mode === this.mode) {
+      const elapsed = this.audio.getMusicBus()!.ctx.currentTime - voice.origin;
+      this.position = elapsed % (voice.source.loopEnd - voice.source.loopStart);
+    }
+    this.silence();
   }
 
   resume(): void {
-    if (this.mode === 'stopped') return;
-    this.paused = false;
-    const bus = this.audio.getMusicBus();
-    if (bus) {
-      this.nextNoteTime = bus.ctx.currentTime + 0.05;
-    }
-    this.tryStartCustomTrack(this.mode);
-    this.ensureTimer();
+    if (this.mode !== 'stopped') this.start(this.mode);
   }
 
   stop(): void {
     this.mode = 'stopped';
     this.paused = false;
+    this.position = 0;
     this.stepIndex = 0;
+    this.decoded = null;
+    this.silence();
+  }
+
+  private silence(): void {
     this.clearTimer();
-    this.stopCustomSource();
+    if (this.active) this.fadeOut(this.active);
+    if (this.fading) this.fadeOut(this.fading);
+    this.active = this.fading = null;
   }
 
-  private stopCustomSource(): void {
-    if (this.customSource) {
-      try {
-        this.customSource.stop();
-        this.customSource.disconnect();
-      } catch {
-        // Ignore already-stopped source
-      }
-      this.customSource = null;
+  // Short releases on pause or interruption avoid cutting a sustained note mid-cycle.
+  private fadeOut(voice: BgmVoice, duration = 0.015): void {
+    const now = this.audio.getMusicBus()!.ctx.currentTime;
+    const gain = voice.gain.gain;
+    const level = gain.value;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(level, now);
+    if (duration === CROSSFADE_SEC) {
+      gain.linearRampToValueAtTime(level * Math.SQRT1_2, now + duration / 2);
+    }
+    gain.linearRampToValueAtTime(0, now + duration);
+    if (voice.source) {
+      voice.source.onended = () => {
+        voice.gain.disconnect();
+        if (this.fading === voice) this.fading = null;
+      };
+      voice.source.stop(now + duration);
     }
   }
 
-  private tryStartCustomTrack(mode: ActiveBgmMode): void {
-    const url = this.customTrackUrls.get(mode);
-    if (!url) return;
+  private async play(mode: ActiveBgmMode): Promise<void> {
     const bus = this.audio.getMusicBus();
-    if (!bus) return;
+    if (!bus) return; // The first user gesture will retry after AudioManager.unlock().
+    const { ctx } = bus;
+    const custom = this.customTrackUrls.get(mode);
+    const url = custom ?? import.meta.env.BASE_URL + 'bgm/' + mode + '.m4a';
+    if (this.active?.mode === mode && this.active.url === url) return;
+    if (this.pending.get(mode) === url) return;
 
-    const cached = this.customBuffers.get(mode);
-    if (cached) {
-      this.playCustomBuffer(bus.ctx, bus.gain, cached);
-      return;
-    }
-    if (typeof fetch === 'undefined') return;
-    void fetch(url)
-      .then((res) => (res.ok ? res.arrayBuffer() : null))
-      .then((ab) => (ab ? bus.ctx.decodeAudioData(ab) : null))
-      .then((decoded) => {
-        if (!decoded) return;
-        this.customBuffers.set(mode, decoded);
-        if (this.mode === mode && !this.paused) {
-          this.playCustomBuffer(bus.ctx, bus.gain, decoded);
+    if (this.decoded?.url !== url) {
+      this.pending.set(mode, url);
+      let buffer: AudioBuffer | null = null;
+      try {
+        const response = await fetch(url);
+        if (response.ok) {
+          const bytes = await response.arrayBuffer();
+          if (this.mode === mode) buffer = await ctx.decodeAudioData(bytes);
         }
-      })
-      .catch(() => {
-        // Stay seamlessly on 16-bit procedural chiptune synth fallback
-      });
+      } catch {
+        // An unavailable file or unsupported codec selects the existing synth for this scene.
+      }
+      if (this.pending.get(mode) !== url) return;
+      this.pending.delete(mode);
+      if (this.mode !== mode) return;
+      this.decoded = { url, buffer };
+      this.stepIndex = 0;
+      if (this.paused) return;
+    }
+
+    const { buffer } = this.decoded;
+    const now = ctx.currentTime;
+    const old = this.active;
+    const fadeEnd = now + (old ? CROSSFADE_SEC : 0.18);
+    const gain = ctx.createGain();
+    gain.connect(bus.gain);
+    gain.gain.setValueAtTime(0, now);
+    // Both tracks reach -3 dB halfway through the transition.
+    if (old) gain.gain.linearRampToValueAtTime(Math.SQRT1_2, now + CROSSFADE_SEC / 2);
+    gain.gain.linearRampToValueAtTime(1, fadeEnd);
+    const source = buffer ? ctx.createBufferSource() : null;
+    if (source && buffer) {
+      const range = custom ? { start: 0, end: buffer.duration } : getBgmLoopRange(mode, buffer);
+      source.buffer = buffer;
+      source.loop = true;
+      source.loopStart = range.start;
+      source.loopEnd = range.end;
+      source.connect(gain);
+      source.start(now, range.start + this.position);
+    }
+
+    this.clearTimer();
+    if (old) {
+      // A quick third scene change must not leave two fading loops.
+      if (this.fading) this.fadeOut(this.fading);
+      this.fading = old;
+      this.fadeOut(old, CROSSFADE_SEC);
+    }
+    this.active = { mode, url, gain, source, origin: now - this.position };
+    if (!source && typeof window !== 'undefined') {
+      const echo = this.createEchoBus(ctx, gain);
+      this.nextNoteTime = now + 0.04;
+      this.tick(gain, echo);
+      this.timerId = window.setInterval(() => this.tick(gain, echo), 60);
+    }
   }
 
-  private playCustomBuffer(ctx: AudioContext, dest: GainNode, buffer: AudioBuffer): void {
-    this.stopCustomSource();
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.loop = true;
-    src.connect(dest);
-    src.start();
-    this.customSource = src;
-  }
-
-  private ensureEchoBus(ctx: AudioContext, dest: GainNode): GainNode {
-    if (this.echoCtxRef === ctx && this.echoSend) return this.echoSend;
-    this.echoCtxRef = ctx;
+  private createEchoBus(ctx: AudioContext, dest: GainNode): GainNode {
     const send = ctx.createGain();
     send.gain.setValueAtTime(0.32, ctx.currentTime);
 
@@ -376,13 +414,7 @@ export class BgmPlayer {
     tone.connect(fb);
     fb.connect(delay);
 
-    this.echoSend = send;
     return send;
-  }
-
-  private ensureTimer(): void {
-    if (this.timerId !== null || typeof window === 'undefined') return;
-    this.timerId = window.setInterval(() => this.tick(), 60);
   }
 
   private clearTimer(): void {
@@ -392,10 +424,8 @@ export class BgmPlayer {
     }
   }
 
-  private tick(): void {
-    if (this.mode === 'stopped' || this.paused) return;
-    if (this.customSource) return; // External MP3 loop is actively playing
-    if (!this.audio.isMusicAudible) return;
+  private tick(gain: GainNode, echo: GainNode): void {
+    if (!this.active || !this.audio.isMusicAudible) return;
     const bus = this.audio.getMusicBus();
     if (!bus || bus.ctx.state !== 'running') return;
 
@@ -404,13 +434,12 @@ export class BgmPlayer {
       this.nextNoteTime = now + 0.04;
     }
 
-    const stepDur = getBgmStepDurationSec(this.mode);
+    const stepDur = getBgmStepDurationSec(this.active.mode);
     const lookahead = 0.22;
-    const echo = this.ensureEchoBus(bus.ctx, bus.gain);
 
     while (this.nextNoteTime < now + lookahead) {
-      const notes = getBgmStepNotes(this.mode, this.stepIndex);
-      this.scheduleStep(bus.ctx, bus.gain, echo, bus.noiseBuffer, this.nextNoteTime, stepDur, notes);
+      const notes = getBgmStepNotes(this.active.mode, this.stepIndex);
+      this.scheduleStep(bus.ctx, gain, echo, bus.noiseBuffer, this.nextNoteTime, stepDur, notes);
       this.nextNoteTime += stepDur;
       this.stepIndex = (this.stepIndex + 1) % BGM_STEPS_PER_LOOP;
     }
@@ -425,8 +454,8 @@ export class BgmPlayer {
     stepDur: number,
     notes: BgmStepNotes,
   ): void {
-    const isBoss = this.mode === 'boss';
-    const isMenu = this.mode === 'menu';
+    const isBoss = this.active?.mode === 'boss';
+    const isMenu = this.active?.mode === 'menu';
 
     // 1. Warm Analog Pad / Gothic Pipe Organ Chord on bar downbeats
     if (notes.padHz.length > 0) {
