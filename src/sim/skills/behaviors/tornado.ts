@@ -10,6 +10,7 @@ import { handleFlameTornadoTick } from '../../systems/fusionSystem';
 import { applyHardCC, applyPull } from '../../systems/statusSystem';
 import { findDensestPoint, isTargetable, isWallRedlineThreat, threatWeight } from '../targeting';
 
+export const AFLAG_TORNADO_ANCHOR = 1 << 21;
 export const AFLAG_TORNADO_CONVERGE = 1 << 8;
 export const AFLAG_TORNADO_ASSAULT = 1 << 9;
 export const AFLAG_TORNADO_LIGHTNING = 1 << 10;
@@ -59,6 +60,10 @@ export function spawnTornadoAt(
   if (inst.flags.has('tornado.assault')) flags |= AFLAG_TORNADO_ASSAULT;
   if (inst.flags.has('tornado.lightning')) flags |= AFLAG_TORNADO_LIGHTNING;
   if (inst.flags.has('tornado.evoSuper') && !isMini) flags |= AFLAG_TORNADO_EVO_SUPER;
+  if (inst.flags.has('tornado.evoAnchor')) {
+    flags |= AFLAG_TORNADO_ANCHOR;
+    a.pullForce *= s.moveSpeed / inst.def.base.moveSpeed!;
+  }
   if (isMini) flags |= AFLAG_TORNADO_IS_MINI;
   if (channelOwned) flags |= AFLAG_TORNADO_CHANNEL_OWNED;
   a.flags = flags;
@@ -240,43 +245,45 @@ function pickNextRoamWaypoint(
 }
 
 export function updateTornadoArea(world: World, a: Area, dt: number): void {
-  // Active roaming speed: noticeably brisker than old static climb so it sweeps across multiple packs
-  const roamSpeed = Math.max(60, (a.width || 45) * 1.65);
-  const minX = world.layout.FIELD_LEFT + 36;
-  const maxX = world.layout.FIELD_RIGHT - 36;
-  const minY = world.layout.SPAWN_Y + 76; // never camp directly on top of the spawn border
-  const maxY = world.layout.WALL_Y - 16;
+  if ((a.flags & AFLAG_TORNADO_ANCHOR) === 0) {
+    // Active roaming speed: noticeably brisker than old static climb so it sweeps across multiple packs
+    const roamSpeed = Math.max(60, (a.width || 45) * 1.65);
+    const minX = world.layout.FIELD_LEFT + 36;
+    const maxX = world.layout.FIELD_RIGHT - 36;
+    const minY = world.layout.SPAWN_Y + 76; // never camp directly on top of the spawn border
+    const maxY = world.layout.WALL_Y - 16;
 
-  // Live-track current roam target while heading toward it, then immediately hop to a NEW pack on arrival!
-  if (a.targetId > 0) {
-    const live = world.getMonsterById(a.targetId);
-    if (!live || !isTargetable(world, live, false)) {
-      a.tuneTime = 0; // target died -> pivot right away to next roaming pack
+    // Live-track current roam target while heading toward it, then immediately hop to a NEW pack on arrival!
+    if (a.targetId > 0) {
+      const live = world.getMonsterById(a.targetId);
+      if (!live || !isTargetable(world, live, false)) {
+        a.tuneTime = 0; // target died -> pivot right away to next roaming pack
+      }
     }
+
+    const distToWaypoint = Math.hypot(a.sweepStartX - a.x, a.sweepEndX - a.y);
+    a.tuneTime -= dt;
+    if (a.tuneTime <= 0 || distToWaypoint <= Math.max(22, a.r * 0.55)) {
+      pickNextRoamWaypoint(world, a, minX, maxX, minY, maxY);
+    }
+
+    // Smooth curved vortex steering at full continuous roaming speed (NEVER stalls on one enemy!)
+    const dx = a.sweepStartX - a.x;
+    const dy = a.sweepEndX - a.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const sway = Math.sin(a.age * 4.4 + a.id * 1.7) * (roamSpeed * 0.24);
+    const desVx = ux * roamSpeed - uy * sway;
+    const desVy = uy * roamSpeed + ux * sway;
+
+    const steer = Math.min(1, dt * 6.5);
+    a.vx += (desVx - a.vx) * steer;
+    a.vy += (desVy - a.vy) * steer;
+
+    a.x = clamp(a.x + a.vx * dt, minX, maxX);
+    a.y = clamp(a.y + a.vy * dt, minY, maxY);
   }
-
-  const distToWaypoint = Math.hypot(a.sweepStartX - a.x, a.sweepEndX - a.y);
-  a.tuneTime -= dt;
-  if (a.tuneTime <= 0 || distToWaypoint <= Math.max(22, a.r * 0.55)) {
-    pickNextRoamWaypoint(world, a, minX, maxX, minY, maxY);
-  }
-
-  // Smooth curved vortex steering at full continuous roaming speed (NEVER stalls on one enemy!)
-  const dx = a.sweepStartX - a.x;
-  const dy = a.sweepEndX - a.y;
-  const dist = Math.hypot(dx, dy) || 1;
-  const ux = dx / dist;
-  const uy = dy / dist;
-  const sway = Math.sin(a.age * 4.4 + a.id * 1.7) * (roamSpeed * 0.24);
-  const desVx = ux * roamSpeed - uy * sway;
-  const desVy = uy * roamSpeed + ux * sway;
-
-  const steer = Math.min(1, dt * 6.5);
-  a.vx += (desVx - a.vx) * steer;
-  a.vy += (desVy - a.vy) * steer;
-
-  a.x = clamp(a.x + a.vx * dt, minX, maxX);
-  a.y = clamp(a.y + a.vy * dt, minY, maxY);
 
   // Pull ground monsters inside pullRadius toward center (Boss always immune; Elites pulled only with assault)
   const affectsElites = (a.flags & AFLAG_TORNADO_ASSAULT) !== 0;

@@ -7,7 +7,11 @@ import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { applyBurn } from '../../systems/statusSystem';
 import { findDensestPoint } from '../targeting';
-import { PFLAG_FIREBALL_PIERCE_EXPLODE, PFLAG_FIREBALL_SPARKS } from './missile';
+import {
+  PFLAG_FIREBALL_BLAZE,
+  PFLAG_FIREBALL_PIERCE_EXPLODE,
+  PFLAG_FIREBALL_SPARKS,
+} from './missile';
 
 const FIREBALL_RADIUS = 12;
 
@@ -62,6 +66,7 @@ export function castFireball(world: World, inst: SkillInstance): boolean {
 
   let flags = 0;
   if (inst.flags.has('fireball.sparks')) flags |= PFLAG_FIREBALL_SPARKS;
+  if (inst.flags.has('fireball.evoBlaze')) flags |= PFLAG_FIREBALL_BLAZE;
   if (pierceExplode) flags |= PFLAG_FIREBALL_PIERCE_EXPLODE;
   p.flags = flags;
 

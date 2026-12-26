@@ -1,6 +1,7 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { clamp } from '../../../core/math';
 import { SKILL_RANGES } from '../../../data/skillRanges';
+import { BALL_EVO_WEB } from '../../../data/skills/ball';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
@@ -9,6 +10,7 @@ import { applyDamage } from '../../systems/damageSystem';
 import { applyHardCC, applyPull } from '../../systems/statusSystem';
 import { findDensestPoint, isTargetable, threatWeight } from '../targeting';
 
+export const AFLAG_BALL_WEB = 1 << 20;
 export const AFLAG_BALL_PULL = 1 << 13;
 export const AFLAG_BALL_HIGH_VOLT = 1 << 14;
 export const AFLAG_BALL_SPLIT = 1 << 15;
@@ -65,6 +67,7 @@ export function spawnBallLightningAt(
   if (inst.flags.has('ball.split')) flags |= AFLAG_BALL_SPLIT;
   if (inst.flags.has('ball.strike')) flags |= AFLAG_BALL_STRIKE;
   if (inst.flags.has('ball.evoSingularity')) flags |= AFLAG_BALL_EVO_SINGULARITY;
+  if (inst.flags.has('ball.evoWeb')) flags |= AFLAG_BALL_WEB;
   if (isSplitChild) {
     flags |= AFLAG_BALL_IS_SPLIT | AFLAG_BALL_HAS_SPLIT;
   }
@@ -270,6 +273,28 @@ export function updateBallLightningArea(world: World, a: Area, dt: number): void
   a.y = clamp(a.y, minY, maxY);
   if (bounced) {
     a.auxTimer = 0.18;
+    if ((a.flags & AFLAG_BALL_WEB) !== 0) {
+      // Remember the last bounce on this ball, including each independently moving child.
+      if (a.sweepStartX > 0 && world.areas.length < SIM_LIMITS.maxAreas) {
+        const web = world.acquireArea();
+        web.kind = 'lightning_web';
+        web.skillId = 'ball';
+        web.element = 'lightning';
+        web.x = a.sweepStartX;
+        web.y = a.sweepEndX;
+        web.segments.push({ x1: web.x, y1: web.y, x2: a.x, y2: a.y, revealAt: 0 });
+        web.width = 34;
+        web.duration = BALL_EVO_WEB.webDur;
+        web.tickInterval = 0.5;
+        web.coef = BALL_EVO_WEB.coef;
+        web.skillAmp = a.skillAmp;
+        web.paralyzeDur = a.paralyzeDur;
+        web.depth = a.depth + 1;
+        web.canHitAir = true;
+      }
+      a.sweepStartX = a.x;
+      a.sweepEndX = a.y;
+    }
     // Smart DVD ricochet: aim the new straight-line rebound toward the highest-priority live monster
     // so the orb cuts straight back through waves instead of bouncing in empty upper space!
     const spd = Math.hypot(a.vx, a.vy);

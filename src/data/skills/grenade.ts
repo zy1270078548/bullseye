@@ -1,5 +1,9 @@
 import type { SkillDef } from '../../sim/types';
 
+export const GRENADE_EVO_FUSE = { delay: 0.85 } as const;
+
+export const GRENADE_EVO_MINE = { mineDur: 5, triggerRatio: 0.58 } as const;
+
 export const GRENADE_SKILL: SkillDef = {
   id: 'grenade',
   name: '榴弹',
@@ -101,6 +105,38 @@ export const GRENADE_SKILL: SkillDef = {
         { stat: 'cd', op: 'mul', value: 1.8 },
       ],
       descTpl: '伤害 +{dmgPct}%，爆炸半径 ×{explodeRadiusMul}，冷却 ×{cdMul}',
+    },
+    {
+      id: 'evo_fuse',
+      name: '深袭重弹',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['range', 'bounce'] },
+      excludes: ['evo_mine'],
+      effects: [
+        { stat: 'explodeRadius', op: 'mul', value: 1.35 },
+        { stat: 'coef', op: 'mul', value: 1.6 },
+      ],
+      flags: ['grenade.evoFuse'],
+      params: GRENADE_EVO_FUSE,
+      descTpl: '优先投向后排，落地 {delay} 秒后爆炸，范围 ×{explodeRadiusMul}，伤害 ×{coefMul}。',
+    },
+    {
+      id: 'evo_mine',
+      name: '守城地雷',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['range', 'bounce'] },
+      excludes: ['evo_fuse'],
+      effects: [
+        { stat: 'coef', op: 'mul', value: 2 },
+        { stat: 'stun', op: 'add', value: 1 },
+      ],
+      flags: ['grenade.evoMine'],
+      params: GRENADE_EVO_MINE,
+      descTpl: '在城墙前布雷，敌人接近或 {mineDur} 秒后引爆，伤害 ×{coefMul}，额外眩晕 {stun} 秒。',
     },
   ],
   recommended: ['multicast', 'range', 'bounce', 'cdr', 'stun', 'doom', 'amp'],

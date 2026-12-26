@@ -1,11 +1,13 @@
+import { dist2 } from '../../core/math';
 import { WAVE_BALANCE } from '../../data/balance';
 import { getBossDef } from '../../data/bosses';
 import { getMonsterDef } from '../../data/monsters';
 import type { BossTimelineAction, DamageEvent, DamageResult, Monster } from '../types';
 import type { World } from '../World';
 import { applyDamage } from './damageSystem';
+import { spawnEnemyProjectile } from './wallSystem';
 import { spawnMonster } from './spawnSystem';
-import { isHardCCed } from './statusSystem';
+import { applyVuln, isHardCCed } from './statusSystem';
 
 function executeBossAction(world: World, boss: Monster, act: BossTimelineAction): void {
   switch (act.action) {
@@ -51,23 +53,92 @@ function executeBossAction(world: World, boss: Monster, act: BossTimelineAction)
       break;
     }
     case 'spit_acid': {
-      const ep = world.acquireEnemyProjectile();
-      ep.kind = 'acid';
-      ep.startX = boss.x;
-      ep.startY = boss.y + boss.r * 0.4;
-      ep.x = ep.startX;
-      ep.y = ep.startY;
-      ep.prevX = ep.startX;
-      ep.prevY = ep.startY;
-      ep.destX = boss.x;
-      ep.destY = world.layout.WALL_Y;
-      ep.elapsed = 0;
-      ep.flightTime = 0.55;
-      ep.damage = Math.max(1, Math.round((act.damage ?? 120) * world.stage.dmgMul));
+      const damage = Math.max(1, Math.round((act.damage ?? 120) * world.stage.dmgMul * world.ascensionMods.dmgMul));
+      spawnEnemyProjectile(world, 'acid', boss.x, boss.y + boss.r * 0.4, 0.55, damage, boss.defId);
       boss.lungeT = 0.16;
       break;
     }
   }
+}
+
+// These encounters change the bosses already on the field. The phase lives in the wave
+// so resuming mid-window cannot summon another escort or extend a damage bonus.
+function updateChapterBosses(world: World): void {
+  const { stage, wave, monsters } = world;
+  let earth: Monster | undefined;
+  let partner: Monster | undefined;
+  let airCover = false;
+  let wardBroken = false;
+  for (const m of monsters) {
+    if (!m.alive) continue;
+    if (m.flying) airCover = true;
+    if (m.rank !== 'boss') continue;
+    if (m.defId === 'earth_lord') earth = m;
+    else partner = m;
+    if (stage.id === 12 && m.maxShield > 0 && m.shield === 0) {
+      m.maxShield = 0;
+      wardBroken = true;
+    }
+  }
+
+  if (stage.id === 12) {
+    if (!wardBroken) return;
+    for (const m of monsters) {
+      if (m.rank === 'boss') applyVuln(m, 'ward_break', 0.35, 5);
+    }
+    wave.bannerText = '共鸣护盾消散';
+    wave.bannerSub = '场上首领易伤 35% · 持续 5 秒';
+    wave.bannerT = 1.35;
+    return;
+  }
+
+  // 0 = armored, 1 = Earth Lord exposed, 2 = its partner exposed.
+  let phase: number;
+  if (stage.id === 6) {
+    phase = earth && earth.age % 12 >= 7 ? 1 : 0;
+  } else if (stage.id === 24) {
+    if (!earth) return;
+    phase = airCover ? 0 : 1;
+  } else {
+    if (wave.bossSpawnedCount < 2) return;
+    const elapsed = wave.elapsed - 0.8 - stage.encounter!.bossGapSec!;
+    phase = Math.floor((elapsed + 1e-6) / 8) % 2 === 0 ? 1 : 2;
+  }
+  if (wave.chapterPhase === phase) return;
+  wave.chapterPhase = phase;
+  if (earth) {
+    earth.interceptProjectile = phase !== 1;
+    earth.resist.lightning = phase === 1 ? 1 : 0;
+  }
+
+  if (stage.id === 6 || stage.id === 24) {
+    if (phase === 0) return;
+    wave.bannerText = '岩甲解除';
+    wave.bannerSub = stage.id === 6 ? '弹道、雷伤生效 · 持续 5 秒' : '空中已清场 · 弹道、雷伤生效';
+  } else {
+    const exposed = phase === 1 ? earth : partner;
+    if (stage.id === 18) {
+      const leader = phase === 1 ? partner : earth;
+      if (leader) {
+        executeBossAction(world, leader, {
+          every: 0, action: 'summon', monsterId: phase === 1 ? 'bomber' : 'pebble', count: 3,
+        });
+      }
+      if (!leader && !exposed) return;
+      wave.bannerText = leader ? (phase === 1 ? '炸弹虫突袭' : '碎石兵推进') : '炉心破绽';
+      wave.bannerSub = exposed ? `${exposed.name}易伤 35% · 持续 8 秒` : '优先消灭增援';
+    } else {
+      if (partner) {
+        partner.flying = phase !== 2;
+        partner.resist.ice = phase === 2 ? 1 : 0;
+      }
+      if (!exposed) return;
+      wave.bannerText = phase === 1 ? '大地领主卸甲' : '冰晶骑士落地';
+      wave.bannerSub = phase === 1 ? '弹道、雷伤生效 · 易伤 35%' : '地面、冰伤生效 · 易伤 35%';
+    }
+    if (exposed) applyVuln(exposed, 'duel', 0.35, 8);
+  }
+  wave.bannerT = 1.35;
 }
 
 /**
@@ -145,6 +216,8 @@ export function updateMonsterAISystem(world: World, dt: number): void {
     if (bossDef) {
       for (let t = 0; t < bossDef.timeline.length; t++) {
         const act = bossDef.timeline[t]!;
+        // Chapter 3 moves the rock summons to the alternating boss turns.
+        if (world.stage.id === 18 && act.action === 'summon') continue;
         if (act.phase !== undefined && act.phase !== m.bossPhase) continue;
         const left = (m.bossTimers[t] ?? act.every) - dt;
         if (left > 1e-6) {
@@ -163,15 +236,20 @@ export function updateMonsterAISystem(world: World, dt: number): void {
       }
     }
 
-    // Shaman healPulse: every 3s heal monsters within 150 for 6% maxHp
-    if (m.defId === 'shaman') {
-      m.traitTimer -= dt;
-      if (m.traitTimer <= 1e-6) {
-        m.traitTimer = 3.0;
-        const allies = world.monsterGrid.queryCircle(m.x, m.y, 150, world.scratchMonstersB, true);
-        for (let j = 0; j < allies.length; j++) {
-          const ally = allies[j]!;
-          if (!ally.alive || ally.hp >= ally.maxHp) continue;
+    // Movement hasn't rebuilt the grid yet. Include newly spawned and split allies as well.
+    if (m.defId === 'shaman' || m.defId === 'horn') {
+      if (m.defId === 'shaman') {
+        m.traitTimer -= dt;
+        if (m.traitTimer > 1e-6) continue;
+        m.traitTimer = 3;
+      }
+      for (let j = 0; j < monsters.length; j++) {
+        const ally = monsters[j]!;
+        if (!ally.alive || dist2(m.x, m.y, ally.x, ally.y) > (150 + ally.r) ** 2) continue;
+        if (m.defId === 'horn') {
+          ally.speedAuraMul = Math.max(ally.speedAuraMul, 1.3);
+          ally.speedAuraT = Math.max(ally.speedAuraT, 0.2);
+        } else if (ally.hp < ally.maxHp) {
           const heal = Math.max(1, Math.round(ally.maxHp * 0.06));
           ally.hp = Math.min(ally.maxHp, ally.hp + heal);
           world.events.emit('heal', {
@@ -181,17 +259,6 @@ export function updateMonsterAISystem(world: World, dt: number): void {
             amount: heal,
           });
         }
-      }
-    }
-
-    // Horn goblin speedAura: continuously refresh +30% speed buff within 150 (0.2s duration)
-    if (m.defId === 'horn') {
-      const allies = world.monsterGrid.queryCircle(m.x, m.y, 150, world.scratchMonstersB, true);
-      for (let j = 0; j < allies.length; j++) {
-        const ally = allies[j]!;
-        if (!ally.alive) continue;
-        if (ally.speedAuraMul < 1.3) ally.speedAuraMul = 1.3;
-        if (ally.speedAuraT < 0.2) ally.speedAuraT = 0.2;
       }
     }
 
@@ -207,11 +274,14 @@ export function updateMonsterAISystem(world: World, dt: number): void {
       }
     }
   }
+  if (world.wave.bossSpawned && world.stage.encounter?.waves.includes(world.wave.current)) {
+    updateChapterBosses(world);
+  }
 }
 
 /**
  * Handles Boss reactive hooks on receiving non-DoT damage:
- * - Demon Slime: every 15 hits (P2: 10 hits) gains 5% maxHp shield for 4s
+ * - Demon Slime: unshielded hits count toward the phase-specific threshold.
  * - Water Lord: lightning damage splashes 30% to other enemies within 120px
  */
 export function handleBossOnDamageHit(

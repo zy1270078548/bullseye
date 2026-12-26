@@ -1,3 +1,4 @@
+import { fusionHints, routeHint } from './routeGuide';
 import { PLAYER_BASE } from '../data/balance';
 import { getFusionDef } from '../data/fusions';
 import { getSkillEffectiveRange, getSkillRangeDef } from '../data/skillRanges';
@@ -192,7 +193,7 @@ export class BuildPanel {
             <div class="build-card-empty">
               <div class="build-empty-plus">${pxIcon('plus', 18)}</div>
               <strong>技能槽 ${i + 1} · 未学习</strong>
-              <p>升级触发三选一时可学习新技能，凑齐 5 个技能后专精强化词条与进化大招。</p>
+              <p>升级时选「学习」获得新技能。最多同时带 5 个，满槽后可继续强化、进化或融合。</p>
             </div>
           </div>
         `;
@@ -247,8 +248,9 @@ export class BuildPanel {
             <div class="build-stat-strip">
               <div><span>冷却</span><strong>${s.finalCd.toFixed(2)}s</strong></div>
               <div><span>倍率</span><strong>${(s.stats.coef * s.skillAmp).toFixed(2)}×</strong></div>
-              <div><span>累计伤害</span><strong>${dmgTxt} (${pct}%)</strong></div>
+              <div><span>有效伤害</span><strong>${dmgTxt} (${pct}%)</strong></div>
             </div>
+            <div class="path-next">${[routeHint(world, s), ...fusionHints(world, s)].join('<br>')}</div>
             <div class="build-talents-box">
               <div class="build-talents-title">已选词条（${s.totalTalents}）</div>
               <div class="build-skill-row">${chips}</div>

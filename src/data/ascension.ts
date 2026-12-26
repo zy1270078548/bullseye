@@ -13,13 +13,13 @@ export const ASCENSION_TIERS: readonly AscensionTierDef[] = [
   { level: 1, title: '进阶 I', desc: '怪物生命 +15%，通关稳定产出符石与更高金币' },
   { level: 2, title: '进阶 II', desc: '怪物伤害 +15%，金币倍率进一步提高' },
   { level: 3, title: '进阶 III', desc: '全体怪物移速 +8%' },
-  { level: 4, title: '进阶 IV', desc: '精英怪额外 +1 条词缀，首通符石翻倍' },
-  { level: 5, title: '进阶 V', desc: '城墙最大耐久 -15%；首通解锁第 6 宝石槽，高阶掉率大增' },
+  { level: 4, title: '进阶 IV', desc: '精英怪额外 +1 条词缀，刷新本关苦难纪录额外获得 2 符石' },
+  { level: 5, title: '进阶 V', desc: '城墙最大耐久 -15%，首次达标解锁 1 个宝石槽' },
   { level: 6, title: '进阶 VI', desc: 'Boss 生命 +20%，且 65% 血量提前狂暴' },
   { level: 7, title: '进阶 VII', desc: '全体怪物入场自带 10% 护盾' },
   { level: 8, title: '进阶 VIII', desc: '波次推进加快（26 秒/波），每次通关额外 +3 符石' },
   { level: 9, title: '进阶 IX', desc: '第 5/10/15 波额外多刷 1 只精英怪' },
-  { level: 10, title: '进阶 X · 深渊极限', desc: '怪物生命再 +25%，金币 ×3 且必掉史诗/传说宝石' },
+  { level: 10, title: '进阶 X · 深渊极限', desc: '怪物生命再 +25%，金币 ×3，有掉落时首颗宝石至少为史诗' },
 ];
 
 export interface AscensionModifiers {

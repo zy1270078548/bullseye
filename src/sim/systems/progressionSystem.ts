@@ -1,3 +1,5 @@
+import { Rng } from '../../core/rng';
+import { BATTLE_EVENTS } from '../../data/battleEvents';
 import { JUICE_TIMING, xpNeedForLevel } from '../../data/balance';
 import type { World } from '../World';
 
@@ -31,7 +33,24 @@ export function updateProgressionSystem(world: World, dt: number): void {
     }
   }
 
-  if (prog.pendingPicks > 0 && world.state === 'playing' && !world.suppressOffers) {
+  // Roll events separately so accepting one cannot reroll the next upgrade.
+  const wave = world.wave.current;
+  if (
+    prog.pendingPicks === 0 &&
+    world.lastEventWave < wave &&
+    world.wave.elapsed >= 2 &&
+    (world.stage.endless ? wave % 10 === 7 : world.stage.id >= 2 && (wave === 7 || wave === 14))
+  ) {
+    const first = new Rng(world.seed).fork('event').int(0, BATTLE_EVENTS.length - 1);
+    const offset = world.stage.endless ? Math.floor(wave / 10) : wave === 7 ? 0 : 1;
+    const offers = BATTLE_EVENTS[(first + offset) % BATTLE_EVENTS.length]!;
+    world.lastEventWave = wave;
+    prog.offers = offers;
+    world.state = 'choosing';
+    world.events.emit('offersReady', { offers, rerolls: 0 });
+    return;
+  }
+  if (prog.pendingPicks > 0) {
     if (prog.levelUpDelayT > 0) {
       prog.levelUpDelayT = Math.max(0, prog.levelUpDelayT - dt);
     }

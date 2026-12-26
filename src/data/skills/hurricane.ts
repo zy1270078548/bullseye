@@ -1,5 +1,7 @@
 import type { SkillDef } from '../../sim/types';
 
+export const HURRICANE_EVO_RECALL = { ratio: 0.9 } as const;
+
 export const HURRICANE_SKILL: SkillDef = {
   id: 'hurricane',
   name: '飓风术',
@@ -124,10 +126,24 @@ export const HURRICANE_SKILL: SkillDef = {
       kind: 'evolution',
       maxStacks: 1,
       requires: { talents: ['multicast', 'vacuum'] },
+      excludes: ['evo_recall'],
       effects: [{ stat: 'width', op: 'mul', value: 1.5 }],
       flags: ['hurricane.evoGale'],
       params: { sideInterval: 0.2, sideCoef: 0.3 },
       descTpl: '进化：风刃宽度 ×{widthMul}，飞行中每 {sideInterval} 秒向左右各射出 1 道 {sideCoefPct}% 小风刃',
+    },
+    {
+      id: 'evo_recall',
+      name: '回旋风刃',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['multicast', 'vacuum'] },
+      excludes: ['evo_gale'],
+      effects: [],
+      flags: ['hurricane.evoRecall'],
+      params: HURRICANE_EVO_RECALL,
+      descTpl: '主风刃触边后沿原路返回，可再次命中敌人，返程伤害为 {ratioPct}%。',
     },
   ],
   recommended: [

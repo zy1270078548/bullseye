@@ -10,11 +10,13 @@ import {
   getStageDef,
 } from '../data/stages';
 import { STRINGS } from '../data/strings.zh';
+import { stageRunestones } from '../data/upgrades';
 import type { SaveManager } from '../meta/save';
 import type { StageTheme } from '../data/balance';
 import { getMonsterPortraitUrl } from '../render/spriteCache';
 import type { StageDef, StageModifierId } from '../sim/types';
 import { pxIcon, type PixelIconName } from './pixelIcons';
+import './chapters.css';
 
 export interface MenuScreenHandlers {
   onResumeRun: () => void;
@@ -374,7 +376,7 @@ export class MenuScreen {
 
     this.carouselEl.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch' || e.button !== 0) return;
-      if ((e.target as HTMLElement).closest('button')) return;
+      if ((e.target as HTMLElement).closest('button, .home-intel-sheet')) return;
       this.programmaticScrollUntil = 0;
       mouseDragging = true;
       dragMoved = false;
@@ -492,29 +494,35 @@ export class MenuScreen {
         .join('');
 
       const rosterHtml = st.monsterPool
-        .slice(0, 6)
         .map((e) => {
           const def = getMonsterDef(e.id);
           return `<div class="home-intel-mob"><img src="${getMonsterPortraitUrl(e.id)}" alt="${def.name}" loading="lazy" /><span>${def.name}</span></div>`;
         })
         .join('');
 
-      const bossTipText = st.endless
-        ? '波次无上限；每 10 波轮换 6 大领主 Boss；怪物血量随波次成长，层数越高高品宝石掉率越高。'
-        : boss2
-          ? `${boss1?.name ?? ''}：${boss1?.tip ?? ''} ｜ ${boss2.name}（+15s 登场）：${boss2.tip}`
-          : boss1?.tip ?? '';
+      const encounter = st.encounter;
+      const encounterLabel = encounter
+        ? `第 ${encounter.waves.join('/')} 波 · ${encounter.name}`
+        : '';
+      const bossTips = st.endless
+        ? '<div class="home-intel-tip">每 10 波轮换一位首领，结算时每满 10 波获得 1 符石。宝石数量最多 3 颗，品质随波次提高至第 100 波。</div>'
+        : `<div class="home-intel-tip"><strong>${boss1!.name}</strong>${boss1!.tip}</div>
+          ${boss2 ? `<div class="home-intel-tip"><strong>${boss2.name} · ${encounter?.bossGapSec ?? 15} 秒后登场</strong>${boss2.tip}</div>` : ''}`;
+      const modifierTips = (st.modifiers ?? []).map((id) => {
+        const mod = STAGE_MODIFIERS[id];
+        return `<div class="home-intel-tip"><strong>${mod.name}</strong>${mod.desc}</div>`;
+      }).join('');
 
       const unlockHint = st.endless
         ? unlocked
-          ? '冲榜刷符文石与传说宝石'
+          ? '每 10 波获得 1 符石'
           : '通关第 10 关解锁无尽模式'
         : unlocked
           ? st.unlockNote ?? `共 ${st.waves} 波 · 血量 ×${st.hpMul}`
           : `通关第 ${Math.max(1, st.id - 1)} 关解锁`;
 
       const bossPortrait = getMonsterPortraitUrl(st.bossId, true);
-      const chapterLabel = st.endless ? '无尽试炼 · 深渊回廊' : st.chapterName;
+      const chapterLabel = st.endless ? '无尽试炼 · 永夜防线' : st.chapterName;
 
       const slide = document.createElement('div');
       slide.className = 'home-stage-slide';
@@ -540,7 +548,7 @@ export class MenuScreen {
           </div>
 
           <div class="home-card-foot">
-            <span class="home-card-note">${unlockHint}</span>
+            <span class="home-card-note">${unlocked && encounter ? encounterLabel : unlockHint}</span>
             <button type="button" class="home-intel-btn" data-intel-open="${i}">${pxIcon('info', 12)} 情报</button>
           </div>
 
@@ -550,10 +558,13 @@ export class MenuScreen {
               <button type="button" class="home-intel-close" data-intel-close="${i}" aria-label="关闭情报">×</button>
             </div>
             <div class="home-intel-body">
-              <div class="home-intel-label">出没怪物（血量 ×${st.hpMul} · 伤害 ×${st.dmgMul}）</div>
+              ${encounter ? `<div class="home-intel-tip encounter"><strong>${encounterLabel}</strong>${encounter.tip}</div>` : ''}
+              ${bossTips}
+              ${modifierTips}
+              <div class="home-intel-tip" data-asc-intel hidden></div>
+              <div class="home-intel-label">普通敌人 · 基础生命 ×${st.hpMul} · 攻击 ×${st.dmgMul}</div>
               <div class="home-intel-roster">${rosterHtml}</div>
-              <div class="home-intel-label">领主对策 · ${bossName}</div>
-              <div class="home-intel-tip">${bossTipText}</div>
+              ${stageRunestones(st.id) ? `<div class="home-intel-unlock">每次通关额外获得 ${stageRunestones(st.id)} 符石</div>` : ''}
             </div>
             ${st.unlockNote ? `<div class="home-intel-unlock">${st.unlockNote}</div>` : ''}
           </div>
@@ -611,6 +622,7 @@ export class MenuScreen {
       const sheet = this.slideEls[i]!.querySelector<HTMLElement>('[data-intel-sheet]');
       if (sheet) {
         sheet.classList.toggle('open', i === this.intelOpenIdx);
+        sheet.inert = i !== this.intelOpenIdx;
       }
     }
   }
@@ -641,12 +653,15 @@ export class MenuScreen {
       this.selectedAscension = Math.max(0, Math.min(maxAsc, this.selectedAscension));
       const asc = this.selectedAscension;
       const ascMods = computeAscensionModifiers(asc);
-      const tierDef = asc > 0 ? ASCENSION_TIERS[asc - 1] : null;
       this.ascValEl.textContent = String(asc);
       this.ascDescEl.textContent =
         asc === 0
           ? '苦难 0 · 标准难度'
-          : `苦难 ${asc} ${tierDef?.title ?? ''} · 金币 ×${ascMods.coinMul.toFixed(2)} · 符石 +${ascMods.repeatableRunestones}`;
+          : `苦难 ${asc} · 金币 ×${ascMods.coinMul.toFixed(2)} · 符石 +${ascMods.repeatableRunestones + stageRunestones(st.id)}`;
+      const details = this.slideEls[this.selectedIdx]!.querySelector<HTMLElement>('[data-asc-intel]')!;
+      details.hidden = asc === 0;
+      details.innerHTML = `<strong>苦难 ${asc} · 累计规则</strong>` +
+        ASCENSION_TIERS.slice(0, asc).map((tier) => `${tier.level}. ${tier.desc}`).join('<br>');
       this.ascDecBtn.disabled = asc <= 0;
       this.ascIncBtn.disabled = asc >= maxAsc;
       this.ascRow.style.display = 'flex';

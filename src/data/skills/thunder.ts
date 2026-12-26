@@ -1,5 +1,13 @@
 import type { SkillDef } from '../../sim/types';
 
+export const THUNDER_EVO_TRAP = {
+  trapDur: 5,
+  radius: 90,
+  coef: 4.2,
+  armDelay: 0.3,
+  triggerRatio: 0.65,
+} as const;
+
 export const THUNDER_SKILL: SkillDef = {
   id: 'thunder',
   name: '雷击',
@@ -150,10 +158,25 @@ export const THUNDER_SKILL: SkillDef = {
       kind: 'evolution',
       maxStacks: 1,
       requires: { talents: ['highVolt', 'sanction'] },
+      excludes: ['evo_trap'],
       effects: [],
       flags: ['thunder.evoJudge'],
       params: { directBonusPct: 2.0, everyNthCast: 5, extraTargets: 6 },
-      descTpl: '进化：直击伤害 +{directBonusPctPct}%，每第 {everyNthCast} 次施放对全体精英/BOSS 与 {extraTargets} 敌降下审判雷击',
+      descTpl:
+        '进化：直击伤害 +{directBonusPctPct}%。每 {everyNthCast} 次施放，雷击范围内所有精英、首领和至多 {extraTargets} 个其他敌人。',
+    },
+    {
+      id: 'evo_trap',
+      name: '伏雷阵',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['highVolt', 'sanction'] },
+      excludes: ['evo_judge'],
+      effects: [],
+      flags: ['thunder.evoTrap'],
+      params: THUNDER_EVO_TRAP,
+      descTpl: '雷击在敌人前方布下 {trapDur} 秒雷阵，触敌引爆，造成 {coefPct}% 雷伤并麻痹。',
     },
   ],
   recommended: [

@@ -1,5 +1,8 @@
 import { SIM_LIMITS } from '../../config/quality';
 import { angle, clamp, DEG2RAD, dist2, lerp, normalizeAngle, TAU } from '../../core/math';
+import { FIREBALL_EVO_BLAZE } from '../../data/skills/fireball';
+import { GRENADE_EVO_MINE } from '../../data/skills/grenade';
+import { ICE_EVO_SHATTER } from '../../data/skills/ice';
 import { getFireballSparkParams } from '../skills/behaviors/fireball';
 import {
   getGrenadeBounceParams,
@@ -20,7 +23,10 @@ import {
 import {
   getEvoStormBonusChance,
   getSplitBlastMul,
+  PFLAG_FIREBALL_BLAZE,
   PFLAG_FIREBALL_SPARKS,
+  PFLAG_ICE_SHATTER,
+  PFLAG_MISSILE_LANCE,
   PFLAG_ICE_FROSTBITE,
   PFLAG_ICE_IMPACT,
   PFLAG_ICE_SPLIT,
@@ -78,13 +84,8 @@ function triggerInstantExplosion(
     area.depth = depth;
   }
 
-  const hits = world.monsterGrid.queryCircle(x, y, radius, world.scratchMonstersB, true);
-  // Copy references before applyDamage because onKill hooks (like spread) may query the grid
-  const len = hits.length;
-  if (len === 0) return;
-
-  for (let i = 0; i < len; i++) {
-    const m = hits[i]!;
+  // Kill hooks may reuse both scratch lists while the blast is still resolving.
+  for (const m of world.monsterGrid.queryCircle(x, y, radius)) {
     if (!m.alive || (m.flying && !canHitAir)) continue;
     const res = applyDamage(world, m, {
       skillId,
@@ -106,6 +107,43 @@ function triggerInstantExplosion(
         applyHardCC(world, m, 'stun', stunDur);
       }
     }
+  }
+}
+
+function detonateFireball(world: World, p: Projectile, x: number, y: number): void {
+  triggerInstantExplosion(
+    world,
+    x,
+    y,
+    p.explodeRadius,
+    p.explodeCoef,
+    p.skillAmp,
+    'fireball',
+    'fireball.explosion',
+    'fire',
+    false,
+    p.depth,
+    p.burnCoef,
+    p.burnDur,
+    p.stunDur,
+  );
+  if ((p.flags & PFLAG_FIREBALL_SPARKS) !== 0) spawnFireballSparks(world, p, x, y);
+  if ((p.flags & PFLAG_FIREBALL_BLAZE) !== 0 && world.areas.length < SIM_LIMITS.maxAreas) {
+    const z = world.acquireArea();
+    z.kind = 'fire_zone';
+    z.skillId = 'fireball';
+    z.element = 'fire';
+    z.x = x;
+    z.y = y;
+    z.r = p.explodeRadius;
+    z.duration = FIREBALL_EVO_BLAZE.zoneDur;
+    z.tickInterval = 0.5;
+    z.coef = p.explodeCoef * FIREBALL_EVO_BLAZE.ratio;
+    z.skillAmp = p.skillAmp;
+    z.burnCoef = p.burnCoef;
+    z.burnDur = p.burnDur;
+    z.depth = p.depth + 1;
+    z.canHitAir = false;
   }
 }
 
@@ -359,10 +397,12 @@ function detonateGrenade(world: World, p: Projectile): void {
 function updateLogProjectile(world: World, p: Projectile, dt: number): void {
   p.prevX = p.x;
   p.prevY = p.y;
+  p.x += p.vx * dt;
   p.y += p.vy * dt;
 
-  const halfW = p.width * 0.5;
-  const halfH = p.thickness * 0.5;
+  const horizontal = p.vx !== 0;
+  const halfW = (horizontal ? p.thickness : p.width) * 0.5;
+  const halfH = (horizontal ? p.width : p.thickness) * 0.5;
   const hits = world.monsterGrid.queryRect(
     p.x - halfW,
     p.y - halfH,
@@ -415,6 +455,11 @@ function updateLogProjectile(world: World, p: Projectile, dt: number): void {
 
   if (!p.alive) return;
 
+  if (horizontal) {
+    if (p.x < world.layout.FIELD_LEFT - halfW || p.x > world.layout.FIELD_RIGHT + halfW)
+      p.alive = false;
+    return;
+  }
   if (!p.returnLeg && p.y <= world.layout.SPAWN_Y) {
     if ((p.flags & PFLAG_LOG_EVO_CHAIN) !== 0) {
       // Reverse direction for 2nd leg: 70% damage, no knockback, applies slow
@@ -517,6 +562,8 @@ function handleProjectileHit(world: World, p: Projectile, target: Monster): void
 
     if (p.pierceLeft > 0) {
       p.pierceLeft--;
+      // A lance can pierce an intervening monster without losing its high-HP target.
+      if ((p.flags & PFLAG_MISSILE_LANCE) !== 0 && p.targetId !== target.id) return;
       const next = findNearestTarget(world, p.x, p.y, true, target.id);
       p.targetId = next && !p.hitIds.has(next.id) ? next.id : 0;
     } else {
@@ -530,27 +577,7 @@ function handleProjectileHit(world: World, p: Projectile, target: Monster): void
       applyKnockback(world, target, p.knockback);
     }
 
-    triggerInstantExplosion(
-      world,
-      p.x,
-      p.y,
-      p.explodeRadius,
-      p.explodeCoef,
-      p.skillAmp,
-      'fireball',
-      'fireball.explosion',
-      'fire',
-      false,
-      p.depth,
-      p.burnCoef,
-      p.burnDur,
-      p.stunDur,
-      'explosion',
-    );
-
-    if ((p.flags & PFLAG_FIREBALL_SPARKS) !== 0) {
-      spawnFireballSparks(world, p, p.x, p.y);
-    }
+    detonateFireball(world, p, p.x, p.y);
 
     if (p.explodeOnEveryHit && p.pierceLeft > 0) {
       p.pierceLeft--;
@@ -575,6 +602,30 @@ function handleProjectileHit(world: World, p: Projectile, target: Monster): void
       }
       if (p.knockback > 0) {
         applyKnockback(world, target, p.knockback);
+      }
+    }
+
+    if ((p.flags & PFLAG_ICE_SHATTER) !== 0 && res.hit) {
+      target.iceMarks++;
+      if (target.iceMarks === ICE_EVO_SHATTER.marks) {
+        target.iceMarks = 0;
+        triggerInstantExplosion(
+          world,
+          target.x,
+          target.y,
+          ICE_EVO_SHATTER.radius,
+          ICE_EVO_SHATTER.coef,
+          p.skillAmp,
+          'ice',
+          'ice.shatter',
+          'ice',
+          true,
+          p.depth + 1,
+          0,
+          0,
+          0,
+          'ice_burst',
+        );
       }
     }
 
@@ -646,7 +697,13 @@ export function updateProjectileSystem(world: World, dt: number): void {
       p.x = lerp(p.startX, p.destX, t);
       p.y = lerp(p.startY, p.destY, t);
       p.life -= dt;
-      if (p.life <= 1e-6) {
+      const tripped =
+        p.source === 'grenade.mine' &&
+        t === 1 &&
+        world.monsterGrid
+          .queryCircle(p.x, p.y, p.explodeRadius * GRENADE_EVO_MINE.triggerRatio, candidates)
+          .some((m) => m.alive && !m.flying);
+      if (tripped || p.life <= 1e-6) {
         detonateGrenade(world, p);
       }
       continue;
@@ -711,26 +768,7 @@ export function updateProjectileSystem(world: World, dt: number): void {
     if (p.kind === 'fireball' && p.hasDest) {
       const arrivalDist = p.speed * dt + 8;
       if (dist2(p.x, p.y, p.destX, p.destY) <= arrivalDist * arrivalDist) {
-        triggerInstantExplosion(
-          world,
-          p.destX,
-          p.destY,
-          p.explodeRadius,
-          p.explodeCoef,
-          p.skillAmp,
-          'fireball',
-          'fireball.explosion',
-          'fire',
-          false,
-          p.depth,
-          p.burnCoef,
-          p.burnDur,
-          p.stunDur,
-          'explosion',
-        );
-        if ((p.flags & PFLAG_FIREBALL_SPARKS) !== 0) {
-          spawnFireballSparks(world, p, p.destX, p.destY);
-        }
+        detonateFireball(world, p, p.destX, p.destY);
         p.alive = false;
         continue;
       }

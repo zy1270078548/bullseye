@@ -231,6 +231,7 @@ export function startWave(world: World, waveNum: number, skipWaveRegen = false):
   wave.bossSpawned = false;
   wave.bossExpected = 0;
   wave.bossSpawnedCount = 0;
+  wave.chapterPhase = -1;
   wave.queue.length = 0;
   wave.queueIndex = 0;
 
@@ -239,8 +240,19 @@ export function startWave(world: World, waveNum: number, skipWaveRegen = false):
   const hasManualElite = override?.groups.some((g) => g.elite) ?? false;
   const hasManualBoss = override?.groups.some((g) => g.boss) ?? false;
 
+  const encounter = stage.encounter?.waves.includes(waveNum) ? stage.encounter : undefined;
   if (!override) {
-    const generated = buildBudgetGroups(world, waveNum, !isBossWave, isBossWave ? 0.3 : 1);
+    let budgetScale = isBossWave ? 0.3 : 1;
+    if (encounter?.squads) {
+      const budget = (WAVE_BALANCE.budgetBase + WAVE_BALANCE.budgetPerWave * waveNum) * stage.budgetMul;
+      for (const squad of encounter.squads) {
+        const cost = getMonsterDef(squad.id).cost;
+        const count = Math.max(1, Math.round(budget * squad.share / cost));
+        budgetScale -= (count * cost) / budget;
+        generateFormationTasks(world, squad.id, count, squad.formation, squad.at, 1.5, false, [], false, wave.queue);
+      }
+    }
+    const generated = buildBudgetGroups(world, waveNum, !isBossWave, budgetScale);
     for (let i = 0; i < generated.length; i++) groups.push(generated[i]!);
   } else if (override.additive) {
     const generated = buildBudgetGroups(
@@ -253,6 +265,11 @@ export function startWave(world: World, waveNum: number, skipWaveRegen = false):
     for (let i = 0; i < override.groups.length; i++) groups.push(override.groups[i]!);
   } else {
     for (let i = 0; i < override.groups.length; i++) groups.push(override.groups[i]!);
+  }
+
+  // Manual tutorial formations replace automatic elites but keep the Ascension IX escort.
+  if (hasManualElite && !isBossWave && waveNum % 5 === 0 && world.ascensionMods.extraElitePerMilestone) {
+    groups.push({ id: 'slime', count: world.ascensionMods.extraElitePerMilestone, elite: true, formation: 'line' });
   }
 
   // Schedule surges over first 70% of wave duration (3~5 surges by default, 2 on wave 1 / boss)
@@ -288,13 +305,13 @@ export function startWave(world: World, waveNum: number, skipWaveRegen = false):
       );
       if (stage.boss2Id) {
         bossTitle += ` & ${getMonsterDef(stage.boss2Id).name}`;
-        // Dual Bosses arrive 15s apart (04 §5)
+        // Chapter duels can bring in the second boss early.
         generateFormationTasks(
           world,
           stage.boss2Id,
           1,
           'line',
-          15.8,
+          0.8 + (encounter?.bossGapSec ?? 15),
           0.1,
           false,
           [],
@@ -332,6 +349,7 @@ export function startWave(world: World, waveNum: number, skipWaveRegen = false):
     if (g.elite) {
       const surgeIdx = Math.min(numSurges - 1, Math.floor(numSurges * 0.5));
       const tStart = 0.6 + surgeIdx * surgeGap;
+      const first = wave.queue.length;
       generateFormationTasks(
         world,
         g.id,
@@ -344,6 +362,14 @@ export function startWave(world: World, waveNum: number, skipWaveRegen = false):
         false,
         wave.queue,
       );
+      // Keep the rolled leader and pincer positions, but don't clone a heavy elite
+      // across the entire formation. Each escort still rolls affixes and drops a crate.
+      if (!isEndless && !hasManualElite && g.count > 1) {
+        const escorts = (['slime', 'big', 'splitter'] as const).filter((id) => id !== g.id);
+        for (let j = 1; j < g.count; j++) {
+          wave.queue[first + j]!.defId = escorts[(j - 1) % escorts.length]!;
+        }
+      }
       continue;
     }
 
@@ -378,13 +404,13 @@ export function startWave(world: World, waveNum: number, skipWaveRegen = false):
   // Wave banner
   wave.bannerText = isBossWave ? `BOSS 波 · 第 ${waveNum} 波` : `第 ${waveNum} 波`;
   const bossNext = isEndless ? (waveNum + 1) % 10 === 0 : waveNum === stage.waves - 1;
-  wave.bannerSub = isBossWave
+  wave.bannerSub = encounter?.name ?? (isBossWave
     ? bossTitle || getMonsterDef(stage.bossId).name
     : bossNext
       ? 'BOSS 即将来袭'
       : waveNum % 10 === 0
         ? '精英强袭'
-        : '';
+        : '');
   wave.bannerT = isBossWave ? 1.5 : 0.95;
 
   world.events.emit('waveStart', {

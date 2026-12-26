@@ -18,6 +18,10 @@ export const PFLAG_ICE_IMPACT = 1 << 8;
 export const PFLAG_ICE_FROSTBITE = 1 << 9;
 export const PFLAG_ICE_SPLIT = 1 << 10;
 
+export const PFLAG_MISSILE_LANCE = 1 << 25;
+export const PFLAG_FIREBALL_BLAZE = 1 << 26;
+export const PFLAG_ICE_SHATTER = 1 << 27;
+
 const MISSILE_TURN_RATE = 13.5; // rad/s base turn rate (boosted dynamically at close range)
 const MISSILE_LAUNCH_SPREAD = 16 * DEG2RAD;
 const MISSILE_RADIUS = 7;
@@ -29,6 +33,7 @@ export function buildMissileFlags(inst: SkillInstance, isBonus = false): number 
   if (inst.flags.has('missile.split')) flags |= PFLAG_MISSILE_SPLIT;
   if (inst.flags.has('missile.splitBlast')) flags |= PFLAG_MISSILE_SPLIT_BLAST;
   if (inst.flags.has('missile.evoStorm')) flags |= PFLAG_MISSILE_EVO_STORM;
+  if (inst.flags.has('missile.evoLance')) flags |= PFLAG_MISSILE_LANCE;
   if (isBonus) flags |= PFLAG_MISSILE_IS_BONUS;
   return flags;
 }
@@ -92,6 +97,16 @@ export function spawnSingleMissile(
 
 export function castMissile(world: World, inst: SkillInstance): boolean {
   const count = Math.max(1, Math.round(inst.stats.count));
+  if (inst.flags.has('missile.evoLance')) {
+    let focus: Monster | null = null;
+    for (const m of world.monsters) {
+      if (!isTargetable(world, m, true, SKILL_RANGES.missile.baseRange)) continue;
+      if (!focus || m.hp > focus.hp || (m.hp === focus.hp && m.y > focus.y)) focus = m;
+    }
+    if (!focus) return false;
+    for (let i = 0; i < count; i++) spawnSingleMissile(world, inst, focus);
+    return true;
+  }
   const targets = findTopThreatTargets(
     world,
     true,

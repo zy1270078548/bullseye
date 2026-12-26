@@ -1,3 +1,4 @@
+import { SIM_LIMITS } from '../../config/quality';
 import { STATUS_BALANCE } from '../../data/balance';
 import { triggerBaseChainFromTarget } from '../skills/behaviors/chain';
 import type { Area, DamageEvent, DamageResult, Monster } from '../types';
@@ -20,6 +21,11 @@ export function handleFusionsOnHit(
   if (!res.hit || world.fusions.size === 0) return;
   const depth = ev.depth ?? 0;
   if (depth >= STATUS_BALANCE.maxDerivedDepth) return;
+
+  if (ev.skillId === 'tornado' && ev.isPrimary && world.hasFusion('flame_tornado')) {
+    const amp = world.getSkill('fireball')?.skillAmp ?? ev.skillAmp;
+    applyBurn(world, target, 0.55, 4, 'tornado', amp);
+  }
 
   // 1. Superconduct (thunder + ice): thunder hitting slowed/frozen target triggers 110px 150% lightning blast
   if (
@@ -91,13 +97,13 @@ export function handleFusionsOnHit(
     }
     // Spawn a short burning patch (cap fire_zone count cleanly)
     let zoneCount = 0;
-    for (let i = 0; i < world.areas.length; i++) {
-      if (world.areas[i]!.alive && world.areas[i]!.kind === 'fire_zone') zoneCount++;
+    for (const zone of world.areas) {
+      if (zone.alive && zone.kind === 'fire_zone' && zone.skillId === 'log') zoneCount++;
     }
-    if (zoneCount < 6) {
+    if (zoneCount < 6 && world.areas.length < SIM_LIMITS.maxAreas) {
       const z = world.acquireArea();
       z.kind = 'fire_zone';
-      z.skillId = 'fireball';
+      z.skillId = 'log';
       z.element = 'fire';
       z.x = target.x;
       z.y = target.y;
@@ -189,22 +195,18 @@ export function handleFlameTornadoTick(world: World, a: Area, dt: number): void 
 /**
  * Frost Thunder (nova + chain): nova triggers base chain lightning on up to 3 hit targets.
  */
-export function handleFrostThunderOnNovaHit(
-  world: World,
-  target: Monster,
-  a: Area,
-  triggeredSoFar: number,
-): boolean {
+export function handleFrostThunderOnNovaHit(world: World, target: Monster, a: Area): void {
   if (
     !world.hasFusion('frost_thunder') ||
-    triggeredSoFar >= 3 ||
+    a.hitsTotal >= 3 ||
     a.depth >= STATUS_BALANCE.maxDerivedDepth ||
     !target.alive
   ) {
-    return false;
+    return;
   }
-  triggerBaseChainFromTarget(world, target, a.depth + 1);
-  return true;
+  // One expanding nova can hit enemies across several simulation steps.
+  a.hitsTotal++;
+  triggerBaseChainFromTarget(world, target, a.depth + 1, 1, 'fusion.frost_thunder');
 }
 
 /**

@@ -1,10 +1,10 @@
 import { clamp, lerp } from '../../core/math';
-import type { EnemyProjectileKind } from '../types';
+import type { EnemyProjectileKind, MonsterId } from '../types';
 import type { World } from '../World';
 import { handleGemsOnWallHit } from './gemSystem';
 import { isHardCCed } from './statusSystem';
 
-function damageWall(world: World, rawDmg: number): void {
+function damageWall(world: World, rawDmg: number, sourceId?: MonsterId): void {
   const mitigated = rawDmg > 0 ? Math.max(1, Math.round(rawDmg * (1 - world.wall.armorPct))) : 0;
   const dmg = world.godMode ? 0 : mitigated;
   let hpLost = dmg;
@@ -15,7 +15,12 @@ function damageWall(world: World, rawDmg: number): void {
       hpLost = dmg - absorbed;
     }
     if (hpLost > 0) {
-      world.wall.hp = Math.max(0, world.wall.hp - hpLost);
+      hpLost = Math.min(world.wall.hp, hpLost);
+      world.wall.hp -= hpLost;
+      if (sourceId) {
+        const totals = (world.stats.wallDamageByMonster ??= {});
+        totals[sourceId] = (totals[sourceId] ?? 0) + hpLost;
+      }
       world.stats.damageTaken += hpLost;
     }
   }
@@ -44,9 +49,11 @@ export function spawnEnemyProjectile(
   fromY: number,
   flightTime: number,
   damage: number,
+  sourceId?: MonsterId,
 ): void {
   const ep = world.acquireEnemyProjectile();
   ep.kind = kind;
+  ep.sourceId = sourceId;
   ep.x = fromX;
   ep.y = fromY;
   ep.prevX = fromX;
@@ -82,7 +89,7 @@ export function updateWallSystem(world: World, dt: number): void {
     ep.y = lerp(ep.startY, ep.destY, t);
     if (ep.elapsed >= ep.flightTime - 1e-6) {
       ep.alive = false;
-      damageWall(world, ep.damage);
+      damageWall(world, ep.damage, ep.sourceId);
       if (world.state !== 'playing') return;
     }
   }
@@ -104,7 +111,7 @@ export function updateWallSystem(world: World, dt: number): void {
         element: 'fire',
         skillId: 'fireball',
       });
-      damageWall(world, m.wallDmg);
+      damageWall(world, m.wallDmg, m.defId);
       if (world.state !== 'playing') return;
       continue;
     }
@@ -115,9 +122,9 @@ export function updateWallSystem(world: World, dt: number): void {
 
       if (m.range > 0 && m.rangedKind) {
         // Ranged monster shoots visible enemy projectile toward wall
-        spawnEnemyProjectile(world, m.rangedKind, m.x, m.y, m.rangedFlightTime, m.wallDmg);
+        spawnEnemyProjectile(world, m.rangedKind, m.x, m.y, m.rangedFlightTime, m.wallDmg, m.defId);
       } else {
-        damageWall(world, m.wallDmg);
+        damageWall(world, m.wallDmg, m.defId);
         if (world.state !== 'playing') return;
       }
     } else {

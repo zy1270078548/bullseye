@@ -1,6 +1,7 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { angle, DEG2RAD, TAU } from '../../../core/math';
 import { SKILL_RANGES } from '../../../data/skillRanges';
+import { HURRICANE_EVO_RECALL } from '../../../data/skills/hurricane';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Monster, Projectile } from '../../types';
@@ -127,8 +128,9 @@ export function castHurricane(world: World, inst: SkillInstance): boolean {
 
   const p = world.acquireProjectile();
   p.kind = 'hurricane';
+  p.startY = oy;
   p.skillId = 'hurricane';
-  p.source = 'hurricane';
+  p.source = inst.flags.has('hurricane.evoRecall') ? 'hurricane.recall' : 'hurricane';
   p.element = 'wind';
   p.delivery = 'instant'; // Non-interceptable wind blade (02 §3 / 03 §13)
   p.canHitAir = true;
@@ -360,6 +362,26 @@ export function updateHurricaneProjectile(world: World, p: Projectile, dt: numbe
         );
       }
     }
+  }
+
+  if (p.source === 'hurricane.recall') {
+    if (p.returnLeg) {
+      if (p.y >= p.startY || p.life <= 0) p.alive = false;
+    } else if (
+      p.x <= world.layout.FIELD_LEFT ||
+      p.x >= world.layout.FIELD_RIGHT ||
+      p.y <= world.layout.SPAWN_Y
+    ) {
+      p.returnLeg = true;
+      p.isPrimary = false;
+      p.angle += Math.PI;
+      p.vx *= -1;
+      p.vy *= -1;
+      p.life = p.maxLife;
+      p.coef *= HURRICANE_EVO_RECALL.ratio;
+      p.hitIds.clear();
+    }
+    return;
   }
 
   const outOfBounds =

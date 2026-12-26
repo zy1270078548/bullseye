@@ -22,5 +22,13 @@ export default defineConfig({
     target: 'es2022',
     minify: 'esbuild',
     sourcemap: false,
+    // Cache balance and content definitions separately from the game engine and UI.
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/src/data/')) return 'game-data';
+        },
+      },
+    },
   },
 });

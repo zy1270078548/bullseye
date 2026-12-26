@@ -584,7 +584,10 @@ export class FxLayer {
       isDot: ev.isDot,
     });
 
-    if (!ev.isDot) {
+    // Stay after damage merging so the multi-hit finale produces one burst per target.
+    if (ev.source === 'pulse.waveFinale') {
+      this.spawnBurst(ev.x, ev.y, 6, '#ffe475', 240, 0.3, 3.8);
+    } else if (!ev.isDot) {
       const pColor = this.elementColor(ev.element);
       this.spawnBurst(ev.x, ev.y, ev.element === 'ice' ? 4 : 2, pColor, 105, 0.24, 2.8);
     }

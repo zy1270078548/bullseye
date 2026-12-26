@@ -1,5 +1,6 @@
 import { DEV_UNLOCK_ALL } from '../data/balance';
 import type { SafeStorage } from '../platform/storage';
+import { isRunSnapshot } from '../sim/snapshot';
 import type { MonsterId, RunSnapshot } from '../sim/types';
 
 export interface StageProgressData {
@@ -88,10 +89,7 @@ export class ProgressStore {
 
   getRunSnapshot(): RunSnapshot | null {
     const raw = this.storage.readJson<RunSnapshot>(SNAPSHOT_KEY, SNAPSHOT_VERSION);
-    if (!raw || raw.version !== 1 || !Array.isArray(raw.skills) || raw.skills.length === 0) {
-      return null;
-    }
-    return raw;
+    return isRunSnapshot(raw) ? raw : null;
   }
 
   saveRunSnapshot(snap: RunSnapshot): void {

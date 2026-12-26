@@ -127,6 +127,7 @@ export const TORNADO_SKILL: SkillDef = {
       kind: 'evolution',
       maxStacks: 1,
       requires: { talents: ['double', 'size'] },
+      excludes: ['evo_anchor'],
       effects: [
         { stat: 'radius', op: 'mul', value: 1.32 },
         { stat: 'pullRadius', op: 'mul', value: 1.32 },
@@ -135,6 +136,22 @@ export const TORNADO_SKILL: SkillDef = {
       flags: ['tornado.evoSuper'],
       params: { splitCount: 2, splitScale: 0.5, splitDur: 2 },
       descTpl: '进化：体积 ×{radiusMul}、持续 +{duration} 秒，消散时分裂为 {splitCount} 个持续 {splitDur} 秒的小龙卷',
+    },
+    {
+      id: 'evo_anchor',
+      name: '定风眼',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['double', 'size'] },
+      excludes: ['evo_super'],
+      effects: [
+        { stat: 'duration', op: 'add', value: 2 },
+        { stat: 'pullRadius', op: 'mul', value: 1.5 },
+        { stat: 'radius', op: 'mul', value: 1.25 },
+      ],
+      flags: ['tornado.evoAnchor'],
+      descTpl: '龙卷驻守落点，持续 +{duration} 秒，吸附范围 ×{pullRadiusMul}，额外移速转为吸力。',
     },
   ],
   recommended: [

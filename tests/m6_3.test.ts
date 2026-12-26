@@ -88,8 +88,8 @@ describe('M6-3 Procedural BGM, Tutorial Flags & Achievements', () => {
     expect(save2.getTutorialFlag('flyingHint')).toBe(true);
   });
 
-  it('evaluates and awards all 12 achievements idempotently with Coin & Runestone rewards', () => {
-    expect(ACHIEVEMENTS.length).toBe(12);
+  it('evaluates and awards achievements idempotently with Coin & Runestone rewards', () => {
+    expect(ACHIEVEMENTS.length).toBe(27);
     const storage = new MemoryStorageBackend();
     const save = new SaveManager(storage);
 
@@ -120,16 +120,18 @@ describe('M6-3 Procedural BGM, Tutorial Flags & Achievements', () => {
     expect(afterStage1).toContain('three_star');
     expect(afterStage1).toContain('kills_500');
 
-    // 3. Evaluate all remaining 8 achievements via full progress snapshot
+    // 3. Evaluate all remaining achievements via full progress snapshot
     const unlockedSet = new Set(save.current.progress.achievements);
     const allRemaining = evaluateNewAchievements({
-      clearedStage: 10,
+      clearedStage: 30,
       maxStars: 3,
-      endlessBest: 25,
+      totalStars: 90,
+      bestAscension: 10,
+      endlessBest: 100,
       totalKills: 3500,
       totalWins: 12,
       seenMonsterCount: REGULAR_MONSTER_IDS.length,
-      maxSpellbookLevel: 5,
+      maxSpellbookLevel: 15,
       ownedGemCount: 4,
       playerPower: 65,
       unlockedIds: unlockedSet,
@@ -147,6 +149,11 @@ describe('M6-3 Procedural BGM, Tutorial Flags & Achievements', () => {
         'gem_collector',
         'codex_half',
         'power_50',
+        'chapter_5',
+        'stars_90',
+        'ascension_10',
+        'endless_100',
+        'spellbook_15',
       ]),
     );
     expect(ids.length + unlockedSet.size).toBe(ACHIEVEMENTS.length);

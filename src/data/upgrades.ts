@@ -549,14 +549,17 @@ export function rollRunGemDrops(params: {
   const pool = GEMS.filter((g) => g.unlockStage <= Math.max(clearedStageAfter, stageId));
   if (pool.length === 0) return [];
 
+  // Endless mode uses stage ID 0. Every ten waves add five stages of quality,
+  // capped at wave 100 so long runs can reach legendary without making it automatic.
+  const qualityStage = endless ? Math.min(50, Math.floor(wave / 10) * 5) : stageId;
   const drops: GemLoadoutEntry[] = [];
   for (let i = 0; i < count; i++) {
     const def = pool[Math.floor(rand() * pool.length)] ?? pool[0]!;
     const r = rand();
     let rarity: GemRarity;
-    const score = r + stageId * 0.016 + ascension * 0.052;
+    const score = r + qualityStage * 0.016 + ascension * 0.052;
     if (ascension >= 10 && i === 0) {
-      rarity = r > 0.5 ? 'legendary' : 'epic';
+      rarity = r > 0.5 || score >= 1.12 ? 'legendary' : 'epic';
     } else if (score >= 1.12) {
       rarity = 'legendary';
     } else if (score >= 0.84) {
@@ -569,6 +572,11 @@ export function rollRunGemDrops(params: {
     drops.push({ id: def.id, rarity });
   }
   return drops;
+}
+
+/** Recurring campaign reward, separate from first-clear and star bonuses. */
+export function stageRunestones(stageId: number): number {
+  return Math.floor(stageId / 12);
 }
 
 /**
@@ -603,9 +611,11 @@ export function computeRunRewards(params: {
   const ascMods = computeAscensionModifiers(ascension);
   const winBonus =
     !endless && won ? Math.round(stageId * 100 + Math.pow(stageId, 1.35) * 16) : 0;
+  // Reward progress past each wave, even on a failed push. No bonus for retreating on wave one.
+  const waveBonus = endless ? 0 : Math.max(0, stageId - 1) * 9 * Math.max(0, wave - (won ? 0 : 1));
   const baseCoins = Math.max(
     0,
-    Math.floor((wave * 10 + kills * 0.5 + winBonus) * ascMods.coinMul),
+    Math.floor((wave * 10 + kills * 0.5 + waveBonus + winBonus) * ascMods.coinMul),
   );
   const firstClear = !endless && won && stageId > prevClearedStage;
   const coins = firstClear ? baseCoins * 2 : baseCoins;
@@ -614,6 +624,7 @@ export function computeRunRewards(params: {
   if (endless) {
     runestones = Math.floor(wave / 10);
   } else if (won) {
+    runestones += stageRunestones(stageId);
     if (firstClear) runestones += 3;
     if (stars >= 3 && prevBestStars < 3) runestones += 2;
     if (ascension > 0) {

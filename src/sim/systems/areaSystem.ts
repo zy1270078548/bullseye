@@ -1,3 +1,5 @@
+import { pointToSegmentDist2 } from '../../core/math';
+import { THUNDER_EVO_TRAP } from '../../data/skills/thunder';
 import { updateBallLightningArea, updateSingularityArea } from '../skills/behaviors/ball';
 import { updateFocusBeam } from '../skills/behaviors/focus';
 import { resolveMeteorImpact, tickFireZone } from '../skills/behaviors/meteor';
@@ -10,10 +12,12 @@ import {
 } from '../skills/behaviors/thunder';
 import { updateTornadoArea } from '../skills/behaviors/tornado';
 import type { World } from '../World';
+import { applyDamage } from './damageSystem';
+import { applyHardCC, applySlow } from './statusSystem';
 import { tickFrostStorm } from './gemSystem';
 
 /**
- * Updates all timed area effects across all 13 skills:
+ * Updates all timed area effects across all 14 skills:
  * explosions, thunder strikes, electric fields, lightning orbs, chain arcs,
  * nova rings, tornadoes, pulse beams/waves, focus beams, falling meteors, and fire zones.
  */
@@ -32,6 +36,59 @@ export function updateAreaSystem(world: World, dt: number): void {
         a.alive = false;
         resolveThunderStrike(world, a);
       }
+      continue;
+    }
+
+    if (a.kind === 'thunder_trap') {
+      if (
+        a.age >= THUNDER_EVO_TRAP.armDelay &&
+        world.monsterGrid
+          .queryCircle(a.x, a.y, a.r * THUNDER_EVO_TRAP.triggerRatio, world.scratchMonstersA)
+          .some((m) => m.alive)
+      ) {
+        world.events.emit('explosion', {
+          x: a.x,
+          y: a.y,
+          r: a.r,
+          element: a.element,
+          skillId: 'thunder',
+        });
+        tickElectricField(world, a);
+        a.alive = false;
+      }
+      if (a.age >= a.duration) a.alive = false;
+      continue;
+    }
+
+    if (a.kind === 'frost_ground' || a.kind === 'lightning_web') {
+      const ice = a.kind === 'frost_ground';
+      a.tickAcc += dt;
+      if (a.tickAcc >= a.tickInterval - 1e-6) {
+        a.tickAcc -= a.tickInterval;
+        for (const m of world.monsters) {
+          if (!m.alive || (ice && m.flying)) continue;
+          if (!ice) {
+            const { x1, y1, x2, y2 } = a.segments[0]!;
+            if (pointToSegmentDist2(m.x, m.y, x1, y1, x2, y2) > (a.width / 2 + m.r) ** 2) continue;
+          } else if (Math.hypot(m.x - a.x, m.y - a.y) > a.r + m.r) continue;
+          const result = applyDamage(world, m, {
+            skillId: a.skillId,
+            source: ice ? 'nova.tundra' : 'ball.web',
+            element: a.element,
+            delivery: 'instant',
+            canHitAir: a.canHitAir,
+            isDot: false,
+            isPrimary: false,
+            coef: a.coef,
+            skillAmp: a.skillAmp,
+            depth: a.depth,
+          });
+          if (!result.hit || !m.alive) continue;
+          if (ice) applySlow(world, m, a.slowPct, a.slowDur);
+          else applyHardCC(world, m, 'paralyze', a.paralyzeDur);
+        }
+      }
+      if (a.age >= a.duration - 1e-6) a.alive = false;
       continue;
     }
 

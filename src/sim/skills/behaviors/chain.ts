@@ -2,13 +2,13 @@ import { SIM_LIMITS } from '../../../config/quality';
 import { dist2, pointToSegmentDist2 } from '../../../core/math';
 import { SKILL_RANGES } from '../../../data/skillRanges';
 import { getTalentDef } from '../../../data/skills';
-import { CHAIN_SKILL } from '../../../data/skills/chain';
+import { CHAIN_EVO_RETURN, CHAIN_SKILL } from '../../../data/skills/chain';
 import type { SkillInstance } from '../SkillInstance';
 import type { DamageEvent, Monster } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { applyHardCC } from '../../systems/statusSystem';
-import { isTargetable, pickThreatWeightedMonster } from '../targeting';
+import { findNearestTarget, isTargetable, pickThreatWeightedMonster } from '../targeting';
 
 const HOP_DECAY = 0.9;
 const CHAIN_VISUAL_DUR = 0.46;
@@ -205,6 +205,41 @@ function runChainFrom(
     curY = ty;
     curTarget = nextTarget;
   }
+
+  if (inst.flags.has('chain.evoReturn')) {
+    const target = firstTarget.alive
+      ? firstTarget
+      : findNearestTarget(world, curX, curY, true, 0, s.bounceRange);
+    if (!target) return;
+    const samePoint = curX === target.x && curY === target.y;
+    arc?.segments.push({
+      x1: samePoint ? startX : curX,
+      y1: samePoint ? startY : curY,
+      x2: target.x,
+      y2: target.y,
+      revealAt: 0.2,
+    });
+    world.events.emit('explosion', {
+      x: target.x,
+      y: target.y,
+      r: 40,
+      element: 'lightning',
+      skillId: 'chain',
+    });
+    applyDamage(world, target, {
+      skillId: 'chain',
+      source: 'chain.return',
+      element: 'lightning',
+      delivery: 'instant',
+      canHitAir: true,
+      isDot: false,
+      isPrimary: false,
+      coef: s.coef * CHAIN_EVO_RETURN.ratioMul,
+      skillAmp: inst.skillAmp,
+      condMul: hasHighVolt && target.paralyzeT > 0 ? paraMul : 1,
+      depth: depth + 1,
+    });
+  }
 }
 
 export function castChain(world: World, inst: SkillInstance): boolean {
@@ -297,6 +332,7 @@ export function triggerBaseChainFromTarget(
   startTarget: Monster,
   depth: number,
   coefMul = 1,
+  source = 'gem.thunderResonance',
 ): void {
   const baseCoef = (CHAIN_SKILL.base.coef ?? 1.5) * coefMul;
   const maxBounces = CHAIN_SKILL.base.bounces ?? 4;
@@ -323,7 +359,7 @@ export function triggerBaseChainFromTarget(
   if (!curTarget && startTarget.alive) {
     applyDamage(world, startTarget, {
       skillId: 'chain',
-      source: 'gem.thunderResonance',
+      source,
       element: 'lightning',
       delivery: 'instant',
       canHitAir: true,
@@ -354,7 +390,7 @@ export function triggerBaseChainFromTarget(
 
     const res = applyDamage(world, curTarget, {
       skillId: 'chain',
-      source: 'gem.thunderResonance',
+      source,
       element: 'lightning',
       delivery: 'instant',
       canHitAir: true,

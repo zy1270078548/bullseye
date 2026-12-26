@@ -1,4 +1,5 @@
 import { lerp, TAU } from '../../core/math';
+import { PULSE_EVO_SEAR } from '../../data/skills/pulse';
 import { ELITE_AFFIXES } from '../../data/affixes';
 import type { Monster, WorldReadonlyView } from '../../sim/types';
 import { drawShieldIcon, drawStarSmall, FONT_STACK } from '../doodle';
@@ -392,6 +393,35 @@ export class MonstersLayer {
   ): void {
     for (let i = 0; i < list.length; i++) {
       const m = list[i]!;
+      // Three heat chevrons at the feet stay visible under the beam, including on bosses.
+      const sear = m.vulns.find((v) => v.source === 'pulse.sear');
+      if (sear) {
+        const heat = sear.pct / PULSE_EVO_SEAR.cap;
+        ctx.save();
+        ctx.translate(
+          Math.round(lerp(m.prevX, m.x, alpha)),
+          Math.round(lerp(m.prevY, m.y, alpha) + m.r * 0.8),
+        );
+        ctx.globalAlpha = Math.min(1, sear.remaining / 0.24);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = PALETTE.ink;
+        for (let j = -1; j <= 1; j++) {
+          const x = j * 11;
+          const lit = heat > (j + 1) / 3;
+          ctx.fillStyle = heat >= 1 ? '#ffe154' : lit ? '#ff5376' : '#622643';
+          ctx.beginPath();
+          ctx.moveTo(x - 5, -6);
+          ctx.lineTo(x, -3);
+          ctx.lineTo(x + 5, -6);
+          ctx.lineTo(x + 5, 1);
+          ctx.lineTo(x, 5);
+          ctx.lineTo(x - 5, 1);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       if (m.rank === 'boss') continue;
       const showBar = m.rank === 'elite' || m.hp < m.maxHp || m.shield > 0;
       if (!showBar) continue;

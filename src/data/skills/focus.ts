@@ -1,5 +1,9 @@
 import type { SkillDef } from '../../sim/types';
 
+export const FOCUS_EVO_CHARGE = { interval: 1, coef: 5 } as const;
+
+export const FOCUS_EVO_RELAY = { burst: 6, extra: 4, limit: 16 } as const;
+
 export const FOCUS_SKILL: SkillDef = {
   id: 'focus',
   name: '聚焦激光',
@@ -116,6 +120,33 @@ export const FOCUS_SKILL: SkillDef = {
       flags: ['focus.guided'],
       params: { interval: 0.3, dmgMul: 0.5 },
       descTpl: '光束期间每 {interval} 秒向目标发射 1 枚奥术飞弹（{dmgMulPct}% 伤害，继承飞弹词条）',
+    },
+    {
+      id: 'evo_charge',
+      name: '聚能贯星',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['focal', 'extend'] },
+      excludes: ['evo_relay'],
+      effects: [],
+      flags: ['focus.evoCharge'],
+      params: FOCUS_EVO_CHARGE,
+      descTpl:
+        '连续照射同一目标，每满 {interval} 秒释放一次 {coefPct}% 光能冲击，切换目标重新蓄能。',
+    },
+    {
+      id: 'evo_relay',
+      name: '跃迁光束',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['focal', 'extend'] },
+      excludes: ['evo_charge'],
+      effects: [],
+      flags: ['focus.evoRelay'],
+      params: FOCUS_EVO_RELAY,
+      descTpl: '击杀后转向下一目标，首击 ×{burst}，续射 {extra} 次，最多增加 {limit} 次。',
     },
   ],
   recommended: [

@@ -9,6 +9,7 @@ import {
   getRecommendedPower,
   getStageDef,
 } from '../data/stages';
+import { stageRunestones } from '../data/upgrades';
 import type { SaveManager } from '../meta/save';
 import { THEME_PAPER } from '../render/palette';
 import { getMonsterPortraitUrl } from '../render/spriteCache';
@@ -256,7 +257,7 @@ export class StageSelect {
       const desc =
         asc === 0
           ? `标准难度（推荐战力 ${recWithAsc}，当前 ${myPwr}）`
-          : `苦难 ${asc} · ${tierDef?.title ?? ''}（金币 ×${ascMods.coinMul.toFixed(2)}，符石 +${ascMods.repeatableRunestones}，推荐战力 ${recWithAsc}）`;
+          : `苦难 ${asc} · ${tierDef?.title ?? ''}（金币 ×${ascMods.coinMul.toFixed(2)}，符石 +${ascMods.repeatableRunestones + stageRunestones(st.id)}，推荐战力 ${recWithAsc}）`;
       ascHtml = `
         <div class="asc-bar">
           <div class="asc-controls">
@@ -274,7 +275,7 @@ export class StageSelect {
     if (st.endless) {
       bossHtml = `
         <div class="boss-tip-box">
-          <strong>无尽规则：</strong>波次无上限；每 10 波轮换 6 大 Boss；怪物血量按 1.12^(w/5) 指数成长。
+          <strong>无尽规则</strong> 每 10 波轮换一位首领，结算时每满 10 波获得 1 符石。宝石品质随波次提高至第 100 波。
         </div>
       `;
     } else {
@@ -282,12 +283,13 @@ export class StageSelect {
       const b2Html = boss2
         ? `<div class="boss-preview-row">
             <img src="${getMonsterPortraitUrl(boss2.id, true)}" alt="${boss2.name}" />
-            <div><strong>${boss2.name}</strong> (×${st.boss2HpMul ?? st.bossHpMul} · +15s 登场)<div class="boss-tip-text">${boss2.tip}</div></div>
+            <div><strong>${boss2.name}</strong> (×${st.boss2HpMul ?? st.bossHpMul} · ${st.encounter?.bossGapSec ?? 15} 秒后登场)<div class="boss-tip-text">${boss2.tip}</div></div>
           </div>`
         : '';
 
       bossHtml = `
         <div class="boss-tip-box">
+          ${st.encounter ? `<strong>第 ${st.encounter.waves.join('/')} 波 · ${st.encounter.name}</strong><div class="boss-tip-text">${st.encounter.tip}</div>` : ''}
           <div class="boss-preview-row">
             <img src="${b1Portrait}" alt="${boss1?.name ?? st.bossId}" />
             <div><strong>${boss1?.name ?? st.bossId}</strong> (×${st.bossHpMul})<div class="boss-tip-text">${boss1?.tip ?? ''}</div></div>

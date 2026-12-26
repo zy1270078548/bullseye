@@ -1,6 +1,7 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { clamp, lerp } from '../../../core/math';
 import { SKILL_RANGES } from '../../../data/skillRanges';
+import { PULSE_EVO_SEAR } from '../../../data/skills/pulse';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
@@ -9,6 +10,7 @@ import { applyDamage } from '../../systems/damageSystem';
 import { applyKnockback, applyVuln } from '../../systems/statusSystem';
 import { findDensestColumnX, findRandomTarget } from '../targeting';
 
+export const AFLAG_PULSE_SEAR = 1 << 20;
 export const AFLAG_PULSE_VULN = 1 << 13;
 export const AFLAG_PULSE_FLASH = 1 << 14;
 export const AFLAG_PULSE_SWEEPING = 1 << 15;
@@ -61,6 +63,7 @@ function spawnPulseColumn(
   let flags = 0;
   if (inst.flags.has('pulse.vuln')) flags |= AFLAG_PULSE_VULN;
   if (inst.flags.has('pulse.flash')) flags |= AFLAG_PULSE_FLASH;
+  if (inst.flags.has('pulse.evoSear')) flags |= AFLAG_PULSE_SEAR;
   if (sweeping) flags |= AFLAG_PULSE_SWEEPING;
   if (isBonusSweep) flags |= AFLAG_PULSE_SWEEP_BONUS;
   a.flags = flags;
@@ -145,6 +148,9 @@ export function castPulse(world: World, inst: SkillInstance): boolean {
       a.flags = baseFlags | AFLAG_PULSE_WAVE_FINALE | (hasFlash ? AFLAG_PULSE_FLASH : 0);
     }
 
+    if (inst.flags.has('pulse.sweeping')) {
+      spawnPulseColumn(world, inst, world.layout.FIELD_LEFT, 0, true);
+    }
     return true;
   }
 
@@ -215,6 +221,28 @@ export function updatePulseBeam(world: World, a: Area, dt: number): void {
   const vulnPct = vulnParams?.vulnPct ?? 0.15;
   const vulnDur = vulnParams?.vulnDur ?? 3;
 
+  const hitBeam = (m: Monster): void => {
+    const res = applyDamage(world, m, {
+      skillId: 'pulse',
+      source: isSweep ? 'pulse.sweep' : 'pulse',
+      element: 'light',
+      delivery: 'instant',
+      canHitAir: true,
+      isDot: false,
+      isPrimary: true,
+      coef: a.coef,
+      skillAmp: a.skillAmp,
+      depth: a.depth,
+    });
+    if (!res.hit || !m.alive) return;
+    if (hasVuln) applyVuln(m, 'pulse.vuln', vulnPct, vulnDur);
+    if ((a.flags & AFLAG_PULSE_SEAR) !== 0) {
+      const mark = m.vulns.find((v) => v.source === 'pulse.sear');
+      const { cap, step, linger } = PULSE_EVO_SEAR;
+      applyVuln(m, 'pulse.sear', Math.min(cap, (mark?.pct ?? 0) + step), linger);
+    }
+  };
+
   // Sweeping mode: gapless back-and-forth sweep (left->right->left) delivering full multi-tick sear per pass
   if (isSweep) {
     const halfW = a.width * 0.5;
@@ -245,21 +273,7 @@ export function updatePulseBeam(world: World, a: Area, dt: number): void {
         const m = snap[i]!;
         if (!m.alive) continue;
         for (let t = 0; t < passTicks && m.alive; t++) {
-          const res = applyDamage(world, m, {
-            skillId: 'pulse',
-            source: 'pulse.sweep',
-            element: 'light',
-            delivery: 'instant',
-            canHitAir: true,
-            isDot: false,
-            isPrimary: true,
-            coef: a.coef,
-            skillAmp: a.skillAmp,
-            depth: a.depth,
-          });
-          if (res.hit && m.alive && hasVuln) {
-            applyVuln(m, 'pulse.vuln', vulnPct, vulnDur);
-          }
+          hitBeam(m);
         }
       }
     };
@@ -313,21 +327,7 @@ export function updatePulseBeam(world: World, a: Area, dt: number): void {
     for (let i = 0; i < snap.length; i++) {
       const m = snap[i]!;
       if (!m.alive) continue;
-      const res = applyDamage(world, m, {
-        skillId: 'pulse',
-        source: 'pulse',
-        element: 'light',
-        delivery: 'instant',
-        canHitAir: true,
-        isDot: false,
-        isPrimary: true,
-        coef: a.coef,
-        skillAmp: a.skillAmp,
-        depth: a.depth,
-      });
-      if (res.hit && m.alive && hasVuln) {
-        applyVuln(m, 'pulse.vuln', vulnPct, vulnDur);
-      }
+      hitBeam(m);
     }
   }
 

@@ -1,6 +1,7 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { dist2 } from '../../../core/math';
 import { SKILL_RANGES } from '../../../data/skillRanges';
+import { FOCUS_EVO_CHARGE, FOCUS_EVO_RELAY } from '../../../data/skills/focus';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
@@ -9,6 +10,9 @@ import { applyDamage } from '../../systems/damageSystem';
 import { findEliteTarget, findThreatTarget, isTargetable } from '../targeting';
 import { spawnSingleMissile } from './missile';
 
+export const AFLAG_FOCUS_CHARGE = 1 << 21;
+export const AFLAG_FOCUS_RELAY = 1 << 22;
+const AFLAG_RELAY_READY = 1 << 23;
 export const AFLAG_FOCUS_FOCAL = 1 << 16;
 export const AFLAG_FOCUS_BLAST = 1 << 17;
 export const AFLAG_FOCUS_REFRACT = 1 << 18;
@@ -55,6 +59,9 @@ export function castFocus(world: World, inst: SkillInstance): boolean {
   if (inst.flags.has('focus.refract')) flags |= AFLAG_FOCUS_REFRACT;
   if (inst.flags.has('focus.tune')) flags |= AFLAG_FOCUS_TUNE;
   if (inst.flags.has('focus.guided')) flags |= AFLAG_FOCUS_GUIDED;
+  if (inst.flags.has('focus.evoCharge')) flags |= AFLAG_FOCUS_CHARGE;
+  if (inst.flags.has('focus.evoRelay')) flags |= AFLAG_FOCUS_RELAY;
+  a.evolved = inst.evolved;
   a.flags = flags;
 
   // Channeled skill: pause cooldown until beam ends (03 §7)
@@ -118,6 +125,7 @@ export function updateFocusBeam(world: World, a: Area, dt: number): void {
     }
     if (target.id !== a.prevTargetId) {
       a.tuneTime = 0; // reset tune ramp on target switch
+      if ((a.flags & AFLAG_FOCUS_CHARGE) !== 0) a.auxTimer2 = 0;
       a.prevTargetId = target.id;
     }
     a.targetId = target.id;
@@ -160,6 +168,7 @@ export function updateFocusBeam(world: World, a: Area, dt: number): void {
       }
       if (target.id !== a.prevTargetId) {
         a.tuneTime = 0;
+        if ((a.flags & AFLAG_FOCUS_CHARGE) !== 0) a.auxTimer2 = 0;
         a.prevTargetId = target.id;
       }
       a.targetId = target.id;
@@ -178,6 +187,32 @@ export function updateFocusBeam(world: World, a: Area, dt: number): void {
       condMul *= 1 + Math.min(maxBonus, stacks * stepBonus);
     }
 
+    let coef = a.coef * condMul;
+    if (
+      (a.flags & AFLAG_FOCUS_CHARGE) !== 0 &&
+      a.tuneTime + 1e-6 >= a.auxTimer2 + FOCUS_EVO_CHARGE.interval
+    ) {
+      a.auxTimer2 += FOCUS_EVO_CHARGE.interval;
+      coef += FOCUS_EVO_CHARGE.coef;
+      world.events.emit('explosion', {
+        x: target.x,
+        y: target.y,
+        r: 52,
+        element: 'light',
+        skillId: 'focus',
+      });
+    }
+    if ((a.flags & AFLAG_RELAY_READY) !== 0) {
+      a.flags &= ~AFLAG_RELAY_READY;
+      coef *= FOCUS_EVO_RELAY.burst;
+      world.events.emit('lightning', {
+        x1: a.x,
+        y1: a.y,
+        x2: target.x,
+        y2: target.y,
+        isSkyBolt: false,
+      });
+    }
     const tx = target.x;
     const ty = target.y;
     const res = applyDamage(world, target, {
@@ -188,9 +223,8 @@ export function updateFocusBeam(world: World, a: Area, dt: number): void {
       canHitAir: true,
       isDot: false,
       isPrimary: true,
-      coef: a.coef,
+      coef,
       skillAmp: a.skillAmp,
-      condMul,
       depth: a.depth,
     });
 
@@ -239,6 +273,15 @@ export function updateFocusBeam(world: World, a: Area, dt: number): void {
           depth: a.depth + 1,
         });
       }
+    }
+
+    if (res.killed && (a.flags & AFLAG_FOCUS_RELAY) !== 0) {
+      a.flags |= AFLAG_RELAY_READY;
+      const extra = Math.min(FOCUS_EVO_RELAY.extra, FOCUS_EVO_RELAY.limit - a.auxTimer2);
+      a.auxTimer2 += extra;
+      a.hitsLeft += extra;
+      a.hitsTotal += extra;
+      a.duration += extra * a.tickInterval;
     }
 
     // Focal Blast on beam kill

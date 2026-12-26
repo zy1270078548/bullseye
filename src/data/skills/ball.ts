@@ -1,5 +1,7 @@
 import type { SkillDef } from '../../sim/types';
 
+export const BALL_EVO_WEB = { webDur: 3, coef: 0.85 } as const;
+
 export const BALL_SKILL: SkillDef = {
   id: 'ball',
   name: '闪电球',
@@ -141,6 +143,7 @@ export const BALL_SKILL: SkillDef = {
       kind: 'evolution',
       maxStacks: 1,
       requires: { talents: ['split', 'pull'] },
+      excludes: ['evo_web'],
       effects: [
         { stat: 'dmgPct', op: 'add', value: 0.5 },
         { stat: 'radius', op: 'mul', value: 1.25 },
@@ -155,7 +158,21 @@ export const BALL_SKILL: SkillDef = {
         blastStun: 0.85,
       },
       descTpl:
-        '进化：化为超载奇点球（伤害 +{dmgPct}%，范围 ×{radiusMul}）；消散时坍缩为 {holeDur} 秒电磁黑洞强力聚怪并引爆 {blastCoefPct}% 雷伤与 {blastStun} 秒眩晕',
+        '进化：伤害 +{dmgPct}%，范围 ×{radiusMul}。消散后聚怪 {holeDur} 秒，引爆造成 {blastCoefPct}% 雷伤和 {blastStun} 秒眩晕。',
+    },
+    {
+      id: 'evo_web',
+      name: '连锁电网',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['split', 'pull'] },
+      excludes: ['evo_singularity'],
+      effects: [],
+      flags: ['ball.evoWeb'],
+      params: BALL_EVO_WEB,
+      descTpl:
+        '球体反弹时将两次触壁点连成电网，持续 {webDur} 秒，每半秒造成 {coefPct}% 雷伤并麻痹。',
     },
   ],
   recommended: [

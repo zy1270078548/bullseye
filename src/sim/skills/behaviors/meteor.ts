@@ -2,13 +2,14 @@ import { SIM_LIMITS } from '../../../config/quality';
 import { clamp, dist2 } from '../../../core/math';
 import { WAVE_BALANCE } from '../../../data/balance';
 import { SKILL_RANGES } from '../../../data/skillRanges';
+import { METEOR_EVO_CRATER } from '../../../data/skills/meteor';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
 import type { World } from '../../World';
 import { applyDamage } from '../../systems/damageSystem';
 import { handleClusterMeteorOnImpact } from '../../systems/fusionSystem';
-import { applyBurn, applyHardCC, isHardCCed } from '../../systems/statusSystem';
+import { applyBurn, applyHardCC, applyKnockback, isHardCCed } from '../../systems/statusSystem';
 import { findDensestPoint, isTargetable } from '../targeting';
 
 export const AFLAG_METEOR_PRECISE = 1 << 21;
@@ -37,6 +38,12 @@ function spawnMeteorAt(
   a.r = isMini ? (miniParams?.miniRadius ?? 40) : s.radius;
   a.duration = Math.max(0.15, (s.duration || 0.7) + delayExtra);
   a.coef = isMini ? (miniParams?.miniCoef ?? 1.0) : s.coef;
+  if (inst.flags.has('meteor.evoCrater')) {
+    a.coef *= 1 + (s.count - 1) * METEOR_EVO_CRATER.bonus;
+    a.explodeRadius = a.r * 1.55;
+    a.explodeCoef = METEOR_EVO_CRATER.shock;
+    a.knockback = 110;
+  }
   a.skillAmp = inst.skillAmp;
   a.stunDur = isMini ? 0 : s.stun;
   a.canHitAir = false;
@@ -68,6 +75,8 @@ export function castMeteor(world: World, inst: SkillInstance): boolean {
 
   const count = Math.max(1, Math.round(inst.stats.count));
   spawnMeteorAt(world, inst, firstDest.x, impactY, false, 0);
+
+  if (inst.flags.has('meteor.evoCrater')) return true;
 
   // Additional meteors from Meteor Rain target other ground enemies within range away from firstDest
   for (let i = 1; i < count; i++) {
@@ -157,6 +166,32 @@ export function resolveMeteorImpact(world: World, a: Area): void {
     }
   }
 
+  if (a.explodeRadius > 0) {
+    world.events.emit('explosion', {
+      x: a.x,
+      y: a.y,
+      r: a.explodeRadius,
+      element: a.element,
+      skillId: 'meteor',
+    });
+    for (const m of world.monsterGrid.queryCircle(a.x, a.y, a.explodeRadius)) {
+      if (!m.alive || m.flying) continue;
+      const result = applyDamage(world, m, {
+        skillId: 'meteor',
+        source: 'meteor.shock',
+        element: a.element,
+        delivery: 'instant',
+        canHitAir: false,
+        isDot: false,
+        isPrimary: false,
+        coef: a.explodeCoef,
+        skillAmp: a.skillAmp,
+        depth: a.depth + 1,
+      });
+      if (result.hit) applyKnockback(world, m, a.knockback);
+    }
+  }
+
   // Cluster Meteor fusion (meteor + grenade): scatter 4 cluster blasts on primary meteor landing
   if (!isMini) {
     handleClusterMeteorOnImpact(world, a);
@@ -194,8 +229,8 @@ export function tickFireZone(world: World, a: Area): void {
     const m = snap[i]!;
     if (!m.alive) continue;
     const res = applyDamage(world, m, {
-      skillId: 'meteor',
-      source: 'meteor.fireZone',
+      skillId: a.skillId,
+      source: a.skillId + '.fireZone',
       element: 'fire',
       delivery: 'instant',
       canHitAir: false,
@@ -206,7 +241,7 @@ export function tickFireZone(world: World, a: Area): void {
       depth: a.depth,
     });
     if (res.hit && m.alive && a.burnCoef > 0 && a.burnDur > 0) {
-      applyBurn(world, m, a.burnCoef, a.burnDur, 'meteor', a.skillAmp, 'fire');
+      applyBurn(world, m, a.burnCoef, a.burnDur, a.skillId, a.skillAmp, 'fire');
     }
   }
 }

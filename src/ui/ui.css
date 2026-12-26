@@ -973,18 +973,6 @@ body {
     0 7px 0 var(--ink);
 }
 
-.offer-card.picked {
-  transform: scale(1.08);
-  box-shadow:
-    inset 0 0 0 2px var(--gold),
-    0 0 28px rgba(255, 209, 102, 0.55);
-}
-
-.offer-card.dimmed {
-  opacity: 0.25;
-  transform: scale(0.95);
-}
-
 .card-ribbon {
   display: inline-flex;
   align-items: center;
@@ -2582,10 +2570,10 @@ body {
   position: fixed;
   left: 50%;
   top: calc(10px + var(--sat));
-  transform: translate(-50%, -120%);
+  transform: translate(-50%, calc(-100% - 40px - var(--sat)));
+  pointer-events: none;
   width: min(92vw, 390px);
   z-index: 45;
-  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2602,6 +2590,7 @@ body {
 }
 
 .toast-banner.show {
+  pointer-events: auto;
   transform: translate(-50%, 0);
 }
 
@@ -2746,4 +2735,124 @@ body {
 .debug-btn.active {
   background: var(--gold);
   color: #141926;
+}
+
+/* Two-way decisions in the same context as an upgrade. */
+.choice-overlay {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.choice-overlay [hidden],
+.event-choice .choice-actions {
+  display: none;
+}
+.choice-overlay:is(.route-choice, .event-choice) .cards-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 408px;
+  gap: 12px;
+}
+.choice-overlay:is(.route-choice, .event-choice) .offer-card {
+  gap: 9px;
+  padding: 14px 12px 18px;
+}
+.choice-overlay:is(.route-choice, .event-choice) .card-desc {
+  line-height: 1.65;
+  text-align: left;
+}
+.route-choice .offer-card.evo + .offer-card.evo,
+.event-choice .offer-card {
+  background: linear-gradient(#193c53, #18283d);
+  box-shadow: inset 0 0 0 2px var(--cyan), 0 5px var(--ink), 0 0 24px #38bdf820;
+}
+.route-choice .offer-card + .offer-card .card-ribbon,
+.event-choice .offer-card .card-ribbon {
+  color: var(--ink);
+  background: var(--cyan);
+}
+.event-choice .offer-card + .offer-card {
+  background: linear-gradient(#38295b, #241f39);
+  box-shadow: inset 0 0 0 2px var(--violet), 0 5px var(--ink);
+}
+.event-choice .offer-card + .offer-card .card-ribbon {
+  background: var(--violet);
+}
+.choice-overlay .offer-card.confirming {
+  outline: 3px solid white;
+  outline-offset: 2px;
+}
+.path-hint {
+  color: #93e6ff;
+  font-size: 11px;
+  font-weight: 800;
+}
+.evo .path-hint { color: var(--gold); }
+.path-next,
+.book-paths,
+.battle-recap {
+  color: #c3d2e6;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.path-next { width: 100%; color: #9fdefa; }
+.build-drawer-panel { max-height: 100%; min-height: 0; }
+.build-carousel { min-height: 0; }
+.book-card { flex-wrap: wrap; row-gap: 6px; }
+.book-paths {
+  width: 100%;
+  border-top: 1px solid #ffffff14;
+  padding: 6px 2px 0;
+}
+.book-paths summary { cursor: pointer; color: #a3daff; font-weight: 800; }
+.book-paths div { margin: 6px 0; }
+.book-paths b,
+.battle-recap b { color: var(--gold); }
+.book-paths div:nth-child(4) b,
+.battle-recap strong { color: #80dafe; }
+.battle-recap:not(:empty) {
+  background: #1a2a43;
+  border-left: 3px solid var(--cyan);
+  padding: 8px 10px;
+  border-radius: 3px 8px 8px 3px;
+}
+.battle-recap div + div { margin-top: 4px; }
+.result-scroll > * { flex-shrink: 0; }
+@media (max-height: 650px), (max-width: 350px) {
+  .choice-overlay .offer-card { padding-inline: 5px; gap: 4px; }
+  .choice-overlay .card-icon-wrap { width: 50px; height: 50px; }
+  .choice-overlay .card-ribbon { padding-inline: 4px; }
+  .choice-overlay .card-title { font-size: 14px; }
+  .choice-overlay .choice-sub { font-size: 12px; }
+}
+.route-choice .card-icon-wrap {
+  overflow: visible;
+  box-shadow: 0 0 0 2px #ffffff22, 0 0 24px #ffd16626;
+}
+.route-choice .offer-card + .offer-card .card-icon-wrap {
+  box-shadow: 0 0 0 2px #ffffff22, 0 0 24px #38bdf844;
+}
+.route-mark {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  background: var(--ink);
+  padding: 3px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px var(--gold);
+  line-height: 1;
+}
+.route-choice .offer-card + .offer-card .route-mark { box-shadow: 0 0 0 2px var(--cyan); }
+.route-choice .card-tag, .event-choice .card-tag {
+  color: var(--gold);
+  font-size: 13px;
+  margin-top: 4px;
+}
+.route-choice .offer-card + .offer-card .card-tag,
+.event-choice .card-tag { color: #8adfff; }
+.event-choice .offer-card + .offer-card .card-tag { color: #dbb0ff; }
+.event-choice .card-desc b { color: #a5f3c8; }
+.choice-overlay .card-desc { text-wrap: pretty; }
+.choice-overlay .card-title, .choice-overlay .choice-tutorial-tip { text-wrap: balance; }
+@media (max-height: 650px), (max-width: 350px) {
+  .choice-overlay .card-icon-wrap > img { width: 46px; height: 46px; }
 }

@@ -57,6 +57,19 @@ export function spawnLogAtX(world: World, inst: SkillInstance, colX: number): vo
   if (inst.flags.has('log.maim')) flags |= PFLAG_LOG_MAIM;
   if (inst.flags.has('log.evoChain')) flags |= PFLAG_LOG_EVO_CHAIN;
   if (inst.flags.has('log.giant')) flags |= PFLAG_LOG_GIANT;
+  if (inst.flags.has('log.evoBarrier')) {
+    // Roll across the foremost occupied lane. The long side is perpendicular to travel.
+    let front = world.layout.WALL_Y - SKILL_RANGES.log.baseRange;
+    for (const m of world.monsters) {
+      if (m.alive && !m.flying && m.y > front) front = m.y;
+    }
+    const fromLeft = colX < world.layout.W / 2;
+    p.x = p.prevX = fromLeft ? world.layout.FIELD_LEFT : world.layout.FIELD_RIGHT;
+    p.y = p.prevY = Math.min(world.layout.WALL_Y - halfLen * 0.45, front + 18);
+    p.vx = (fromLeft ? 1 : -1) * s.speed * 1.6;
+    p.vy = 0;
+    p.angle = fromLeft ? 0 : Math.PI;
+  }
   p.flags = flags;
 }
 

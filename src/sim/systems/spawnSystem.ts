@@ -127,7 +127,9 @@ export function spawnMonster(
     m.regenPctPerSec += 0.008;
   }
   const entryShieldPct =
-    (world.hasStageModifier('shielded_horde') ? 0.15 : 0) + world.ascensionMods.entryShieldPct;
+    (world.hasStageModifier('shielded_horde') ? 0.15 : 0) +
+    (isBoss && stage.id === 12 ? 0.08 : 0) +
+    world.ascensionMods.entryShieldPct;
   if (entryShieldPct > 0) {
     const sh = Math.max(1, Math.round(m.maxHp * entryShieldPct));
     m.maxShield += sh;

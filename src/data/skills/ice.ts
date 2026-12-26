@@ -1,5 +1,7 @@
 import type { SkillDef } from '../../sim/types';
 
+export const ICE_EVO_SHATTER = { marks: 3, radius: 108, coef: 4.5 } as const;
+
 export const ICE_SKILL: SkillDef = {
   id: 'ice',
   name: '冰锥',
@@ -139,10 +141,24 @@ export const ICE_SKILL: SkillDef = {
       kind: 'evolution',
       maxStacks: 1,
       requires: { talents: ['amp', 'pierce', 'frost'] },
+      excludes: ['evo_shatter'],
       effects: [{ stat: 'freeze', op: 'add', value: 0.5 }],
       flags: ['ice.evoTri'],
       params: { parallelCount: 3, parallelSpacing: 18, parallelCoefMul: 0.78 },
       descTpl: '进化：每枚冰锥化为 {parallelCount} 枚平行冰锥（每枚 {parallelCoefMulPct}% 伤害），冻结时长 +{freeze} 秒',
+    },
+    {
+      id: 'evo_shatter',
+      name: '冰晶碎爆',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['amp', 'pierce', 'frost'] },
+      excludes: ['evo_tri'],
+      effects: [],
+      flags: ['ice.evoShatter'],
+      params: ICE_EVO_SHATTER,
+      descTpl: '同一目标每中 {marks} 枚主冰锥，引爆周围 {radius} 范围，造成 {coefPct}% 冰伤。',
     },
   ],
   recommended: [

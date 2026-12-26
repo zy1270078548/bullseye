@@ -1,9 +1,12 @@
+import { BATTLE_EVENTS, EVENT_EFFECTS, wallBenefit } from '../../data/battleEvents';
+import { evolutionPaths } from '../../data/evolutions';
 import { OFFER_BALANCE, PLAYER_BASE, SKILL_SCHEDULE } from '../../data/balance';
 import { generateFallbackDesc, generateTalentDesc } from '../../data/descTemplates';
-import { FUSIONS } from '../../data/fusions';
+import { FUSIONS, type FusionDef } from '../../data/fusions';
 import { ALL_SKILLS, getSkillDef } from '../../data/skills';
 import { FALLBACK_TALENTS, getFallbackTalent } from '../../data/talentsGlobal';
 import type {
+  FallbackTalentDef,
   IconId,
   Offer,
   Requires,
@@ -86,6 +89,7 @@ function getCrossSkillIcon(req?: Requires): IconId | undefined {
 }
 
 export function offerHistoryKey(offer: Offer): string {
+  if (offer.kind === 'event') return `event:${offer.eventId}`;
   if (offer.kind === 'learn') return `learn:${offer.skillId}`;
   if (offer.kind === 'talent') return `${offer.skillId}:${offer.talentId}`;
   if (offer.kind === 'fusion') return `fusion:${offer.fusionId}`;
@@ -130,6 +134,50 @@ function buildTalentOffer(def: SkillDef, t: TalentDef, nextStack: number): Offer
   };
 }
 
+function fusionOffer(f: FusionDef): Offer {
+  return {
+    kind: 'fusion',
+    fusionId: f.id,
+    skills: f.skills,
+    icon: `fusion_${f.id}`,
+    crossSkillIcon: f.skills[1],
+    title: f.name,
+    ribbon: f.skills.map((id) => getSkillDef(id)!.name).join(' × '),
+    tag: '元素融合',
+    desc: f.desc,
+    isEvolution: true,
+  };
+}
+
+function fallbackOffer(fb: FallbackTalentDef): Offer {
+  return {
+    kind: 'fallback', fallbackId: fb.id, icon: fb.icon, title: fb.name,
+    ribbon: '通用强化', tag: '通用', desc: generateFallbackDesc(fb), isEvolution: false,
+  };
+}
+
+// Rebuild a saved card from trusted definitions, without drawing or consuming a guarantee.
+export function restoreOffer(world: World, key: string): Offer | undefined {
+  const [kind, id] = key.split(':');
+  if (kind === 'event') return BATTLE_EVENTS.flat().find((e) => e.eventId === id);
+  if (kind === 'fusion') {
+    const f = FUSIONS.find((item) => item.id === id);
+    return f && fusionOffer(f);
+  }
+  if (kind === 'fallback') {
+    const f = FALLBACK_TALENTS.find((item) => item.id === id);
+    return f && fallbackOffer(f);
+  }
+  if (kind === 'learn') {
+    const def = ALL_SKILLS.find((s) => s.id === id);
+    return def && buildLearnOffer(def);
+  }
+  const inst = world.skills.find((s) => s.id === kind);
+  const t = inst?.def.talents.find((item) => item.id === id);
+  if (inst && t) return buildTalentOffer(inst.def, t, inst.getTalentStacks(t.id) + 1);
+  return undefined;
+}
+
 /**
  * Generates 3 roguelike upgrade cards according to all rules in 02 §11:
  * weights, prerequisites, exclusions, max 2 per skill, relevance guarantee,
@@ -172,8 +220,11 @@ export function generateOffers(world: World): Offer[] {
     const inst = world.skills[sIdx]!;
     const def = inst.def;
 
+    // Only the first route represents the shared opportunity in the card pool.
+    const entrance = def.talents.find((t) => t.kind === 'evolution');
     for (let tIdx = 0; tIdx < def.talents.length; tIdx++) {
       const t = def.talents[tIdx]!;
+      if (t.kind === 'evolution' && (inst.evolved || t !== entrance)) continue;
       const curStacks = inst.getTalentStacks(t.id);
       const maxStacks = t.maxStacks ?? 1;
       if (curStacks >= maxStacks) continue;
@@ -235,18 +286,7 @@ export function generateOffers(world: World): Offer[] {
       weight: W.evolution,
       isOwnedTalent: true,
       isNewEvoGuarantee,
-      offer: {
-        kind: 'fusion',
-        fusionId: f.id,
-        skills: f.skills,
-        icon: `fusion_${f.id}` as IconId,
-        crossSkillIcon: f.skills[1],
-        title: f.name,
-        ribbon: `${sA.def.name} × ${sB.def.name}`,
-        tag: '元素融合',
-        desc: f.desc,
-        isEvolution: true,
-      },
+      offer: fusionOffer(f),
     });
   }
 
@@ -275,6 +315,14 @@ export function generateOffers(world: World): Offer[] {
       accept(c);
       break;
     }
+  }
+
+  // Ground-only starters still need a way to answer the first flying wave.
+  if (world.skills.length > 0 && world.skills.length < PLAYER_BASE.maxSkills &&
+      !world.skills.some((s) => s.def.canHitAir)) {
+    const antiAir = candidates.filter((c) => c.offer.kind === 'learn' && getSkillDef(c.offer.skillId)!.canHitAir);
+    const option = world.rng.offer.pick(antiAir);
+    if (option) accept(option);
   }
 
   // Rule 1: Weighted draw without replacement, max 2 per skill
@@ -322,16 +370,7 @@ export function generateOffers(world: World): Offer[] {
   if (offers.length < OFFER_BALANCE.choicesPerPick) {
     for (let i = 0; i < FALLBACK_TALENTS.length && offers.length < OFFER_BALANCE.choicesPerPick; i++) {
       const fb = FALLBACK_TALENTS[i]!;
-      offers.push({
-        kind: 'fallback',
-        fallbackId: fb.id,
-        icon: fb.icon,
-        title: fb.name,
-        ribbon: '通用强化',
-        tag: '兜底',
-        desc: generateFallbackDesc(fb),
-        isEvolution: false,
-      });
+      offers.push(fallbackOffer(fb));
     }
   }
 
@@ -341,7 +380,35 @@ export function generateOffers(world: World): Offer[] {
 /**
  * Applies a chosen offer to World and updates anti-drought tracking across shown offers.
  */
-export function applyOffer(world: World, chosenOffer: Offer): void {
+export function applyOffer(world: World, chosenOffer: Offer, route: 0 | 1 = 0): void {
+  if (chosenOffer.kind === 'event') {
+    switch (chosenOffer.eventId) {
+      case 'ward':
+      case 'repair': {
+        const { hp, shield } = wallBenefit(world.wall, chosenOffer.eventId);
+        world.wall.hp += hp;
+        world.wall.shield += shield;
+        if (!hp && !shield) world.progression.rerolls++;
+        break;
+      }
+      case 'overload':
+        world.overdriveT = Math.max(world.overdriveT, EVENT_EFFECTS.speedSeconds);
+        for (const skill of world.skills) {
+          if (!skill.channeling) skill.cdLeft = skill.retryTimer = 0;
+        }
+        break;
+      case 'study':
+        world.player.globalDmgPct += EVENT_EFFECTS.damagePct;
+        break;
+      case 'focus':
+        world.progression.rerolls += EVENT_EFFECTS.rerolls;
+        break;
+      case 'insight':
+        world.progression.pendingPicks++;
+        break;
+    }
+    return;
+  }
   const chosenKey = offerHistoryKey(chosenOffer);
   const shown = world.progression.offers;
 
@@ -365,7 +432,10 @@ export function applyOffer(world: World, chosenOffer: Offer): void {
   }
 
   if (chosenOffer.kind === 'talent') {
-    world.addSkillTalent(chosenOffer.skillId, chosenOffer.talentId);
+    const talent = chosenOffer.isEvolution
+      ? evolutionPaths(getSkillDef(chosenOffer.skillId)!)[route]!.id
+      : chosenOffer.talentId;
+    world.addSkillTalent(chosenOffer.skillId, talent);
     return;
   }
 

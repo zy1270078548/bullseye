@@ -1,5 +1,7 @@
 import type { SkillDef } from '../../sim/types';
 
+export const FIREBALL_EVO_BLAZE = { zoneDur: 3, ratio: 0.4 } as const;
+
 export const FIREBALL_SKILL: SkillDef = {
   id: 'fireball',
   name: '火球术',
@@ -136,6 +138,7 @@ export const FIREBALL_SKILL: SkillDef = {
       kind: 'evolution',
       maxStacks: 1,
       requires: { talents: ['burst', 'blast', 'impact'] },
+      excludes: ['evo_blaze'],
       effects: [
         { stat: 'pierce', op: 'add', value: 2 },
         { stat: 'size', op: 'mul', value: 1.6 },
@@ -153,6 +156,19 @@ export const FIREBALL_SKILL: SkillDef = {
       requires: { talents: ['evo_pyro'] },
       effects: [{ stat: 'pierce', op: 'add', value: 2 }],
       descTpl: '炎爆术穿透再 +{pierce}',
+    },
+    {
+      id: 'evo_blaze',
+      name: '燎原火海',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['burst', 'blast', 'impact'] },
+      excludes: ['evo_pyro'],
+      effects: [],
+      flags: ['fireball.evoBlaze'],
+      params: FIREBALL_EVO_BLAZE,
+      descTpl: '爆炸留下 {zoneDur} 秒火海，每半秒造成爆炸伤害的 {ratioPct}%。',
     },
   ],
   recommended: [

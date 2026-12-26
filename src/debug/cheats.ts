@@ -1,3 +1,4 @@
+import { evolutionPaths } from '../data/evolutions';
 import { SKILL_SCHEDULE } from '../data/balance';
 import { getSkillDef, getTalentDef } from '../data/skills';
 import { spawnMonster } from '../sim/systems/spawnSystem';
@@ -69,7 +70,7 @@ function addTalentWithPrereqs(
  * Debug helper: equips a single skill fully evolved (all prereqs + evolution/capstone talent).
  * When `solo` is true, clears other skills & active projectiles/areas so its VFX can be inspected cleanly.
  */
-export function cheatEquipEvolvedSkill(world: World, skillId: SkillId, solo = true): boolean {
+export function cheatEquipEvolvedSkill(world: World, skillId: SkillId, solo = true, route: 0 | 1 = 0): boolean {
   const def = getSkillDef(skillId);
   if (!def) return false;
 
@@ -84,22 +85,9 @@ export function cheatEquipEvolvedSkill(world: World, skillId: SkillId, solo = tr
   if (!inst) return false;
 
   const visited = new Set<string>();
-  const evoTalents = def.talents.filter((t) => t.kind === 'evolution');
-  if (evoTalents.length > 0) {
-    for (const evo of evoTalents) {
-      addTalentWithPrereqs(world, skillId, evo.id, visited);
-    }
-  } else {
-    // Skills without an explicit evolution talent (e.g. grenade/focus): unlock highest-tier signature talents
-    let maxTier = 1;
-    for (const t of def.talents) {
-      if (t.kind !== 'negative' && t.tier > maxTier) maxTier = t.tier;
-    }
-    const capstones = def.talents.filter((t) => t.tier >= maxTier && t.kind !== 'negative');
-    for (const cap of capstones) {
-      addTalentWithPrereqs(world, skillId, cap.id, visited);
-    }
-  }
+  const path = evolutionPaths(def)[route]!;
+  if (inst.evolved) return inst.hasTalent(path.id);
+  addTalentWithPrereqs(world, skillId, path.id, visited);
 
   world.recomputeAllSkills();
   inst.channeling = false;

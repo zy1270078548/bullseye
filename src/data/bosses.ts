@@ -7,7 +7,7 @@ export const BOSSES: Readonly<Partial<Record<MonsterId, BossDef>>> = {
   slime_king: {
     id: 'slime_king',
     name: '史莱姆王',
-    tip: '任意流派，注意清小怪；击杀分裂出的 2 只史莱姆王子才算胜利',
+    tip: '蓄力后向前跳跃，狂暴时加速。用范围法术清小怪，击败分裂出的两位王子。',
     hp: 80000,
     speed: 14,
     radius: 64,
@@ -27,7 +27,7 @@ export const BOSSES: Readonly<Partial<Record<MonsterId, BossDef>>> = {
   demon_slime: {
     id: 'demon_slime',
     name: '恶魔史莱姆',
-    tip: '弹道减伤 40% 且受击叠加护盾；推荐高单发或非弹道技能（雷击、陨石、聚焦激光）',
+    tip: '弹道减伤 40%。无盾时每受击 22 次就开盾 3 秒，狂暴后只需 16 次。用雷击或榴弹打高单次伤害。',
     hp: 110000,
     speed: 13,
     radius: 62,
@@ -46,7 +46,7 @@ export const BOSSES: Readonly<Partial<Record<MonsterId, BossDef>>> = {
   storm_lord: {
     id: 'storm_lord',
     name: '风暴领主',
-    tip: '免疫大部分硬控与燃烧，但减速有效；用龙卷风/飓风控住蝙蝠随从',
+    tip: '免疫硬控和燃烧，仍能减速。风盾持续 3 秒，弹道伤害降低 80%。用闪电链或雷击清蝙蝠。',
     hp: 140000,
     speed: 15,
     radius: 60,
@@ -64,7 +64,7 @@ export const BOSSES: Readonly<Partial<Record<MonsterId, BossDef>>> = {
   water_lord: {
     id: 'water_lord',
     name: '水元素领主',
-    tip: '火免疫、冰伤转为治疗（不要带冰系！）；弱雷且雷伤向 120 内溅射 30%，推荐雷电流/榴弹',
+    tip: '免疫火伤，冰伤会为其回血。雷伤提高 50% 并向周围溅射。推荐雷击、闪电链或榴弹。',
     hp: 150000,
     speed: 14,
     radius: 60,
@@ -83,7 +83,7 @@ export const BOSSES: Readonly<Partial<Record<MonsterId, BossDef>>> = {
   ice_knight: {
     id: 'ice_knight',
     name: '冰晶骑士',
-    tip: '视为飞行单位，地面技能无法命中！弱火免冰，推荐火焰飞弹、激光、雷击、闪电链',
+    tip: '飞行时地面法术打不到它。免疫冰伤和燃烧，火伤提高 50%。可选火焰飞弹、雷击或激光。',
     hp: 180000,
     speed: 16,
     radius: 58,
@@ -103,7 +103,7 @@ export const BOSSES: Readonly<Partial<Record<MonsterId, BossDef>>> = {
   earth_lord: {
     id: 'earth_lord',
     name: '大地领主',
-    tip: '拦截弹道且免疫负面状态与雷电；弱风/光(+30%)，推荐飓风、龙卷、脉冲/聚焦激光、陨石、榴弹',
+    tip: '岩甲拦截弹道并免疫雷伤。风、光伤害提高 30%。可选飓风、龙卷风、激光或陨石。',
     hp: 145000,
     speed: 10.5,
     radius: 66,

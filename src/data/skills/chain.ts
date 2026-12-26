@@ -1,5 +1,7 @@
 import type { SkillDef } from '../../sim/types';
 
+export const CHAIN_EVO_RETURN = { ratioMul: 2.4 } as const;
+
 export const CHAIN_SKILL: SkillDef = {
   id: 'chain',
   name: '闪电链',
@@ -134,6 +136,7 @@ export const CHAIN_SKILL: SkillDef = {
       kind: 'evolution',
       maxStacks: 1,
       requires: { talents: ['cross', 'extend'] },
+      excludes: ['evo_return'],
       effects: [
         { stat: 'count', op: 'add', value: 1 },
         { stat: 'bounces', op: 'add', value: 2 },
@@ -141,6 +144,19 @@ export const CHAIN_SKILL: SkillDef = {
       flags: ['chain.evoStorm'],
       params: { forkChance: 0.3 },
       descTpl: '进化：初始目标 +{count}，弹射 +{bounces}，每次弹射 {forkChancePct}% 概率分叉 1 条额外闪电链',
+    },
+    {
+      id: 'evo_return',
+      name: '回流雷链',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['cross', 'extend'] },
+      excludes: ['evo_storm'],
+      effects: [],
+      flags: ['chain.evoReturn'],
+      params: CHAIN_EVO_RETURN,
+      descTpl: '末端电流回击起始目标，造成首击 {ratioMul} 倍伤害。若目标已死则转向最近的敌人。',
     },
   ],
   recommended: [

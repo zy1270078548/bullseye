@@ -98,6 +98,7 @@ function createEmptyMonster(): Monster {
     tempProjRedT: 0,
     tempShieldT: 0,
     hitCount: 0,
+    iceMarks: 0,
     bossPhase: 1,
     chargeT: 0,
     leapDist: 0,
@@ -164,6 +165,7 @@ function resetMonster(m: Monster): void {
   m.tempProjRedT = 0;
   m.tempShieldT = 0;
   m.hitCount = 0;
+  m.iceMarks = 0;
   m.bossPhase = 1;
   m.chargeT = 0;
   m.leapDist = 0;
@@ -489,6 +491,7 @@ export class World implements WorldReadonlyView {
     pendingPicks: 0,
     rerolls: PLAYER_BASE.baseRerolls as number,
     offers: null as Offer[] | null,
+    previewIndex: -1,
     levelUpDelayT: 0,
   };
 
@@ -523,7 +526,8 @@ export class World implements WorldReadonlyView {
   suppressOffers = false;
   devUnlockAll: boolean;
 
-  private entitySeq = 1;
+  lastEventWave = 0;
+  entitySeq = 1;
   private hooks: WorldSystemHooks;
 
   constructor(options: WorldOptions = {}, hooks: WorldSystemHooks = {}) {
@@ -806,6 +810,7 @@ export class World implements WorldReadonlyView {
   addSkillTalent(skillId: SkillId, talentId: string): boolean {
     const inst = this.getSkill(skillId);
     if (!inst) return false;
+    if (inst.evolved && inst.def.talents.some((t) => t.id === talentId && t.kind === 'evolution')) return false;
     inst.addTalent(talentId);
     this.recomputeAllSkills();
     return true;
@@ -865,14 +870,15 @@ export class World implements WorldReadonlyView {
     return true;
   }
 
-  chooseOffer(index: number): boolean {
+  chooseOffer(index: number, route: 0 | 1 = 0): boolean {
     if (this.state !== 'choosing' || !this.progression.offers) return false;
     const offer = this.progression.offers[index];
     if (!offer) return false;
 
-    this.hooks.applyOffer?.(this, offer);
+    this.progression.previewIndex = -1;
+    this.hooks.applyOffer?.(this, offer, route);
     this.progression.offers = null;
-    if (this.progression.pendingPicks > 0) {
+    if (offer.kind !== 'event' && this.progression.pendingPicks > 0) {
       this.progression.pendingPicks--;
     }
 
@@ -888,6 +894,7 @@ export class World implements WorldReadonlyView {
 
   reroll(): boolean {
     if (this.state !== 'choosing' || this.progression.rerolls <= 0) return false;
+    if (this.progression.previewIndex !== -1 || this.progression.offers?.[0]?.kind === 'event') return false;
     if (!this.hooks.generateOffers) return false;
     this.progression.rerolls--;
     const offers = this.hooks.generateOffers(this);
@@ -911,15 +918,17 @@ export class World implements WorldReadonlyView {
 
     // Fixed system schedule (07 M1-1)
     this.hooks.updateWave?.(this, dt);
-    this.hooks.updateSpawn?.(this, dt);
-    this.hooks.updateMonsterAI?.(this, dt);
-    this.hooks.updateMovement?.(this, dt);
-    this.hooks.updateStatus?.(this, dt);
-    this.hooks.updateSkills?.(this, dt);
-    this.hooks.updateProjectiles?.(this, dt);
-    this.hooks.updateAreas?.(this, dt);
-    this.hooks.updateWall?.(this, dt);
-    this.hooks.updateProgression?.(this, dt);
+    if (this.state === 'playing') {
+      this.hooks.updateSpawn?.(this, dt);
+      this.hooks.updateMonsterAI?.(this, dt);
+      this.hooks.updateMovement?.(this, dt);
+      this.hooks.updateStatus?.(this, dt);
+      this.hooks.updateSkills?.(this, dt);
+      this.hooks.updateProjectiles?.(this, dt);
+      this.hooks.updateAreas?.(this, dt);
+      this.hooks.updateWall?.(this, dt);
+      if (this.state === 'playing') this.hooks.updateProgression?.(this, dt);
+    }
 
     // Compact dead entities back into object pools (O(1) swap-remove, zero GC)
     compactAlive(this.monsters, this.monsterPool);

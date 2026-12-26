@@ -1,6 +1,7 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { angle, clamp, TAU } from '../../../core/math';
 import { getSkillEffectiveRange } from '../../../data/skillRanges';
+import { NOVA_EVO_TUNDRA, NOVA_HEART } from '../../../data/skills/nova';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
@@ -13,7 +14,12 @@ import { findDensestPoint, findNearestTarget } from '../targeting';
 export const AFLAG_NOVA_HEART = 1 << 6;
 export const AFLAG_NOVA_EVO_ZERO = 1 << 7;
 
-const NOVA_Y_SCALE = 0.82;
+export const NOVA_Y_SCALE = 0.82;
+
+export function novaRingRadius(a: Area): number {
+  const eruptDur = Math.min(0.28, Math.max(0.12, a.duration * 0.42));
+  return a.r * clamp(a.age / eruptDur, 0, 1);
+}
 
 export function castNova(world: World, inst: SkillInstance): boolean {
   const s = inst.stats;
@@ -45,6 +51,23 @@ export function castNova(world: World, inst: SkillInstance): boolean {
   if (inst.flags.has('nova.heart')) flags |= AFLAG_NOVA_HEART;
   if (inst.flags.has('nova.evoZero')) flags |= AFLAG_NOVA_EVO_ZERO;
   a.flags = flags;
+  if (inst.flags.has('nova.evoTundra') && world.areas.length < SIM_LIMITS.maxAreas) {
+    const ground = world.acquireArea();
+    ground.kind = 'frost_ground';
+    ground.skillId = 'nova';
+    ground.element = 'ice';
+    ground.x = a.x;
+    ground.y = a.y;
+    ground.r = a.r;
+    ground.duration = NOVA_EVO_TUNDRA.groundDur;
+    ground.tickInterval = 0.5;
+    ground.coef = NOVA_EVO_TUNDRA.coef;
+    ground.skillAmp = a.skillAmp;
+    ground.slowPct = NOVA_EVO_TUNDRA.slow;
+    ground.slowDur = 0.65;
+    ground.canHitAir = false;
+    ground.depth = 1;
+  }
   return true;
 }
 
@@ -53,13 +76,9 @@ export function castNova(world: World, inst: SkillInstance): boolean {
  * (first 0.28s) and hits each ground monster once, with inner-spire core bonuses.
  */
 export function updateNovaRing(world: World, a: Area): void {
-  const eruptDur = Math.min(0.28, Math.max(0.12, a.duration * 0.42));
-  const frac = clamp(a.age / eruptDur, 0, 1);
-  const curR = a.r * frac;
-  const heartParams = getTalentDef('nova', 'heart')?.params;
+  const curR = novaRingRadius(a);
   const zeroParams = getTalentDef('nova', 'evo_zero')?.params;
-  const innerR = a.r * (heartParams?.innerRatio ?? 0.4);
-  const innerDmgMul = heartParams?.innerDmgMul ?? 2.5;
+  const innerR = a.r * NOVA_HEART.innerRatio;
   const innerFreezeMul = zeroParams?.innerFreezeMul ?? 2;
   const zeroVuln = zeroParams?.vulnPct ?? 0.25;
 
@@ -77,7 +96,6 @@ export function updateNovaRing(world: World, a: Area): void {
     }
   }
 
-  let frostThunderCount = 0;
   for (let i = 0; i < snap.length; i++) {
     const m = snap[i]!;
     if (!m.alive) continue;
@@ -86,7 +104,7 @@ export function updateNovaRing(world: World, a: Area): void {
     const ellipDist = Math.hypot(dx, dy);
     const inInner = ellipDist <= innerR;
 
-    const condMul = (a.flags & AFLAG_NOVA_HEART) !== 0 && inInner ? innerDmgMul : 1;
+    const condMul = (a.flags & AFLAG_NOVA_HEART) !== 0 && inInner ? NOVA_HEART.innerDmgMul : 1;
     const res = applyDamage(world, m, {
       skillId: 'nova',
       source: 'nova',
@@ -115,9 +133,7 @@ export function updateNovaRing(world: World, a: Area): void {
           applyVuln(m, 'nova.evoZero', zeroVuln, applied);
         }
       }
-      if (handleFrostThunderOnNovaHit(world, m, a, frostThunderCount)) {
-        frostThunderCount++;
-      }
+      handleFrostThunderOnNovaHit(world, m, a);
     }
   }
 }

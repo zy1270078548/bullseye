@@ -1,14 +1,20 @@
 import { clamp, TAU } from '../../core/math';
 import type { Area, WorldReadonlyView } from '../../sim/types';
+import { NOVA_HEART } from '../../data/skills/nova';
+import { THUNDER_EVO_TRAP } from '../../data/skills/thunder';
 import { AFLAG_BALL_IS_SPLIT } from '../../sim/skills/behaviors/ball';
 import {
-  AFLAG_PULSE_WAVE_FINALE,
-  AFLAG_PULSE_WAVE_TILT_L,
-  AFLAG_PULSE_WAVE_TILT_R,
-} from '../../sim/skills/behaviors/pulse';
-import { AFLAG_TORNADO_IS_MINI } from '../../sim/skills/behaviors/tornado';
+  AFLAG_NOVA_EVO_ZERO,
+  AFLAG_NOVA_HEART,
+  NOVA_Y_SCALE,
+  novaRingRadius,
+} from '../../sim/skills/behaviors/nova';
+import { AFLAG_PULSE_SEAR } from '../../sim/skills/behaviors/pulse';
+import { AFLAG_FOCUS_RELAY } from '../../sim/skills/behaviors/focus';
+import { AFLAG_TORNADO_ANCHOR, AFLAG_TORNADO_IS_MINI } from '../../sim/skills/behaviors/tornado';
 import { PALETTE } from '../palette';
 import { getLoadedVfxImage } from '../spriteAssets';
+import { drawPulseWave } from './pulseWave';
 
 /**
  * Renders ground-level persistent/warning areas (Layer 3) on dark slate dungeon floor.
@@ -25,13 +31,41 @@ export function drawGroundAreasLayer(
 
     if (a.kind === 'thunder_strike') {
       drawThunderPreFlash(ctx, a);
+    } else if (a.kind === 'thunder_trap') {
+      // The inner broken ring marks the trigger, the outer glow the discharge.
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, a.age / THUNDER_EVO_TRAP.armDelay, (a.duration - a.age) / 0.4);
+      ctx.translate(a.x, a.y);
+      ctx.fillStyle = 'rgba(147, 51, 234, 0.16)';
+      ctx.beginPath();
+      ctx.arc(0, 0, a.r, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#d8b4fe';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.lineDashOffset = -time * 18;
+      ctx.beginPath();
+      ctx.arc(0, 0, a.r * THUNDER_EVO_TRAP.triggerRatio, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.moveTo(7, -21);
+      ctx.lineTo(-11, 2);
+      ctx.lineTo(0, 2);
+      ctx.lineTo(-7, 21);
+      ctx.lineTo(11, -3);
+      ctx.lineTo(1, -3);
+      ctx.fill();
+      ctx.restore();
+    } else if (a.kind === 'lightning_web') {
+      drawChainArc(ctx, a, time);
     } else if (a.kind === 'electric_field') {
       drawElectricField(ctx, a, time);
     } else if (a.kind === 'nova_ring') {
       drawNovaRing(ctx, a);
     } else if (a.kind === 'fire_zone') {
       drawFireZone(ctx, a, time);
-    } else if (a.kind === 'frost_storm') {
+    } else if (a.kind === 'frost_storm' || a.kind === 'frost_ground') {
       drawFrostStorm(ctx, a, time);
     } else if (a.kind === 'meteor_fall') {
       drawMeteorWarning(ctx, a);
@@ -71,7 +105,7 @@ export function drawTopAreasLayer(
     } else if (a.kind === 'pulse_beam') {
       drawPulseBeam(ctx, a, world, time);
     } else if (a.kind === 'pulse_wave') {
-      drawPulseWave(ctx, a, world, time);
+      drawPulseWave(ctx, a, world.layout);
     } else if (a.kind === 'focus_beam') {
       drawFocusBeam(ctx, a, world, time);
     } else if (a.kind === 'meteor_fall') {
@@ -204,7 +238,10 @@ function drawElectricField(ctx: CanvasRenderingContext2D, a: Area, time: number)
  * - Bright electrified relay orbs + starburst shock rings at every bounced target node
  */
 function drawChainArc(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
-  const fade = 1 - clamp((a.age - 0.22) / Math.max(0.08, a.duration - 0.22), 0, 1);
+  const web = a.kind === 'lightning_web';
+  const fade = web
+    ? clamp((a.duration - a.age) / 0.3, 0, 0.7)
+    : 1 - clamp((a.age - 0.22) / Math.max(0.08, a.duration - 0.22), 0, 1);
   if (fade <= 0.01 || a.segments.length === 0) return;
 
   const frameSeed = Math.floor(time * 24) + a.id * 17;
@@ -259,6 +296,16 @@ function drawChainArc(ctx: CanvasRenderingContext2D, a: Area, time: number): voi
     const widthMul = (a.evolved ? 1.18 : 1.0) * (isLaunch ? 0.85 : 1.08) * surge;
     const hopAlpha = fade * (isLaunch ? 0.82 : 1.0);
     const seedBase = i * 41.3 + a.id * 7.1;
+
+    if (web) {
+      ctx.globalAlpha = fade * 0.24;
+      ctx.strokeStyle = '#8b5cf6';
+      ctx.lineWidth = a.width;
+      ctx.beginPath();
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+      ctx.stroke();
+    }
 
     // 1. Primary bold electric chain arc (outer glow -> bright cyan -> white core)
     ctx.globalAlpha = hopAlpha * 0.72;
@@ -390,35 +437,37 @@ function drawLightningOrb(ctx: CanvasRenderingContext2D, a: Area, time: number):
  */
 function drawNovaRing(ctx: CanvasRenderingContext2D, a: Area): void {
   const k = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
-  const eruptK = clamp(a.age / Math.min(0.28, a.duration * 0.42), 0, 1);
   const fadeOut = k > 0.68 ? clamp((1 - k) / 0.32, 0, 1) : 1;
-  const curR = a.r * (0.28 + 0.72 * Math.sqrt(eruptK));
+  const curR = novaRingRadius(a);
+  const core = a.r * NOVA_HEART.innerRatio;
+  const zero = (a.flags & AFLAG_NOVA_EVO_ZERO) !== 0;
 
   ctx.save();
   ctx.globalAlpha = 0.88 * fadeOut;
 
   // Translucent frozen ground ring showing exact AoE coverage
   const grad = ctx.createRadialGradient(a.x, a.y, curR * 0.1, a.x, a.y, curR);
-  grad.addColorStop(0, a.evolved ? 'rgba(167, 139, 250, 0.35)' : 'rgba(186, 230, 253, 0.32)');
+  grad.addColorStop(0, zero ? 'rgba(167, 139, 250, 0.35)' : 'rgba(186, 230, 253, 0.32)');
   grad.addColorStop(0.65, 'rgba(56, 189, 248, 0.18)');
   grad.addColorStop(1, 'rgba(2, 132, 199, 0)');
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.ellipse(a.x, a.y, curR, curR * 0.82, 0, 0, TAU);
+  ctx.ellipse(a.x, a.y, curR, curR * NOVA_Y_SCALE, 0, 0, TAU);
   ctx.fill();
-
-  // Crisp expanding frost shockwave rim
-  ctx.strokeStyle = a.evolved ? '#a78bfa' : '#38bdf8';
-  ctx.lineWidth = a.evolved ? 3.5 : 2.6;
-  ctx.beginPath();
-  ctx.ellipse(a.x, a.y, curR, curR * 0.82, 0, 0, TAU);
+  ctx.strokeStyle = zero ? '#a78bfa' : '#38bdf8';
+  ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  if (eruptK < 0.95) {
-    ctx.strokeStyle = '#e0f2fe';
-    ctx.lineWidth = 1.8;
+  // The bonus radius stays fixed once the shockwave reaches it.
+  if (curR >= core && (zero || (a.flags & AFLAG_NOVA_HEART) !== 0)) {
+    ctx.strokeStyle = zero ? '#f5f3ff' : '#bae6fd';
+    ctx.lineWidth = zero ? 3 : 1.5;
     ctx.beginPath();
-    ctx.ellipse(a.x, a.y, curR * 0.85, curR * 0.7, 0, 0, TAU);
+    ctx.ellipse(a.x, a.y, core, core * NOVA_Y_SCALE, 0, 0, TAU);
+    if (zero) {
+      ctx.fillStyle = 'rgba(167, 139, 250, 0.26)';
+      ctx.fill();
+    }
     ctx.stroke();
   }
   ctx.restore();
@@ -429,6 +478,7 @@ function drawNovaRing(ctx: CanvasRenderingContext2D, a: Area): void {
  * shooting up cleanly from the battlefield floor above monsters!
  */
 function drawNovaCrystalCluster(ctx: CanvasRenderingContext2D, a: Area, time: number): void {
+  const zero = (a.flags & AFLAG_NOVA_EVO_ZERO) !== 0;
   const k = clamp(a.age / Math.max(0.01, a.duration), 0, 1);
   const popK = clamp(a.age / 0.16, 0, 1);
   const fadeOut = k > 0.66 ? clamp((1 - k) / 0.34, 0, 1) : 1;
@@ -436,45 +486,38 @@ function drawNovaCrystalCluster(ctx: CanvasRenderingContext2D, a: Area, time: nu
   // Snappy spring overshoot as crystal spires erupt from ground
   const overshoot = popK < 0.75 ? (popK / 0.75) * 1.12 : 1.12 - ((popK - 0.75) / 0.25) * 0.12;
   const scaleY = Math.max(0.15, overshoot);
-  const scaleX = 0.78 + 0.22 * Math.min(1, popK * 1.25);
-
-  const img = getLoadedVfxImage(a.evolved ? 'nova_evo' : 'nova');
+  const img = getLoadedVfxImage(zero ? 'nova_evo' : 'nova');
   ctx.save();
   ctx.translate(Math.round(a.x), Math.round(a.y));
   ctx.globalAlpha = fadeOut;
 
   if (img) {
-    // Size scales cleanly with a.r (normal r=120 -> ~235px wide cluster, expanded r=216 -> massive ~410px!)
-    const size = Math.round(a.r * (a.evolved ? 2.15 : 1.98));
+    // Keep the pixel crystal's foot inside the core so its rim remains readable.
+    const size = Math.round(a.r * (zero ? 0.95 : 0.84));
     // Anchor base of crystal cluster (~78% down the image) directly onto target ground point (0, 0)
     const baseAnchorY = Math.round(size * 0.78);
     ctx.save();
-    ctx.scale(scaleX, scaleY);
+    ctx.scale(popK, scaleY);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, -Math.round(size * 0.5), -baseAnchorY, size, size);
 
-    // Brief icy flash burst right as the spires burst out of the ground
-    if (popK < 0.85) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = (1 - popK / 0.85) * 0.65;
-      ctx.drawImage(img, -Math.round(size * 0.54), -Math.round(baseAnchorY * 1.04), Math.round(size * 1.08), Math.round(size * 1.08));
-    }
     ctx.restore();
 
     // Floating sparkling ice shards drifting upward during hold/shatter
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 6; i++) {
-      const ang = (i / 6) * TAU + a.id * 0.7;
-      const dist = a.r * (0.35 + (i % 3) * 0.22);
+    const curR = novaRingRadius(a);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * TAU + a.id * 0.7;
+      const dist = curR * (0.5 + (i % 2) * 0.22);
       const sx = Math.round(Math.cos(ang) * dist);
       const sy = Math.round(Math.sin(ang) * dist * 0.55 - k * 28 - (i % 2) * 14);
-      ctx.fillStyle = a.evolved && i % 2 === 0 ? '#c4b5fd' : '#e0f2fe';
+      ctx.fillStyle = zero && i % 2 === 0 ? '#c4b5fd' : '#e0f2fe';
       ctx.fillRect(sx - 2, sy - 2, 4, 4);
     }
   } else {
     // Crisp fallback crystal cluster before PNG decodes
-    const h = Math.round(a.r * 0.9 * scaleY);
-    ctx.fillStyle = '#38bdf8';
+    const h = Math.round(a.r * 0.68 * scaleY);
+    ctx.fillStyle = zero ? '#a78bfa' : '#38bdf8';
     ctx.fillRect(-10, -h, 20, h);
     ctx.fillStyle = '#e0f2fe';
     ctx.fillRect(-4, -h, 8, h);
@@ -492,6 +535,15 @@ function drawTornadoShadow(ctx: CanvasRenderingContext2D, a: Area): void {
   const fade = Math.min(1, a.age / 0.25) * Math.min(1, (a.duration - a.age) / 0.3);
   ctx.save();
   ctx.globalAlpha = clamp(fade, 0, 1) * 0.36;
+  if ((a.flags & AFLAG_TORNADO_ANCHOR) !== 0) {
+    ctx.strokeStyle = '#5eead4';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([14, 6]);
+    ctx.lineDashOffset = a.age * 34;
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, a.pullRadius, 0, TAU);
+    ctx.stroke();
+  }
   ctx.fillStyle = '#050812';
   ctx.beginPath();
   ctx.ellipse(a.x, a.y + 12, a.r * 1.05, a.r * 0.35, 0, 0, TAU);
@@ -719,6 +771,13 @@ function drawMeteorWarning(ctx: CanvasRenderingContext2D, a: Area): void {
   ctx.stroke();
   ctx.setLineDash([]);
 
+  if (a.explodeRadius > 0) {
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.6)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, a.explodeRadius, 0, TAU);
+    ctx.stroke();
+  }
   ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
   ctx.beginPath();
   ctx.arc(a.x, a.y, a.r * (1 - k * 0.72), 0, TAU);
@@ -813,11 +872,14 @@ function drawPulseBeam(
 ): void {
   const fadeIn = Math.min(1, a.age / 0.08);
   const fadeOut = Math.min(1, (a.duration - a.age) / 0.18);
-  const fade = clamp(Math.min(fadeIn, fadeOut), 0, 1);
+  // Evolved beams share the screen with either slashes or target brands.
+  const fade = clamp(Math.min(fadeIn, fadeOut), 0, 1) * (a.evolved ? 0.72 : 1);
   if (fade <= 0.01) return;
 
   const pulse = 1 + Math.sin(time * 48 + a.id) * 0.08;
-  const topY = world.layout.SPAWN_Y - 20;
+  // Map the canvas top back to battle coordinates, including letterboxing and shake.
+  const { d, f } = ctx.getTransform();
+  const topY = -f / d - 1;
   const botY = world.layout.WALL_Y;
   const w = a.width * pulse;
   const halfW = w * 0.5;
@@ -833,19 +895,22 @@ function drawPulseBeam(
   const beamGrad = ctx.createLinearGradient(a.x - halfW - glowPad, 0, a.x + halfW + glowPad, 0);
   beamGrad.addColorStop(0, 'rgba(245, 158, 11, 0)');
   beamGrad.addColorStop(0.22, 'rgba(245, 158, 11, 0.45)');
-  beamGrad.addColorStop(0.38, '#f59e0b');
+  const core = (a.flags & AFLAG_PULSE_SEAR) !== 0 ? '#f43f5e' : '#f59e0b';
+  beamGrad.addColorStop(0.38, core);
   beamGrad.addColorStop(0.5, '#ffffff');
-  beamGrad.addColorStop(0.62, '#f59e0b');
+  beamGrad.addColorStop(0.62, core);
   beamGrad.addColorStop(0.78, 'rgba(245, 158, 11, 0.45)');
   beamGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
   ctx.fillStyle = beamGrad;
   ctx.fillRect(a.x - halfW - glowPad, topY, w + glowPad * 2, h);
 
   // Razor-bright inner plasma filament
+  const filament = a.evolved ? 0.24 : 0.42;
   ctx.fillStyle = '#fef9c3';
-  ctx.fillRect(a.x - halfW * 0.42, topY, w * 0.42, h);
+  ctx.fillRect(a.x - halfW * filament, topY, w * filament, h);
+  const white = a.evolved ? 0.12 : 0.2;
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(a.x - halfW * 0.2, topY, w * 0.2, h);
+  ctx.fillRect(a.x - halfW * white, topY, w * white, h);
 
   // Surging upward plasma interference rings racing along the beam column
   const ringCount = 7;
@@ -883,7 +948,7 @@ function drawPulseBeam(
   }
 
   // High-energy emitter crystal muzzle flare & anchor lens at wall crest
-  const muzzleR = Math.max(18, w * 1.05);
+  const muzzleR = Math.max(18, w * (a.evolved ? 0.62 : 1.05));
   const g = ctx.createRadialGradient(a.x, botY, 2, a.x, botY, muzzleR);
   g.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
   g.addColorStop(0.38, 'rgba(253, 224, 71, 0.82)');
@@ -907,206 +972,6 @@ function drawPulseBeam(
   ctx.restore();
 }
 
-function drawPulseWave(
-  ctx: CanvasRenderingContext2D,
-  a: Area,
-  world: WorldReadonlyView,
-  time: number,
-): void {
-  const isFinale = (a.flags & AFLAG_PULSE_WAVE_FINALE) !== 0;
-
-  // Still queued behind prior slashes: invisible until launch or charge window starts
-  if (a.auxTimer > 0) {
-    if (!isFinale || a.tuneTime <= 0 || a.auxTimer > a.tuneTime) return;
-    // Charged Finale wind-up visual along the wall!
-    const W = world.layout.W;
-    const cy = world.layout.WALL_Y - 10;
-    const cx = W * 0.5;
-    const charge = clamp(1 - a.auxTimer / Math.max(0.01, a.tuneTime), 0, 1);
-    const ease = charge * charge;
-    const span = W * (0.28 + 0.72 * charge);
-    const pulse = 1 + Math.sin(time * 48) * 0.14;
-
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-
-    // Gathering wall-wide energy band
-    const bandGrad = ctx.createLinearGradient(cx - span * 0.5, cy, cx + span * 0.5, cy);
-    bandGrad.addColorStop(0, 'rgba(245, 158, 11, 0)');
-    bandGrad.addColorStop(0.25, `rgba(251, 191, 36, ${0.35 + 0.55 * ease})`);
-    bandGrad.addColorStop(0.5, `rgba(255, 255, 255, ${0.55 + 0.45 * ease})`);
-    bandGrad.addColorStop(0.75, `rgba(251, 191, 36, ${0.35 + 0.55 * ease})`);
-    bandGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
-    ctx.strokeStyle = bandGrad;
-    ctx.lineWidth = (6 + 18 * ease) * pulse;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(cx - span * 0.5, cy + 4);
-    ctx.quadraticCurveTo(cx, cy - (10 + 26 * ease), cx + span * 0.5, cy + 4);
-    ctx.stroke();
-
-    // Central converging solar orb & imploding charge ring
-    const orbR = (14 + 34 * ease) * pulse;
-    const orbGrad = ctx.createRadialGradient(cx, cy - 10 * ease, 2, cx, cy - 10 * ease, orbR);
-    orbGrad.addColorStop(0, '#ffffff');
-    orbGrad.addColorStop(0.4, `rgba(254, 240, 138, ${0.7 + 0.3 * charge})`);
-    orbGrad.addColorStop(0.75, `rgba(245, 158, 11, ${0.4 + 0.4 * charge})`);
-    orbGrad.addColorStop(1, 'rgba(192, 132, 252, 0)');
-    ctx.fillStyle = orbGrad;
-    ctx.beginPath();
-    ctx.arc(cx, cy - 10 * ease, orbR, 0, TAU);
-    ctx.fill();
-
-    // Imploding focus ring shrinking down onto the core
-    const ringR = Math.max(8, (1 - charge) * 95 + 10);
-    ctx.strokeStyle = `rgba(254, 249, 195, ${0.35 + 0.65 * charge})`;
-    ctx.lineWidth = 2 + 2.5 * charge;
-    ctx.beginPath();
-    ctx.arc(cx, cy - 10 * ease, ringR, Math.PI, TAU);
-    ctx.stroke();
-
-    // Inward-streaming pixel charge particles
-    for (let i = 0; i < 12; i++) {
-      const ang = Math.PI + ((i + 0.5) / 12) * Math.PI;
-      const dist = (1 - ((charge * 1.8 + i * 0.13) % 1)) * 120 + 12;
-      const px = Math.round(cx + Math.cos(ang) * dist * 1.6);
-      const py = Math.round(cy + Math.sin(ang) * dist * 0.75);
-      const sz = i % 2 === 0 ? 4 : 3;
-      ctx.fillStyle = i % 3 === 0 ? '#ffffff' : '#fde047';
-      ctx.globalAlpha = 0.45 + 0.55 * charge;
-      ctx.fillRect(px - 2, py - 2, sz, sz);
-    }
-
-    ctx.restore();
-    return;
-  }
-
-  const W = world.layout.W;
-  const halfH = Math.max(12, a.height * 0.5);
-  const dirY = a.vy > 0 ? 1 : -1; // normally -1 (sweeping upward from wall to top!)
-  const archDepth = Math.min(isFinale ? 48 : 30, halfH * (isFinale ? 1.45 : 1.25)) * dirY;
-  const trailLen = Math.max(isFinale ? 95 : 42, a.height * (isFinale ? 2.6 : 1.85)) * -dirY;
-  const frameSeed = Math.floor(time * 24) + a.id * 31;
-  const tiltDir =
-    (a.flags & AFLAG_PULSE_WAVE_TILT_L) !== 0
-      ? -1
-      : (a.flags & AFLAG_PULSE_WAVE_TILT_R) !== 0
-        ? 1
-        : 0;
-  const tiltOffset = isFinale ? 0 : tiltDir * 24;
-
-  const waveY = (x: number): number => {
-    const nx = (x / Math.max(1, W)) * 2 - 1; // [-1, 1]
-    // Graceful forward-bowed crescent blade arc (subtle sword-slash slant on rapid slashes)
-    return a.y + (1 - nx * nx) * archDepth + nx * tiltOffset;
-  };
-
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-
-  // 1. Sweeping luminous plasma wake behind the arched wave front
-  const wakeGrad = ctx.createLinearGradient(0, a.y + archDepth, 0, a.y + trailLen);
-  if (isFinale) {
-    wakeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
-    wakeGrad.addColorStop(0.22, 'rgba(254, 240, 138, 0.72)');
-    wakeGrad.addColorStop(0.55, 'rgba(245, 158, 11, 0.42)');
-    wakeGrad.addColorStop(0.82, 'rgba(192, 132, 252, 0.18)');
-    wakeGrad.addColorStop(1, 'rgba(192, 132, 252, 0)');
-  } else {
-    wakeGrad.addColorStop(0, 'rgba(254, 249, 195, 0.68)');
-    wakeGrad.addColorStop(0.3, 'rgba(56, 189, 248, 0.42)');
-    wakeGrad.addColorStop(0.7, 'rgba(245, 158, 11, 0.14)');
-    wakeGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
-  }
-  ctx.fillStyle = wakeGrad;
-  ctx.beginPath();
-  ctx.moveTo(0, waveY(0));
-  for (let i = 1; i <= 18; i++) {
-    const px = (i / 18) * W;
-    ctx.lineTo(px, waveY(px));
-  }
-  for (let i = 18; i >= 0; i--) {
-    const px = (i / 18) * W;
-    ctx.lineTo(px, waveY(px) + trailLen);
-  }
-  ctx.closePath();
-  ctx.fill();
-
-  // 2. Multi-layer glowing arched shockwave crest
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const strokeCrest = (offsetY: number, width: number, color: string): void => {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    for (let i = 0; i <= 20; i++) {
-      const px = (i / 20) * W;
-      const py = waveY(px) + offsetY;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
-  };
-
-  if (isFinale) {
-    // Charged Finale: violet-gold outer aura -> blazing amber -> solar yellow -> blinding white core
-    strokeCrest(0, halfH * 1.7, 'rgba(192, 132, 252, 0.34)');
-    strokeCrest(0, halfH * 1.25, 'rgba(245, 158, 11, 0.62)');
-    strokeCrest(0, halfH * 0.72, '#fde047');
-    strokeCrest(dirY * 2, Math.max(5, halfH * 0.36), '#ffffff');
-  } else {
-    // Rapid Crescent Sword Slash: razor cyan-gold plasma edge
-    strokeCrest(0, halfH * 1.25, 'rgba(56, 189, 248, 0.38)');
-    strokeCrest(0, halfH * 0.72, '#fbbf24');
-    strokeCrest(0, halfH * 0.36, '#fef08a');
-    strokeCrest(dirY * 1.5, Math.max(3, halfH * 0.18), '#ffffff');
-  }
-
-  // 3. Live crackling horizontal electric plasma arc racing along the wave front
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = isFinale ? 3 : 1.8;
-  ctx.beginPath();
-  for (let i = 0; i <= 24; i++) {
-    const px = (i / 24) * W;
-    const jitter = Math.sin(i * 43.7 + frameSeed * 19.3) * (halfH * (isFinale ? 0.5 : 0.38));
-    const py = waveY(px) + jitter;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.stroke();
-
-  // 4. Pixel energy shards & supersonic wake sparks streaming behind the wave
-  const sparkCount = isFinale ? 22 : 12;
-  for (let k = 0; k < sparkCount; k++) {
-    const frac = (k + 0.5) / sparkCount;
-    const px = Math.round(frac * W + Math.sin(time * 14 + k * 2.1) * 8);
-    const lag = ((time * (isFinale ? 4.4 : 3.8) + k * 0.19 + a.id * 0.11) % 1 + 1) % 1;
-    const py = Math.round(waveY(px) + trailLen * (0.1 + lag * 0.85));
-    const sz = isFinale ? (k % 3 === 0 ? 6 : 4) : k % 3 === 0 ? 4 : 3;
-    ctx.globalAlpha = (1 - lag) * 0.94;
-    ctx.fillStyle =
-      k % 3 === 0 ? '#ffffff' : isFinale ? (k % 2 === 0 ? '#fde047' : '#e879f9') : '#bae6fd';
-    ctx.fillRect(px - Math.round(sz * 0.5), py - Math.round(sz * 0.5), sz, sz * 2);
-  }
-
-  // 5. Wall-edge plasma friction flares at left & right battlefield borders
-  ctx.globalAlpha = 0.95;
-  const flareR = isFinale ? 38 : 22;
-  for (const edgeX of [4, W - 4]) {
-    const ey = waveY(edgeX);
-    const g = ctx.createRadialGradient(edgeX, ey, 2, edgeX, ey, flareR);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.42, isFinale ? 'rgba(253, 224, 71, 0.92)' : 'rgba(125, 211, 252, 0.82)');
-    g.addColorStop(1, 'rgba(245, 158, 11, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(edgeX, ey, flareR, 0, TAU);
-    ctx.fill();
-  }
-
-  ctx.restore();
-}
-
 function drawFocusBeam(
   ctx: CanvasRenderingContext2D,
   a: Area,
@@ -1119,22 +984,28 @@ function drawFocusBeam(
   const ty = a.y;
   const pulse = 1 + Math.sin(time * 36) * 0.16;
   const evoMul = a.evolved ? 1.35 : 1;
+  const relay = (a.flags & AFLAG_FOCUS_RELAY) !== 0;
+  const glint = relay ? '#99f6e4' : '#fde047';
 
   ctx.save();
   ctx.lineCap = 'round';
   // Ruby-magenta outer glow matching the crystal focus icon
-  ctx.strokeStyle = a.evolved ? 'rgba(250, 204, 21, 0.45)' : 'rgba(244, 63, 94, 0.42)';
+  ctx.strokeStyle = relay
+    ? 'rgba(20, 184, 166, 0.45)'
+    : a.evolved
+      ? 'rgba(250, 204, 21, 0.45)'
+      : 'rgba(244, 63, 94, 0.42)';
   ctx.lineWidth = 18 * pulse * evoMul;
   ctx.beginPath();
   ctx.moveTo(ox, oy);
   ctx.lineTo(tx, ty);
   ctx.stroke();
 
-  ctx.strokeStyle = a.evolved ? '#f59e0b' : '#f43f5e';
+  ctx.strokeStyle = relay ? '#14b8a6' : a.evolved ? '#f59e0b' : '#f43f5e';
   ctx.lineWidth = 10 * pulse * evoMul;
   ctx.stroke();
 
-  ctx.strokeStyle = '#fde047';
+  ctx.strokeStyle = glint;
   ctx.lineWidth = 5 * pulse * evoMul;
   ctx.stroke();
 
@@ -1147,7 +1018,7 @@ function drawFocusBeam(
   ctx.globalCompositeOperation = 'lighter';
   const g = ctx.createRadialGradient(tx, ty, 2, tx, ty, sz * 1.4);
   g.addColorStop(0, '#ffffff');
-  g.addColorStop(0.4, a.evolved ? '#fde047' : '#fb7185');
+  g.addColorStop(0.4, a.evolved ? glint : '#fb7185');
   g.addColorStop(1, 'rgba(244, 63, 94, 0)');
   ctx.fillStyle = g;
   ctx.beginPath();
@@ -1190,7 +1061,8 @@ function drawFrostStorm(ctx: CanvasRenderingContext2D, a: Area, time: number): v
   ctx.globalCompositeOperation = 'lighter';
 
   // Rotating 6-point crystalline frost sigil in the storm core
-  const sigilRot = time * 1.15 + a.id;
+  const ground = a.kind === 'frost_ground';
+  const sigilRot = ground ? a.id : time * 1.15 + a.id;
   ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
   ctx.lineWidth = 2;
   for (let i = 0; i < 6; i++) {
@@ -1207,6 +1079,16 @@ function drawFrostStorm(ctx: CanvasRenderingContext2D, a: Area, time: number): v
     ctx.moveTo(ca * barbR, sa * barbR);
     ctx.lineTo(Math.cos(ang - 0.35) * (barbR + 10), Math.sin(ang - 0.35) * (barbR + 10));
     ctx.stroke();
+  }
+
+  if (ground) {
+    ctx.setLineDash([12, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+    return;
   }
 
   // Swirling multi-ring blizzard wind ribbons

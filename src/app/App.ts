@@ -1,6 +1,6 @@
 import { QUALITY_CONFIG } from '../config/quality';
 import { formatAchievementReward } from '../data/achievements';
-import { getStageDef, MAX_CAMPAIGN_STAGE } from '../data/stages';
+import { getStageDef, getWaveWarning, MAX_CAMPAIGN_STAGE } from '../data/stages';
 import { DebugPanel, isDebugEnabled } from '../debug/DebugPanel';
 import { SaveManager } from '../meta/save';
 import { AudioManager, mapCastSfx, mapExplosionSfx, mapHitSfx } from '../platform/audio';
@@ -68,6 +68,7 @@ export class App {
 
   private scene: AppScene = 'menu';
   private battle: BattleController | null = null;
+  private runSnapshotPending = false;
   private currentStageId = 1;
   private currentAscension = 0;
   private buildPanelOpen = false;
@@ -201,16 +202,18 @@ export class App {
         const updated = this.save.updateSettings(patch);
         this.applySettings(updated);
       },
-      onExportSave: () => this.save.exportBase64(),
+      onExportSave: () => {
+        this.saveCurrentRunSnapshot();
+        return this.save.exportBase64();
+      },
       onImportSave: (b64) => {
         const res = this.save.importBase64(b64);
         if (res.ok) {
           this.currentStageId = this.getRecommendedHomeStage();
+          this.currentAscension = 0;
           this.applySettings(this.save.current.settings);
+          this.enterMenu();
           this.settingsOverlay.show(this.save.current.settings);
-          if (this.scene === 'menu') {
-            this.menuScreen.show(this.currentStageId, this.save, this.currentAscension);
-          }
         }
         return res;
       },
@@ -224,10 +227,7 @@ export class App {
             this.currentStageId = 1;
             this.currentAscension = 0;
             this.applySettings(this.save.current.settings);
-            this.settingsOverlay.hide();
-            if (this.scene === 'menu') {
-              this.menuScreen.show(this.currentStageId, this.save, this.currentAscension);
-            }
+            this.enterMenu();
           },
         );
       },
@@ -240,7 +240,13 @@ export class App {
     });
 
     this.choiceOverlay = new ChoiceOverlay(uiRoot, {
-      onChoose: (idx) => {
+      onPreview: (idx) => {
+        const world = this.battle!.world;
+        world.progression.previewIndex = idx;
+        this.choiceOverlay.show(world, world.progression.offers!);
+        this.runSnapshotPending = true;
+      },
+      onChoose: (idx, route) => {
         if (!this.battle) return;
         this.audio.play('select');
         this.haptics.tap();
@@ -248,9 +254,9 @@ export class App {
         if (w.stage.id === 1 && !w.stage.endless && !this.save.getTutorialFlag('firstPick')) {
           this.save.setTutorialFlag('firstPick', true);
         }
-        const ok = this.battle.chooseOffer(idx);
+        const ok = this.battle.chooseOffer(idx, route);
         if (ok) {
-          this.saveCurrentRunSnapshot();
+          this.runSnapshotPending = true;
           const hasEvo = w.skills.some((s) => s.evolved);
           if (hasEvo) {
             this.evaluateAndNotifyAchievements(true);
@@ -264,7 +270,7 @@ export class App {
         if (!this.battle) return;
         this.audio.play('select');
         this.battle.reroll();
-        this.saveCurrentRunSnapshot();
+        this.runSnapshotPending = true;
       },
     });
 
@@ -365,7 +371,7 @@ export class App {
         this.renderer.invalidateCaches();
         this.viewport.update();
         this.audio.resumeFromBackground();
-        if (this.scene === 'menu') {
+        if (this.scene === 'menu' || this.battle?.world.state === 'choosing') {
           this.bgm.resume();
         }
       },
@@ -447,6 +453,8 @@ export class App {
           this.qualityGovernor.recordFrame(elapsedMs);
         }
         const { alpha } = this.battle.update(dt, nowMs);
+        // Wave and offer events fire before the step has finished compacting its entity pools.
+        if (this.runSnapshotPending) this.saveCurrentRunSnapshot();
         if (w.state === 'playing') {
           this.renderer.updateFx(dt);
           // Low-wall (<25% HP) rhythmic heartbeat audio feedback (05 §6)
@@ -545,15 +553,16 @@ export class App {
     this.teardownBattle();
     this.currentStageId = snap.endless ? 0 : snap.stage;
     this.currentAscension = snap.endless ? 0 : (snap.ascension ?? 0);
-    this.viewport.lockLayout(false);
-    this.viewport.update();
-    this.viewport.lockLayout(true);
+    const world = restoreWorldFromSnapshot(snap, this.viewport.current.layout, this.save.devUnlockOverride);
+    this.viewport.lockLayout(true, world.layout);
     this.renderer.invalidateCaches();
     this.lastMs = performance.now();
-    const layout = this.viewport.current.layout;
-    const world = restoreWorldFromSnapshot(snap, layout, this.save.devUnlockOverride);
-    this.attachBattleWorld(world);
-    this.saveCurrentRunSnapshot();
+    this.attachBattleWorld(world, snap.speed);
+    const { offers, rerolls } = world.progression;
+    if (offers) {
+      world.events.emit('offersReady', { offers, rerolls: offers[0]?.kind === 'event' ? 0 : rerolls });
+    }
+    if (snap.version === 1) this.saveCurrentRunSnapshot();
   }
 
   startBattle(stageId: number, ascension = 0): void {
@@ -586,10 +595,11 @@ export class App {
     this.attachBattleWorld(world);
   }
 
-  private attachBattleWorld(world: World): void {
+  private attachBattleWorld(world: World, speed: 1 | 2 | 3 = 1): void {
     this.scene = 'battle';
     this.lowHpHeartbeatAcc = 0;
     const controller = new BattleController(world);
+    controller.setSpeed(speed);
     this.battle = controller;
 
     this.renderer.bindWorld(world);
@@ -597,7 +607,9 @@ export class App {
 
     this.worldUnsubs.push(
       world.events.on('waveStart', (ev) => {
-        this.saveCurrentRunSnapshot();
+        const warning = getWaveWarning(world.stage, ev.wave);
+        if (warning) this.toastBanner.push({ kind: 'tutorial', ...warning, durationMs: 4600 });
+        this.runSnapshotPending = true;
         // Stage 1 Wave 3 first-time flying enemy tutorial bubble (04 §5.3)
         if (
           world.stage.id === 1 &&
@@ -686,13 +698,14 @@ export class App {
         this.haptics.bossIntro();
       }),
       world.events.on('offersReady', (ev) => {
+        this.runSnapshotPending = true;
         this.buildPanel.hide();
         this.buildPanelOpen = false;
         const firstTut =
           world.stage.id === 1 &&
           !world.stage.endless &&
           !this.save.getTutorialFlag('firstPick')
-            ? '新手提示：点击卡牌学习新技能或强化已有技能'
+            ? '法师自动攻击。选卡学习或强化技能，飞行怪需要对空技能。'
             : undefined;
         this.choiceOverlay.show(world, ev.offers, firstTut);
       }),
@@ -817,11 +830,13 @@ export class App {
   }
 
   private saveCurrentRunSnapshot(): void {
+    this.runSnapshotPending = false;
     if (!this.battle || this.scene !== 'battle') return;
     const w = this.battle.world;
     if (w.state === 'won' || w.state === 'lost') return;
     if (w.wave.current <= 0 || w.skills.length === 0) return;
     const snap = exportRunSnapshot(w, Date.now());
+    snap.speed = this.battle.speed;
     this.save.saveRunSnapshot(snap);
   }
 
@@ -876,6 +891,7 @@ export class App {
   }
 
   private teardownBattle(): void {
+    this.runSnapshotPending = false;
     this.bgm.stop();
     if (this.resultDelayTimer !== null) {
       window.clearTimeout(this.resultDelayTimer);

@@ -162,6 +162,7 @@ export const MISSILE_SKILL: SkillDef = {
       kind: 'evolution',
       maxStacks: 1,
       requires: { talents: ['multicast2', 'volley', 'amp'] },
+      excludes: ['evo_lance'],
       effects: [
         { stat: 'cd', op: 'mul', value: 0.95 },
         { stat: 'count', op: 'add', value: 2 },
@@ -169,6 +170,21 @@ export const MISSILE_SKILL: SkillDef = {
       flags: ['missile.evoStorm'],
       params: { bonusChance: 0.15 },
       descTpl: '进化：冷却 ×{cdMul}，单次弹道 +{count}，命中 {bonusChancePct}% 概率追加 1 枚飞弹',
+    },
+    {
+      id: 'evo_lance',
+      name: '破阵星矛',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['multicast2', 'volley', 'amp'] },
+      excludes: ['evo_storm'],
+      effects: [
+        { stat: 'coef', op: 'mul', value: 2.1 },
+        { stat: 'pierce', op: 'add', value: 1 },
+      ],
+      flags: ['missile.evoLance'],
+      descTpl: '飞弹集中追击血量最高的敌人，单发伤害 ×{coefMul}，穿透 +{pierce}。',
     },
   ],
   recommended: [

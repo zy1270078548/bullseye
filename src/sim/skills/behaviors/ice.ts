@@ -5,7 +5,12 @@ import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { World } from '../../World';
 import { findThreatTarget } from '../targeting';
-import { PFLAG_ICE_FROSTBITE, PFLAG_ICE_IMPACT, PFLAG_ICE_SPLIT } from './missile';
+import {
+  PFLAG_ICE_FROSTBITE,
+  PFLAG_ICE_IMPACT,
+  PFLAG_ICE_SHATTER,
+  PFLAG_ICE_SPLIT,
+} from './missile';
 
 const ICE_RADIUS = 8;
 
@@ -14,6 +19,7 @@ function buildIceFlags(inst: SkillInstance): number {
   if (inst.flags.has('ice.impact')) flags |= PFLAG_ICE_IMPACT;
   if (inst.flags.has('ice.frostbite')) flags |= PFLAG_ICE_FROSTBITE;
   if (inst.flags.has('ice.split')) flags |= PFLAG_ICE_SPLIT;
+  if (inst.flags.has('ice.evoShatter')) flags |= PFLAG_ICE_SHATTER;
   return flags;
 }
 

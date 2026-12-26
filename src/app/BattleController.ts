@@ -73,8 +73,8 @@ export class BattleController {
     }
   }
 
-  chooseOffer(index: number): boolean {
-    const ok = this.world.chooseOffer(index);
+  chooseOffer(index: number, route: 0 | 1 = 0): boolean {
+    const ok = this.world.chooseOffer(index, route);
     if (ok && this.world.state === 'playing') {
       this.stepper.reset();
     }

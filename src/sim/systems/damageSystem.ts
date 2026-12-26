@@ -22,7 +22,8 @@ const EMPTY_RESULT: DamageResult = {
  * recursion depth cap (depth >= 3), and per-skill damage stats.
  */
 export function applyDamage(world: World, target: Monster, ev: DamageEvent): DamageResult {
-  if (!target.alive) return EMPTY_RESULT;
+  // A lethal hit may trigger splash before the outer hit has dispatched its kill.
+  if (!target.alive || target.hp <= 0) return EMPTY_RESULT;
 
   // Flying monsters can only be damaged by anti-air attacks
   if (target.flying && !ev.canHitAir) {
@@ -175,6 +176,7 @@ export function applyDamage(world: World, target: Monster, ev: DamageEvent): Dam
   );
 
   // 4. Shield absorbs first, then HP
+  const before = target.hp + target.shield;
   let shieldAbsorbed = 0;
   let hpLost = final;
   if (target.shield > 0) {
@@ -211,13 +213,14 @@ export function applyDamage(world: World, target: Monster, ev: DamageEvent): Dam
     target.squashT = 0.08;
   }
 
-  // Track skill damage stats
+  // Count actual shield and health removed, including an execution, without overkill.
   world.stats.damageBySkill[ev.skillId] =
-    (world.stats.damageBySkill[ev.skillId] ?? 0) + final;
+    (world.stats.damageBySkill[ev.skillId] ?? 0) + (before - target.shield - Math.max(0, target.hp));
 
   const isBig = executed || (!ev.isDot && final >= target.maxHp * JUICE_TIMING.bigDamageHpRatio);
   world.events.emit('hit', {
     targetId: target.id,
+    source: ev.source,
     x: target.x,
     y: target.y,
     amount: final,

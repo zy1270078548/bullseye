@@ -1,4 +1,6 @@
 import { clamp, lerp, TAU } from '../../core/math';
+import { GRENADE_EVO_FUSE, GRENADE_EVO_MINE } from '../../data/skills/grenade';
+import { PFLAG_MISSILE_LANCE } from '../../sim/skills/behaviors/missile';
 import { PFLAG_GRENADE_DOOM } from '../../sim/skills/behaviors/grenade';
 import { PFLAG_LOG_IGNITE } from '../../sim/skills/behaviors/log';
 import type { Projectile, WorldReadonlyView } from '../../sim/types';
@@ -45,6 +47,29 @@ export function drawProjectilesLayer(
     } else if (p.kind === 'hurricane' || p.kind === 'hurricane_mini') {
       drawHurricaneBlade(ctx, p, x, y, time, hasPrismGale);
     }
+  }
+
+  if (world.skills.some((s) => s.flags.has('ice.evoShatter'))) {
+    ctx.save();
+    ctx.fillStyle = '#a5f3fc';
+    ctx.strokeStyle = '#075985';
+    ctx.lineWidth = 1.5;
+    for (const m of world.monsters) {
+      if (!m.alive || m.iceMarks === 0) continue;
+      const y = lerp(m.prevY, m.y, alpha) - m.r - 12;
+      for (let j = 0; j < m.iceMarks; j++) {
+        const x = lerp(m.prevX, m.x, alpha) + (2 * j - m.iceMarks + 1) * 6;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 7);
+        ctx.lineTo(x + 4, y);
+        ctx.lineTo(x, y + 7);
+        ctx.lineTo(x - 4, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   // Enemy ranged projectiles (studio pixel-art sprites rotated strictly along travel trajectory)
@@ -115,6 +140,8 @@ function drawMissile(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y:
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   ctx.rotate(p.angle);
+
+  if ((p.flags & PFLAG_MISSILE_LANCE) !== 0) ctx.scale(1.55, 0.8);
 
   // Luminous additive arcane aura centered on the bolt head
   ctx.save();
@@ -411,6 +438,8 @@ function drawRollingLog(
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
 
+  if (p.vx !== 0) ctx.rotate(Math.sign(p.vx) * Math.PI * 0.5);
+
   // Soft wide contact shadow anchored on the stone floor beneath the rolling cylinder
   ctx.fillStyle = 'rgba(4, 6, 12, 0.48)';
   ctx.beginPath();
@@ -477,40 +506,84 @@ function drawGrenade(
   const heightNorm = z / Math.max(1, p.arcHeight);
   const shadowScale = 1 - 0.42 * heightNorm;
   const isDoom = p.evolved || (p.flags & PFLAG_GRENADE_DOOM) !== 0 || p.explodeRadius >= 95;
-  const img = getLoadedVfxImage(isDoom ? 'grenade_doom' : 'grenade');
+  const mine = p.source === 'grenade.mine';
+  const fuse = p.source === 'grenade.fuse';
+  const landed = t === 1;
 
   ctx.save();
 
-  // Subtle pulsing impact reticle on the ground as the bomb arcs toward detonation
+  // Fade in the full blast footprint. Only the inner mine ring triggers on contact.
   if (t > 0.25) {
-    const warnK = clamp((t - 0.25) / 0.75, 0, 1);
-    const ringR = Math.max(14, p.explodeRadius * (0.28 + 0.35 * warnK));
+    const fade = (t - 0.25) / 0.75;
     ctx.save();
-    ctx.globalAlpha = warnK * 0.42;
-    ctx.strokeStyle = isDoom ? '#f97316' : '#fb923c';
+    ctx.translate(p.destX, p.destY);
+    ctx.globalAlpha = fade * (mine ? 0.36 : fuse ? 0.62 : 0.46);
+    ctx.strokeStyle = mine ? '#99f6e4' : isDoom ? '#fb923c' : '#fdba74';
     ctx.lineWidth = 2;
-    ctx.setLineDash([6, 5]);
+    ctx.setLineDash([6, 6]);
     ctx.beginPath();
-    ctx.arc(p.destX, p.destY, ringR, 0, TAU);
+    ctx.arc(0, 0, p.explodeRadius, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
+    if (mine) {
+      const trigger = p.explodeRadius * GRENADE_EVO_MINE.triggerRatio;
+      ctx.globalAlpha = fade * 0.74;
+      ctx.strokeStyle = '#5eead4';
+      ctx.beginPath();
+      ctx.arc(0, 0, trigger, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = '#ccfbf1';
+      for (let i = 0; i < 4; i++) {
+        ctx.fillRect(trigger - 3, -2, 6, 4);
+        ctx.rotate(TAU / 4);
+      }
+    } else if (fuse && landed) {
+      const remaining = p.life / GRENADE_EVO_FUSE.delay;
+      ctx.globalAlpha = 0.88;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(0, 0, p.explodeRadius, -TAU / 4, TAU * (remaining - 0.25));
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
-  // Arcing smoke & ember wake behind the airborne bomb
-  ctx.save();
-  for (let i = 1; i <= 4; i++) {
-    const bt = clamp(t - i * 0.055, 0, 1);
-    const bx = lerp(p.startX, p.destX, bt);
-    const by = lerp(p.startY, p.destY, bt);
-    const bz = 4 * bt * (1 - bt) * p.arcHeight;
-    const fade = (1 - i * 0.22) * clamp(t * 3, 0, 1);
-    ctx.globalAlpha = fade * 0.55;
-    ctx.fillStyle = i === 1 ? (isDoom ? '#fde047' : '#fb923c') : '#94a3b8';
-    const sz = Math.max(3, Math.round((7 - i) * (isDoom ? 1.15 : 1)));
-    ctx.fillRect(Math.round(bx - sz * 0.5), Math.round(by - bz - sz * 0.5), sz, sz);
+  if (landed && mine) {
+    // A low steel pressure plate replaces the airborne bomb until the first detonation.
+    ctx.translate(Math.round(p.destX), Math.round(p.destY));
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillRect(-18, -5, 36, 16);
+    ctx.fillRect(-13, -10, 26, 23);
+    ctx.fillStyle = '#115e59';
+    ctx.fillRect(-16, -3, 32, 11);
+    ctx.fillRect(-11, -8, 22, 18);
+    ctx.fillStyle = '#5eead4';
+    ctx.fillRect(-13, -4, 26, 6);
+    ctx.fillRect(-9, -7, 18, 12);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillRect(-7, -5, 14, 8);
+    ctx.fillStyle = p.life < 1 || Math.sin(time * 7) > 0 ? '#fef08a' : '#f97316';
+    ctx.fillRect(-4, -4, 8, 5);
+    ctx.restore();
+    return;
   }
-  ctx.restore();
+
+  if (!landed) {
+    ctx.save();
+    for (let i = 1; i <= 4; i++) {
+      const bt = clamp(t - i * 0.055, 0, 1);
+      const bx = lerp(p.startX, p.destX, bt);
+      const by = lerp(p.startY, p.destY, bt);
+      const bz = 4 * bt * (1 - bt) * p.arcHeight;
+      const fade = (1 - i * 0.22) * clamp(t * 3, 0, 1);
+      ctx.globalAlpha = fade * 0.55;
+      ctx.fillStyle = i === 1 ? (isDoom ? '#fde047' : '#fb923c') : '#94a3b8';
+      const sz = Math.max(3, Math.round((7 - i) * (isDoom ? 1.15 : 1)));
+      ctx.fillRect(Math.round(bx - sz * 0.5), Math.round(by - bz - sz * 0.5), sz, sz);
+    }
+    ctx.restore();
+  }
 
   // Ground contact shadow beneath the parabolic arc
   ctx.fillStyle = 'rgba(4, 6, 12, 0.46)';
@@ -520,12 +593,13 @@ function drawGrenade(
 
   // 2.5D height pop (+22% larger near apex of arc) + crisp mid-air tumble around bomb center of mass
   const arcPop = 1 + heightNorm * 0.22;
-  const drawSize = Math.round((isDoom ? 72 : 58) * arcPop);
+  const img = getLoadedVfxImage(isDoom ? 'grenade_doom' : 'grenade');
+  const drawSize = fuse && landed ? 50 : Math.round((isDoom ? 72 : 58) * arcPop);
   const cxFrac = 58 / 128;
   const cyFrac = 70 / 128;
 
   ctx.translate(Math.round(x), Math.round(y - z));
-  ctx.rotate(t * TAU * (p.id % 2 === 0 ? 1.25 : -1.25));
+  ctx.rotate(t * TAU * (p.id % 2 === 0 ? 1 : -1));
 
   if (img) {
     // Flickering additive spark halo around the burning fuse tip (upper-right of sprite)
@@ -619,11 +693,6 @@ function drawShrapnel(ctx: CanvasRenderingContext2D, p: Projectile, x: number, y
   ctx.restore();
 }
 
-/**
- * Hurricane projectile rendered as a crisp UPRIGHT mini-tornado vortex (`vfx_tornado.png`):
- * - Always keeps its pointed vortex base anchored downward onto the battlefield floor (NEVER flips upside down!)
- * - Rapid horizontal mirror alternation + subtle forward lean & vertical breathing creates fluid spinning motion
- */
 function drawHurricaneBlade(
   ctx: CanvasRenderingContext2D,
   p: Projectile,
@@ -632,78 +701,84 @@ function drawHurricaneBlade(
   time: number,
   hasPrismGale: boolean,
 ): void {
-  const isMini = p.kind === 'hurricane_mini';
-  const baseSize = isMini ? p.width * 1.15 : p.width * (p.evolved ? 1.55 : 1.35);
-  const miniSize = Math.round(clamp(baseSize, isMini ? 56 : 78, isMini ? 92 : 138));
-  const img = getLoadedVfxImage('tornado');
-
-  // Subtle left/right sway + slight lean toward travel direction (upright, max ±0.14 rad)
-  const lean = clamp(Math.cos(p.angle) * 0.14, -0.14, 0.14) + Math.sin(time * 16 + p.id) * 0.04;
-  // Crisp horizontal mirror flip at ~14Hz simulates fast vortex rotation while staying strictly upright!
-  const flipX = Math.sin(time * 22 + p.id * 2.1) >= 0 ? 1 : -1;
-  const breathX = 1 + Math.sin(time * 15 + p.id) * 0.06;
-  const breathY = 1 + Math.cos(time * 15 + p.id) * 0.05;
-
+  const mini = p.kind === 'hurricane_mini';
+  const recall = p.source === 'hurricane.recall';
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
 
-  // Ground shadow directly beneath the mini-tornado's tip (centered around hitbox at y=0)
-  const tipOffsetY = Math.round(miniSize * 0.32);
-  ctx.fillStyle = 'rgba(4, 8, 16, 0.38)';
-  ctx.beginPath();
-  ctx.ellipse(0, tipOffsetY + 2, miniSize * 0.34, miniSize * 0.12, 0, 0, TAU);
-  ctx.fill();
-
-  // Delicate swirling wind dust ring at the base touching the ground
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.strokeStyle = hasPrismGale ? '#fde047' : p.evolved ? '#38bdf8' : '#2dd4bf';
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  const baseAng = time * 14 + p.id;
-  ctx.ellipse(0, tipOffsetY, miniSize * 0.38, miniSize * 0.12, 0, baseAng, baseAng + Math.PI * 1.3);
-  ctx.stroke();
-  ctx.restore();
-
-  if (img) {
-    // Center swirling funnel core directly on collision center (0, 0) while keeping tip pointing downward!
-    const anchorY = Math.round(miniSize * 0.88);
-    ctx.save();
-    ctx.translate(0, tipOffsetY);
-    ctx.rotate(lean);
-    ctx.scale(flipX * breathX, breathY);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, -Math.round(miniSize * 0.5), -anchorY, miniSize, miniSize);
-    if (p.evolved || hasPrismGale) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = hasPrismGale ? 0.45 : 0.3;
-      const gSize = Math.round(miniSize * 1.1);
-      ctx.drawImage(img, -Math.round(gSize * 0.5), -Math.round(anchorY * 1.04), gSize, gSize);
+  // The basic hurricane keeps its upright spinning funnel.
+  if (!p.evolved && !mini) {
+    const img = getLoadedVfxImage('tornado');
+    const size = Math.round(p.r * 2);
+    const phase = time * 14 + p.id;
+    ctx.strokeStyle = hasPrismGale ? PALETTE.gold : PALETTE.wind;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, size * 0.32, size * 0.38, size * 0.12, 0, phase, phase + TAU * 0.7);
+    ctx.stroke();
+    if (img) {
+      ctx.rotate(Math.cos(p.angle) * 0.14 + Math.sin(phase) * 0.04);
+      ctx.scale(Math.sin(time * 22 + p.id) >= 0 ? 1 : -1, 1);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, -Math.round(size / 2), -Math.round(size * 0.56), size, size);
+      ctx.restore();
+      return;
     }
-    ctx.restore();
-
-    // 3 tiny pixel wind/prism flecks orbiting upright around the mini-funnel
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 3; i++) {
-      const ang = time * 11 + (i * TAU) / 3 + p.id;
-      const rx = Math.round(Math.cos(ang) * miniSize * 0.44);
-      const ry = Math.round(tipOffsetY - miniSize * (0.24 + i * 0.24) + Math.sin(ang) * 4);
-      ctx.fillStyle = hasPrismGale && i === 0 ? '#fde047' : '#e0f2fe';
-      ctx.fillRect(rx - 2, ry - 2, 4, 4);
-    }
-    ctx.restore();
-    ctx.restore();
-    return;
   }
 
-  // Pre-decode upright funnel fallback
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.strokeStyle = hasPrismGale ? '#facc15' : '#2dd4bf';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.ellipse(0, -miniSize * 0.35, miniSize * 0.32, miniSize * 0.12, 0, 0, TAU);
-  ctx.stroke();
+  // Local +X follows travel (including the return turn). The blade spans the hit diameter.
+  ctx.rotate(p.angle);
+  ctx.scale(p.r / 16, p.r / 16);
+  const tint = recall ? (p.returnLeg ? '#5eead4' : '#c4b5fd') : mini ? '#5eead4' : '#67e8f9';
+  const edge = hasPrismGale ? '#fef08a' : '#f0fdfa';
+  const phase = (time * 4 + p.id * 0.37) % 1;
+  ctx.fillStyle = tint;
+  ctx.globalAlpha = 0.52;
+  for (let i = -1; i <= 1; i++) {
+    const offset = Math.round(phase * 5) + Math.abs(i) * 3;
+    ctx.fillRect(-10 - offset, i * 9, 5, 1);
+  }
+
+  // Recall carries a smaller second edge. Gale's flanking projectiles use their own angles.
+  for (let i = 0; i < (recall ? 2 : 1); i++) {
+    if (i === 1) {
+      ctx.translate(-6, 0);
+      ctx.scale(0.72, 0.72);
+    }
+    ctx.globalAlpha = i === 1 || mini ? 0.78 : 0.96;
+    ctx.lineJoin = 'bevel';
+    ctx.strokeStyle = recall && !p.returnLeg ? '#4c1d95' : '#155e75';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-6, -16);
+    ctx.lineTo(-1, -13);
+    ctx.lineTo(2, -10);
+    ctx.lineTo(2, -8);
+    ctx.lineTo(4, -6);
+    ctx.lineTo(4, -3);
+    ctx.lineTo(5, -2);
+    ctx.lineTo(5, 2);
+    ctx.lineTo(4, 3);
+    ctx.lineTo(4, 6);
+    ctx.lineTo(2, 8);
+    ctx.lineTo(2, 10);
+    ctx.lineTo(-1, 13);
+    ctx.lineTo(-6, 16);
+    ctx.lineTo(-2, 10);
+    ctx.lineTo(0, 5);
+    ctx.lineTo(0, -5);
+    ctx.lineTo(-2, -10);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = tint;
+    ctx.fill();
+
+    ctx.fillStyle = edge;
+    ctx.fillRect(3, -4, 1, 8);
+    ctx.fillRect(2, -7, 1, 3);
+    ctx.fillRect(2, 4, 1, 3);
+    ctx.fillRect(1, -9, 1, 2);
+    ctx.fillRect(1, 7, 1, 2);
+  }
   ctx.restore();
 }

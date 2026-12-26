@@ -1,5 +1,7 @@
 import type { SkillDef } from '../../sim/types';
 
+export const PULSE_EVO_SEAR = { step: 0.03, cap: 0.54, linger: 1.2 } as const;
+
 export const PULSE_SKILL: SkillDef = {
   id: 'pulse',
   name: '脉冲激光',
@@ -28,7 +30,8 @@ export const PULSE_SKILL: SkillDef = {
       effects: [],
       flags: ['pulse.sweep'],
       params: { sideOffset: 120, sideDelay: 0.1 },
-      descTpl: '主光柱两侧 ±{sideOffset} 处延迟 {sideDelay} 秒追加 2 道光柱',
+      descTpl:
+        '两侧 ±{sideOffset} 处延迟 {sideDelay} 秒追加 2 道光柱。进化为脉冲光波时改为多斩一次。',
     },
     {
       id: 'amp',
@@ -109,7 +112,7 @@ export const PULSE_SKILL: SkillDef = {
       kind: 'evolution',
       maxStacks: 1,
       requires: { talents: ['wide', 'overload'] },
-      excludes: ['sweeping'],
+      excludes: ['evo_sear'],
       effects: [],
       flags: ['pulse.evoWave'],
       params: {
@@ -126,7 +129,7 @@ export const PULSE_SKILL: SkillDef = {
         finaleKb: 68,
       },
       descTpl:
-        '进化：连续斩出 {slashCount} 道全宽剑气光波（每道击退 {slashKb}），随后蓄力释放超重终结光波（重击退 {finaleKb}），总伤超越常规形态且完整继承扫射/闪射/宽幅',
+        '全场交替连斩 {slashCount} 次，每道击退 {slashKb}。蓄力后金翼光波击退 {finaleKb}。「扫射」额外加一斩。',
     },
     {
       id: 'sweeping',
@@ -134,11 +137,25 @@ export const PULSE_SKILL: SkillDef = {
       tier: 5,
       kind: 'normal',
       maxStacks: 1,
-      excludes: ['evo_wave'],
       effects: [{ stat: 'width', op: 'mul', value: 1.5 }],
       flags: ['pulse.sweeping'],
       params: { sweepDur: 2.0, pass1Ratio: 0.5, pass2Ratio: 0.55 },
-      descTpl: '光柱宽度 ×{widthMul}，在 {sweepDur} 秒内往返横扫全战场（左→右→左），双趟合计造成 105% 满额灼烧伤害',
+      descTpl:
+        '光柱宽度 ×{widthMul}，在 {sweepDur} 秒内往返横扫全战场（左→右→左），双趟合计造成 105% 满额灼烧伤害。可与脉冲光波同时释放。',
+    },
+    {
+      id: 'evo_sear',
+      name: '熔光烙印',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['wide', 'overload'] },
+      excludes: ['evo_wave'],
+      effects: [],
+      flags: ['pulse.evoSear'],
+      params: PULSE_EVO_SEAR,
+      descTpl:
+        '每次光柱命中使目标受到的伤害增加 {stepPct}%，最高 {capPct}%，持续 {linger} 秒。叠满时烙印变金。',
     },
   ],
   recommended: [

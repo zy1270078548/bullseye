@@ -238,6 +238,7 @@ export type MonsterId =
 export type EnemyProjectileKind = 'arrow' | 'ice_breath' | 'acid' | 'water';
 
 export interface EnemyProjectile {
+  sourceId?: MonsterId;
   id: number;
   alive: boolean;
   kind: EnemyProjectileKind;
@@ -382,6 +383,19 @@ export interface StageDef {
   bossHpMul: number;
   boss2Id?: MonsterId;
   boss2HpMul?: number;
+  encounter?: {
+    name: string;
+    tip: string;
+    waves: readonly number[];
+    bossGapSec?: number;
+    /** Reserve a share of the normal wave budget for each timed formation. */
+    squads?: readonly {
+      id: MonsterId;
+      formation: FormationKind;
+      at: number;
+      share: number;
+    }[];
+  };
   modifiers?: readonly StageModifierId[];
   unlockNote?: string;
   monsterPool: readonly MonsterPoolEntry[];
@@ -451,6 +465,7 @@ export interface Monster {
   tempProjRedT: number;
   tempShieldT: number;
   hitCount: number;
+  iceMarks: number;
   bossPhase: 1 | 2;
   chargeT: number;
   leapDist: number;
@@ -562,6 +577,9 @@ export interface Projectile {
 }
 
 export type AreaKind =
+  | 'thunder_trap'
+  | 'lightning_web'
+  | 'frost_ground'
   | 'explosion'
   | 'ice_burst'
   | 'thunder_strike'
@@ -672,6 +690,17 @@ export interface DamageResult {
 
 export type Offer =
   | {
+      kind: 'event';
+      eventId: 'ward' | 'overload' | 'study' | 'repair' | 'focus' | 'insight';
+      icon: IconId;
+      title: string;
+      ribbon: string;
+      tag: string;
+      desc: string;
+      isEvolution: false;
+      crossSkillIcon?: never;
+    }
+  | {
       kind: 'learn';
       skillId: SkillId;
       icon: IconId;
@@ -742,6 +771,7 @@ export interface WaveRuntime {
   bossSpawned: boolean;
   bossExpected: number;
   bossSpawnedCount: number;
+  chapterPhase?: number;
   queue: SpawnTask[];
   queueIndex: number;
 }
@@ -752,23 +782,54 @@ export interface RunStats {
   bossesKilled: number;
   damageTaken: number;
   damageBySkill: Partial<Record<SkillId, number>>;
+  wallDamageByMonster?: Partial<Record<MonsterId, number>>;
 }
 
 export interface RunSnapshotSkill {
   id: SkillId;
   talents: Record<string, number>;
+  timers?: Pick<
+    World['skills'][number],
+    'cdLeft' | 'retryTimer' | 'channeling' | 'castCount' | 'reserveCdLeft' | 'reserveUsedThisWave' | 'lastColumnX'
+  >;
 }
 
-export interface RunSnapshot {
-  version: 1;
+// Serialize only active battle data. Pools, hooks, spatial indices and computed skill stats are rebuilt.
+type RunRuntime = Pick<
+  World,
+  | 'tick'
+  | 'layout'
+  | 'entitySeq'
+  | 'player'
+  | 'iceHitCounter'
+  | 'killHasteCounter'
+  | 'wallThornsCd'
+  | 'emergencyNovaUsed'
+  | 'overdriveT'
+  | 'castAnimT'
+  | 'lastEventWave'
+  | 'monsters'
+  | 'enemyProjectiles'
+  | 'pendingCasts'
+> & {
+  wave: Omit<WaveRuntime, 'duration'> & { duration: number | null };
+  projectiles: Array<Omit<Projectile, 'hitIds'> & { hitIds: number[] }>;
+  areas: Array<Omit<Area, 'hitIds'> & { hitIds: number[] }>;
+  offerKeys: string[];
+  previewIndex: number;
+  levelUpDelayT: number;
+};
+
+export type RunSnapshot = {
   stage: number;
   ascension?: number;
+  speed?: 1 | 2 | 3;
   endless: boolean;
   wave: number;
   time: number;
   seed: number;
   seedState: [number, number, number];
-  wall: { hp: number; max: number; shield?: number; armorPct?: number; regenPerWave: number };
+  wall: { hp: number; max: number; shield?: number; armorPct?: number; regenPerWave: number; hitT?: number };
   level: number;
   xp: number;
   rerolls: number;
@@ -781,7 +842,7 @@ export interface RunSnapshot {
   meta?: WorldMetaLoadout;
   runStats: RunStats;
   savedAt: number;
-}
+} & ({ version: 1 } | { version: 2; runtime: RunRuntime });
 
 export interface SkillInstanceView {
   readonly id: SkillId;
@@ -800,6 +861,7 @@ export interface SkillInstanceView {
 export interface SimEvents {
   hit: {
     targetId: number;
+    source: string;
     x: number;
     y: number;
     amount: number;
@@ -950,6 +1012,9 @@ export interface WorldReadonlyView {
   readonly areas: readonly Area[];
   readonly skills: readonly SkillInstanceView[];
   readonly fusions: ReadonlySet<FusionId>;
+  readonly spellbookLevel: ReadonlyMap<SkillId, number>;
+  readonly unlockedSkills: ReadonlySet<SkillId>;
+  readonly devUnlockAll: boolean;
   readonly wall: Readonly<{
     hp: number;
     max: number;
@@ -974,6 +1039,7 @@ export interface WorldReadonlyView {
     pendingPicks: number;
     rerolls: number;
     offers: readonly Offer[] | null;
+    previewIndex: number;
   }>;
   readonly wave: Readonly<WaveRuntime>;
   readonly stats: Readonly<RunStats>;
@@ -1014,7 +1080,7 @@ export interface WorldSystemHooks {
   updateWall?: (world: World, dt: number) => void;
   updateProgression?: (world: World, dt: number) => void;
   generateOffers?: (world: World) => Offer[];
-  applyOffer?: (world: World, offer: Offer) => void;
+  applyOffer?: (world: World, offer: Offer, route?: 0 | 1) => void;
   onDamageHit?: (world: World, target: Monster, ev: DamageEvent, result: DamageResult) => void;
   onMonsterKilled?: (world: World, target: Monster, ev: DamageEvent) => void;
 }

@@ -1,3 +1,7 @@
+import { wallBenefit } from '../data/battleEvents';
+import { generateTalentDesc } from '../data/descTemplates';
+import { evolutionPaths } from '../data/evolutions';
+import { cardHint, fusionHints, routeHint, ROUTE_LABELS } from './routeGuide';
 import { OFFER_BALANCE } from '../data/balance';
 import { getSkillRangeDef } from '../data/skillRanges';
 import { getSkillDef, getTalentDef } from '../data/skills';
@@ -6,22 +10,22 @@ import type { Offer, WorldReadonlyView } from '../sim/types';
 import { pxIcon } from './pixelIcons';
 
 export interface ChoiceOverlayHandlers {
-  onChoose: (index: number) => void;
+  onChoose: (index: number, route: 0 | 1) => void;
+  onPreview: (index: number) => void;
   onReroll: () => void;
 }
-
-const PICK_ANIM_MS = 180;
 
 /**
  * Three-choice upgrade overlay (Phase D sleek dark pixel style):
  * Real CSS-pixel responsive cards, 350ms input lock, defense-tier & anti-air badges,
- * evolution gold & fusion mythic highlights, 180ms pick scale-pulse, and zero emojis.
+ * two-route previews, battle events and optional tap confirmation.
  */
 export class ChoiceOverlay {
   readonly el: HTMLDivElement;
   private readonly cardsEl: HTMLDivElement;
   private readonly subEl: HTMLDivElement;
   private readonly tutEl: HTMLDivElement;
+  private readonly backBtn: HTMLButtonElement;
   private readonly rerollBtn: HTMLButtonElement;
   private readonly stripBody: HTMLDivElement;
   private readonly stripToggle: HTMLDivElement;
@@ -29,7 +33,6 @@ export class ChoiceOverlay {
   private unlockAtMs = 0;
   private unlockTimer: number | null = null;
   private enterTimer: number | null = null;
-  private pickTimer: number | null = null;
   private collapsed = true;
   private confirmPick = false;
   private pendingConfirmIdx: number | null = null;
@@ -51,6 +54,7 @@ export class ChoiceOverlay {
       <div class="cards-row"></div>
       <div class="choice-footer">
         <div class="choice-actions">
+          <button type="button" class="btn small" data-action="back-to-cards">${pxIcon('back', 15)} 返回三选一</button>
           <button type="button" class="btn small" data-action="reroll">${pxIcon('dice', 15)} 刷新</button>
         </div>
         <div class="build-strip">
@@ -67,6 +71,9 @@ export class ChoiceOverlay {
     this.subEl = this.el.querySelector('.choice-sub') as HTMLDivElement;
     this.tutEl = this.el.querySelector('.choice-tutorial-tip') as HTMLDivElement;
     this.rerollBtn = this.el.querySelector('[data-action="reroll"]') as HTMLButtonElement;
+
+    this.backBtn = this.el.querySelector('[data-action="back-to-cards"]') as HTMLButtonElement;
+    this.backBtn.addEventListener('click', () => this.handlers.onPreview(-1));
 
     this.tutEl.addEventListener('click', () => {
       this.tutEl.style.display = 'none';
@@ -98,8 +105,32 @@ export class ChoiceOverlay {
     this.clearTimers();
     this.picking = false;
     this.pendingConfirmIdx = null;
+    this.el.scrollTop = 0;
 
-    if (tutorialHint) {
+    const idx = world.progression.previewIndex;
+    const preview = offers[idx];
+    const def = preview?.kind === 'talent' ? getSkillDef(preview.skillId) : undefined;
+    const event = offers[0]?.kind === 'event';
+    const cards: readonly Offer[] =
+      def && preview?.kind === 'talent'
+        ? evolutionPaths(def).map((t, i) => ({
+            ...preview,
+            title: t.name,
+            desc: generateTalentDesc(t).replace(/^进化：/, ''),
+            tag: ROUTE_LABELS[def.id][i]![0],
+            ribbon: i === 0 ? '路线 A' : '路线 B',
+          }))
+        : offers;
+    this.el.classList.toggle('route-choice', !!def);
+    this.el.classList.toggle('event-choice', event);
+    this.el.querySelector('.ink-title span')!.textContent = def
+      ? def.name + '进化'
+      : event
+        ? cards[0]!.ribbon
+        : '选择技能';
+    this.backBtn.hidden = !def;
+    this.rerollBtn.hidden = !!def || event;
+    if (tutorialHint && !def && !event) {
       this.tutEl.innerHTML = `${pxIcon('info', 14)} ${tutorialHint}（点击关闭）`;
       this.tutEl.style.display = 'flex';
     } else {
@@ -114,14 +145,31 @@ export class ChoiceOverlay {
         ? `Lv.${world.progression.level} · 还有 ${pending} 次选择`
         : `Lv.${world.progression.level} · ${hint}`;
 
+    if (def) this.subEl.textContent = '本局只能选一条路线 · ' + hint;
+    if (event) this.subEl.textContent = `第 ${world.wave.current} 波 · 任选一项，不消耗升级次数`;
     this.rerollBtn.innerHTML = `${pxIcon('dice', 15)} 刷新 ×${world.progression.rerolls}`;
     this.rerollBtn.disabled = world.progression.rerolls <= 0;
 
     this.el.classList.add('show');
 
     this.cardsEl.innerHTML = '';
-    for (let i = 0; i < offers.length; i++) {
-      const offer = offers[i]!;
+    for (let i = 0; i < cards.length; i++) {
+      const offer = cards[i]!;
+      const entrance = !def && offer.kind === 'talent' && offer.isEvolution;
+      const hintText = entrance ? '查看路线 ›' : def || event ? '' : cardHint(world, offer);
+      const skill = entrance ? getSkillDef(offer.skillId) : undefined;
+      let desc = skill
+        ? evolutionPaths(skill)
+            .map((t) => t.name)
+            .join('<br>')
+        : offer.desc;
+      if (offer.kind === 'event' && (offer.eventId === 'ward' || offer.eventId === 'repair')) {
+        const { hp, shield } = wallBenefit(world.wall, offer.eventId);
+        const gains = [hp && `耐久 +${hp}`, shield && `护盾 +${shield}`].filter(Boolean);
+        desc = gains.length
+          ? `${desc}<br><b>本次${gains.join('，')}</b>`
+          : '护盾已满，改为获得 1 次选卡刷新。';
+      }
       const card = document.createElement('button');
       card.type = 'button';
       const isFusion = offer.kind === 'fusion';
@@ -149,21 +197,29 @@ export class ChoiceOverlay {
       }
 
       card.innerHTML = `
-        <div class="card-ribbon">${isFusion ? pxIcon('sparkle', 11) : ''} ${offer.ribbon}</div>
+        <div class="card-ribbon">${isFusion ? pxIcon('sparkle', 11) : ''} ${event ? '旅途奇遇' : offer.ribbon}</div>
         <div class="card-icon-wrap">
           <img src="${iconUrl}" alt="" />
           ${crossHtml}
+          ${def ? `<span class="route-mark">${pxIcon(ROUTE_LABELS[def.id][i]![1], 18)}</span>` : ''}
         </div>
-        <div class="card-tag">${offer.tag}</div>
-        <div class="card-title">${offer.title}</div>
+        <div class="card-tag">${entrance ? '二选一' : offer.tag}</div>
+        <div class="card-title">${entrance ? '选择进化' : offer.title}</div>
         ${rangeMetaHtml}
-        <div class="card-desc">${offer.desc}</div>
+        <div class="card-desc">${desc}</div>
+        ${hintText ? `<span class="path-hint">${hintText}</span>` : ''}
         <div class="card-confirm-badge">再次点击确认</div>
       `;
 
       const pickIdx = i;
-      card.addEventListener('animationend', () => card.classList.remove('entering'), { once: true });
-      card.addEventListener('click', () => this.handleCardClick(card, pickIdx));
+      card.addEventListener('animationend', () => card.classList.remove('entering'), {
+        once: true,
+      });
+      card.addEventListener('click', () => {
+        if (this.picking || performance.now() < this.unlockAtMs) return;
+        if (entrance) this.handlers.onPreview(pickIdx);
+        else this.handleCardClick(pickIdx, def ? idx : -1);
+      });
       this.cardsEl.appendChild(card);
     }
 
@@ -189,9 +245,7 @@ export class ChoiceOverlay {
     this.el.classList.remove('show');
   }
 
-  private handleCardClick(card: HTMLButtonElement, pickIdx: number): void {
-    if (this.picking || performance.now() < this.unlockAtMs) return;
-
+  private handleCardClick(pickIdx: number, previewIndex: number): void {
     if (this.confirmPick && this.pendingConfirmIdx !== pickIdx) {
       this.pendingConfirmIdx = pickIdx;
       const cards = this.cardsEl.querySelectorAll('.offer-card');
@@ -199,19 +253,10 @@ export class ChoiceOverlay {
       return;
     }
 
+    // Commit on the tap, before another choice can replace this one.
     this.picking = true;
-    card.classList.remove('confirming');
-    card.classList.add('picked');
-    const siblings = this.cardsEl.querySelectorAll('.offer-card');
-    siblings.forEach((c) => {
-      if (c !== card) c.classList.add('dimmed');
-    });
-
-    this.pickTimer = window.setTimeout(() => {
-      this.pickTimer = null;
-      this.picking = false;
-      this.handlers.onChoose(pickIdx);
-    }, PICK_ANIM_MS);
+    if (previewIndex === -1) this.handlers.onChoose(pickIdx, 0);
+    else this.handlers.onChoose(previewIndex, pickIdx === 0 ? 0 : 1);
   }
 
   private clearTimers(): void {
@@ -222,10 +267,6 @@ export class ChoiceOverlay {
     if (this.enterTimer !== null) {
       window.clearTimeout(this.enterTimer);
       this.enterTimer = null;
-    }
-    if (this.pickTimer !== null) {
-      window.clearTimeout(this.pickTimer);
-      this.pickTimer = null;
     }
   }
 
@@ -246,7 +287,8 @@ export class ChoiceOverlay {
           chips += `<span class="${cls}">${label}${stacks > 1 ? ` ×${stacks}` : ''}</span>`;
         }
       }
-      row.innerHTML = chips;
+      const hints = [routeHint(world, s), ...fusionHints(world, s)];
+      row.innerHTML = chips + `<div class="path-next">${hints.join('<br>')}</div>`;
       this.stripBody.appendChild(row);
     }
   }

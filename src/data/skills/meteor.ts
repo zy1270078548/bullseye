@@ -1,5 +1,7 @@
 import type { SkillDef } from '../../sim/types';
 
+export const METEOR_EVO_CRATER = { bonus: 0.75, shock: 0.9 } as const;
+
 export const METEOR_SKILL: SkillDef = {
   id: 'meteor',
   name: '陨石术',
@@ -124,10 +126,25 @@ export const METEOR_SKILL: SkillDef = {
       kind: 'evolution',
       maxStacks: 1,
       requires: { talents: ['rain', 'multicast', 'fall'] },
+      excludes: ['evo_crater'],
       effects: [],
       flags: ['meteor.evoRain'],
       params: { miniCount: 6, miniRadius: 40, miniCoef: 1.0 },
       descTpl: '进化：每次施放额外随机降下 {miniCount} 颗小陨石（范围 {miniRadius}，{miniCoefPct}% 伤害）',
+    },
+    {
+      id: 'evo_crater',
+      name: '震地陨星',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['rain', 'multicast', 'fall'] },
+      excludes: ['evo_rain'],
+      effects: [{ stat: 'radius', op: 'mul', value: 1.45 }],
+      flags: ['meteor.evoCrater'],
+      params: METEOR_EVO_CRATER,
+      descTpl:
+        '同批陨石合为一颗，每多一颗增伤 {bonusPct}%。半径 ×{radiusMul}，落点震波击退周围敌人。',
     },
   ],
   recommended: [

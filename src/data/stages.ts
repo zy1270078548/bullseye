@@ -1,6 +1,7 @@
 import type { MonsterPoolEntry, StageDef, StageModifierId } from '../sim/types';
 import { getAscensionPowerBonus } from './ascension';
 import type { StageTheme } from './balance';
+import { getBossDef } from './bosses';
 
 export const MAX_CAMPAIGN_STAGE = 30;
 
@@ -35,8 +36,45 @@ const FULL_MONSTER_POOL: readonly MonsterPoolEntry[] = [
   { id: 'drake', weight: 5, unlockWave: 12 },
 ];
 
+// Keep the existing spawn budget. Each chapter trains a different response before its finale.
+const CHAPTER_POOLS = [[], [], ['splitter', 'shaman'], ['armor', 'bomber'],
+  ['bat', 'drake'], ['ghost', 'horn', 'golem']].map((favored) =>
+  FULL_MONSTER_POOL.map((m) =>
+    favored.includes(m.id) ? { ...m, weight: Math.round(m.weight * 1.5) } : m,
+  ),
+);
+
+export function getWaveWarning(stage: StageDef, wave: number) {
+  if (stage.endless) return;
+  if (stage.id === 5 && wave === 2) {
+    return {
+      title: '飞行潮 · 提前准备对空',
+      body: '冰晶骑士和它召来的飞龙都免疫冰伤。先补雷击或激光，飞弹也可以走火焰路线。',
+    };
+  }
+  if (stage.id === 28 && wave === 2) {
+    return {
+      title: '双王守城 · 兼顾地面与空中',
+      body: '大地领主拦截弹道并免疫雷伤，冰晶骑士在空中免疫冰伤。激光或飓风能同时应付两位。',
+    };
+  }
+  const encounter = stage.encounter;
+  if (encounter?.waves.includes(wave + 1)) {
+    return { title: `第 ${wave + 1} 波 · ${encounter.name}`, body: encounter.tip };
+  }
+  if (stage.id > 1 && wave === stage.waves - 1) {
+    const boss = getBossDef(stage.bossId)!;
+    const second = stage.boss2Id && getBossDef(stage.boss2Id);
+    return {
+      title: `下一波 · ${boss.name}${second ? ` + ${second.name}` : ''}`,
+      body: second ? `${boss.tip} ${second.tip}` : boss.tip,
+    };
+  }
+  return undefined;
+}
+
 export const RECOMMENDED_POWER: Readonly<Record<number, number>> = {
-  1: 0,
+  1: 5,
   2: 14,
   3: 26,
   4: 38,
@@ -181,6 +219,15 @@ export const STAGE_3: StageDef = {
   budgetMul: 1.15,
   bossId: 'storm_lord',
   bossHpMul: 0.48,
+  encounter: {
+    name: '林间空袭',
+    tip: '两队蝙蝠从两翼突入。飞弹、冰锥能对空，闪电链还能同时清掉多只。',
+    waves: [6, 12, 18],
+    squads: [
+      { id: 'bat', formation: 'pincer', at: 2, share: 0.11 },
+      { id: 'bat', formation: 'vee', at: 11, share: 0.12 },
+    ],
+  },
   unlockNote: '通关解锁：脉冲激光、陨石术、闪电球',
   monsterPool: [
     { id: 'slime', weight: 30, unlockWave: 1 },
@@ -234,7 +281,7 @@ export const STAGE_5: StageDef = {
   dmgMul: 1.48,
   budgetMul: 1.25,
   bossId: 'ice_knight',
-  bossHpMul: 0.32,
+  bossHpMul: 0.25,
   modifiers: ['air_raid'],
   unlockNote: '通关解锁：宝石槽 2',
   monsterPool: [
@@ -266,6 +313,11 @@ export const STAGE_6: StageDef = {
   budgetMul: 1.3,
   bossId: 'earth_lord',
   bossHpMul: 0.24,
+  encounter: {
+    name: '岩甲裂隙',
+    tip: '大地领主每 12 秒卸甲 5 秒，飞弹和雷击此时有效。风系、激光可持续输出。',
+    waves: [20],
+  },
   modifiers: ['iron_wall'],
   unlockNote: '通关解锁：宝石槽 3 · 第2章',
   monsterPool: [
@@ -301,7 +353,7 @@ export const STAGE_7: StageDef = {
   boss2Id: 'demon_slime',
   boss2HpMul: 0.38,
   modifiers: ['twin_elites'],
-  monsterPool: FULL_MONSTER_POOL,
+  monsterPool: CHAPTER_POOLS[2]!,
 };
 
 export const STAGE_8: StageDef = {
@@ -318,7 +370,7 @@ export const STAGE_8: StageDef = {
   bossId: 'storm_lord',
   bossHpMul: 0.55,
   modifiers: ['swift_march'],
-  monsterPool: FULL_MONSTER_POOL,
+  monsterPool: CHAPTER_POOLS[2]!,
 };
 
 export const STAGE_9: StageDef = {
@@ -337,7 +389,16 @@ export const STAGE_9: StageDef = {
   boss2Id: 'ice_knight',
   boss2HpMul: 0.36,
   modifiers: ['regen_mist'],
-  monsterPool: FULL_MONSTER_POOL,
+  encounter: {
+    name: '虚实交替',
+    tip: '铁盔减免弹道，随后幽灵抵抗物理。雷系或激光都能应付两队。',
+    waves: [6, 12, 18],
+    squads: [
+      { id: 'armor', formation: 'line', at: 1, share: 0.24 },
+      { id: 'ghost', formation: 'pincer', at: 11, share: 0.24 },
+    ],
+  },
+  monsterPool: CHAPTER_POOLS[2]!,
 };
 
 export const STAGE_10: StageDef = {
@@ -357,7 +418,7 @@ export const STAGE_10: StageDef = {
   boss2HpMul: 0.4,
   modifiers: ['boss_frenzy'],
   unlockNote: '通关解锁：无尽模式',
-  monsterPool: FULL_MONSTER_POOL,
+  monsterPool: CHAPTER_POOLS[2]!,
 };
 
 interface ExtendedStageBlueprint {
@@ -375,6 +436,7 @@ interface ExtendedStageBlueprint {
   boss2HpMul?: number;
   modifiers: readonly StageModifierId[];
   unlockNote?: string;
+  encounter?: StageDef['encounter'];
 }
 
 const EXTENDED_BLUEPRINTS: readonly ExtendedStageBlueprint[] = [
@@ -406,6 +468,11 @@ const EXTENDED_BLUEPRINTS: readonly ExtendedStageBlueprint[] = [
     boss2Id: 'water_lord',
     boss2HpMul: 0.42,
     modifiers: ['twin_elites', 'regen_mist'],
+    encounter: {
+      name: '共鸣护盾',
+      tip: '双王带盾入场。任一护盾消失后，场上双王易伤 5 秒。用雷系或激光破盾，避开冰疗。',
+      waves: [20],
+    },
     unlockNote: '通关解锁：宝石槽 4 · 第3章 · 霜火炼狱',
   },
 
@@ -446,10 +513,20 @@ const EXTENDED_BLUEPRINTS: readonly ExtendedStageBlueprint[] = [
     dmgMul: 2.52,
     budgetMul: 1.62,
     bossId: 'ice_knight',
-    bossHpMul: 0.32,
+    bossHpMul: 0.27,
     boss2Id: 'demon_slime',
     boss2HpMul: 0.36,
-    modifiers: ['air_raid', 'swift_march'],
+    modifiers: ['air_raid', 'arcane_surge'],
+    encounter: {
+      name: '疾袭与铁阵',
+      tip: '炸弹虫先冲两翼，铁盔随后列队。用减速配合范围伤害，或引爆虫群清路。',
+      waves: [6, 12, 18],
+      squads: [
+        { id: 'bomber', formation: 'pincer', at: 1, share: 0.12 },
+        { id: 'armor', formation: 'line', at: 7, share: 0.26 },
+        { id: 'bomber', formation: 'column', at: 12, share: 0.08 },
+      ],
+    },
   },
   {
     id: 16,
@@ -495,6 +572,12 @@ const EXTENDED_BLUEPRINTS: readonly ExtendedStageBlueprint[] = [
     boss2Id: 'demon_slime',
     boss2HpMul: 0.38,
     modifiers: ['twin_elites', 'boss_frenzy'],
+    encounter: {
+      name: '炉心轮战',
+      tip: '双王每 8 秒轮流召来碎石兵和炸弹虫。召唤时另一位易伤，大地领主易伤时也会卸甲。',
+      waves: [20],
+      bossGapSec: 8,
+    },
     unlockNote: '通关解锁：第4章 · 苍穹神殿',
   },
 
@@ -542,6 +625,16 @@ const EXTENDED_BLUEPRINTS: readonly ExtendedStageBlueprint[] = [
     boss2Id: 'slime_king',
     boss2HpMul: 0.48,
     modifiers: ['iron_wall', 'twin_elites'],
+    encounter: {
+      name: '铁翼护航',
+      tip: '重甲列阵，飞龙和蝙蝠随后飞越前排。带能对空的雷系、飓风或激光。',
+      waves: [6, 12, 18],
+      squads: [
+        { id: 'armor', formation: 'line', at: 1, share: 0.23 },
+        { id: 'drake', formation: 'vee', at: 6, share: 0.25 },
+        { id: 'bat', formation: 'pincer', at: 10, share: 0.09 },
+      ],
+    },
   },
   {
     id: 22,
@@ -587,6 +680,12 @@ const EXTENDED_BLUEPRINTS: readonly ExtendedStageBlueprint[] = [
     boss2Id: 'earth_lord',
     boss2HpMul: 0.32,
     modifiers: ['air_raid', 'shielded_horde'],
+    encounter: {
+      name: '风暴掩护',
+      tip: '蝙蝠和飞龙掩护地面领主。清空飞行怪可解除岩甲，或用风系、激光直接穿过防御。',
+      waves: [20],
+      bossGapSec: 6,
+    },
     unlockNote: '通关解锁：第5章 · 深渊王座',
   },
 
@@ -635,6 +734,17 @@ const EXTENDED_BLUEPRINTS: readonly ExtendedStageBlueprint[] = [
     boss2Id: 'demon_slime',
     boss2HpMul: 0.42,
     modifiers: ['regen_mist', 'swift_march'],
+    encounter: {
+      name: '回春突围',
+      tip: '萨满为石头人回血，号角随后掩护炸弹虫突进。先用范围爆发清后排，或减速守住城前。',
+      waves: [6, 12, 18],
+      squads: [
+        { id: 'golem', formation: 'column', at: 1, share: 0.23 },
+        { id: 'shaman', formation: 'blob', at: 1, share: 0.11 },
+        { id: 'horn', formation: 'line', at: 10, share: 0.11 },
+        { id: 'bomber', formation: 'pincer', at: 11, share: 0.11 },
+      ],
+    },
   },
   {
     id: 28,
@@ -646,10 +756,10 @@ const EXTENDED_BLUEPRINTS: readonly ExtendedStageBlueprint[] = [
     dmgMul: 3.64,
     budgetMul: 1.9,
     bossId: 'earth_lord',
-    bossHpMul: 0.34,
+    bossHpMul: 0.16,
     boss2Id: 'ice_knight',
-    boss2HpMul: 0.38,
-    modifiers: ['iron_wall', 'vanguard_rush'],
+    boss2HpMul: 0.18,
+    modifiers: ['glass_cannon', 'arcane_surge'],
   },
   {
     id: 29,
@@ -680,6 +790,12 @@ const EXTENDED_BLUEPRINTS: readonly ExtendedStageBlueprint[] = [
     boss2Id: 'ice_knight',
     boss2HpMul: 0.38,
     modifiers: ['boss_frenzy', 'twin_elites'],
+    encounter: {
+      name: '王座轮转',
+      tip: '每 8 秒切换弱点。大地领主卸甲时可用弹道和雷，冰晶骑士落地时可用地面与冰系技能。',
+      waves: [20],
+      bossGapSec: 8,
+    },
     unlockNote: '主线终章 · 荣耀通关！',
   },
 ];
@@ -700,8 +816,12 @@ const EXTENDED_STAGES: readonly StageDef[] = EXTENDED_BLUEPRINTS.map((b) => ({
   boss2Id: b.boss2Id,
   boss2HpMul: b.boss2HpMul,
   modifiers: b.modifiers,
+  encounter: b.encounter,
   unlockNote: b.unlockNote,
-  monsterPool: FULL_MONSTER_POOL,
+  // Keep armored elites out of the first double-elite wave or the lead-in to a scripted attack.
+  monsterPool: [12, 15, 27].includes(b.id)
+    ? CHAPTER_POOLS[b.chapter]!.map((m) => m.id === 'armor' ? { ...m, unlockWave: 6 } : m)
+    : CHAPTER_POOLS[b.chapter]!,
 }));
 
 export const ENDLESS_STAGE: StageDef = {

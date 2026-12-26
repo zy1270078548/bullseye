@@ -79,7 +79,7 @@ describe('M2-4 Pulse Laser (all 10 talents)', () => {
     expect(far.hp).toBeLessThan(10000); // hit by flash rays!
   });
 
-  it('evo_wave unleashes 3 crescent slashes + charged finale dealing > normal beam damage, inherits sweep/flash/vuln/wide, and excludes sweeping', () => {
+  it('evo_wave unleashes 3 crescent slashes + charged finale dealing > normal beam damage, inherits sweep/flash/vuln/wide and combines with sweeping', () => {
     // Compare normal overloaded beam vs evolved multi-wave barrage + charged finale on identical single target
     const wNorm = createSkillWorld(PULSE_SKILL, ['amp', 'wide', 'overload']);
     const normTarget = addDummy(wNorm, 270, 500, 50000);
@@ -130,15 +130,21 @@ describe('M2-4 Pulse Laser (all 10 talents)', () => {
     expect(synTarget.vulns.some((v) => v.source === 'pulse.vuln')).toBe(true);
     expect(50000 - synTarget.hp).toBeGreaterThan(evoDmgLeft * 1.15);
 
-    // Mutual exclusion with sweeping
+    // The T5 sweep stays available after the evolution and fires alongside the slashes.
+    w.spellbookLevel.set('pulse', 5);
+    const offered = new Set<string>();
     for (let i = 0; i < 200; i++) {
-      const offers = generateOffers(w);
-      for (const o of offers) {
-        if (o.kind === 'talent' && o.skillId === 'pulse') {
-          expect(o.talentId).not.toBe('sweeping');
-        }
+      for (const o of generateOffers(w)) {
+        if (o.kind === 'talent' && o.skillId === 'pulse') offered.add(o.talentId);
       }
     }
+    expect(offered.has('sweeping')).toBe(true);
+    expect(offered.has('evo_sear')).toBe(false);
+    w.addSkillTalent('pulse', 'sweeping');
+    w.skills[0]!.cdLeft = 0;
+    w.step(1 / 60);
+    expect(w.areas.some((a) => a.kind === 'pulse_beam')).toBe(true);
+    expect(w.areas.some((a) => a.kind === 'pulse_wave')).toBe(true);
   });
 
   it('sweeping widens beam x1.5 and sweeps back-and-forth over 2.0s dealing >= stationary damage to whole field', () => {

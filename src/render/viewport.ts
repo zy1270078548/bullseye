@@ -58,9 +58,9 @@ export class Viewport {
    * Lock logical layout during active battle so screen rotation/resize only changes
    * render scale and never mutates simulation coordinates mid-run.
    */
-  lockLayout(locked: boolean): void {
-    this.lockedLayout = locked ? this.state.layout : null;
-    if (!locked) {
+  lockLayout(locked: boolean, layout = this.state.layout): void {
+    this.lockedLayout = locked ? layout : null;
+    if (!locked || layout !== this.state.layout) {
       this.update();
     }
   }

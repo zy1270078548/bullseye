@@ -25,6 +25,7 @@ import {
   STAGE_UNLOCK_SKILLS,
   type RunRewardBreakdown,
 } from '../data/upgrades';
+import { isRunSnapshot } from '../sim/snapshot';
 import type {
   GemId,
   GemLoadoutEntry,
@@ -400,12 +401,7 @@ function sanitizeSaveData(raw: unknown): SaveData | null {
   }
 
   // Run snapshot
-  if (obj.runSnapshot && typeof obj.runSnapshot === 'object') {
-    const snap = obj.runSnapshot as RunSnapshot;
-    if (snap.version === 1 && Array.isArray(snap.skills) && snap.skills.length > 0) {
-      fresh.runSnapshot = snap;
-    }
-  }
+  if (isRunSnapshot(obj.runSnapshot)) fresh.runSnapshot = obj.runSnapshot;
 
   // Stats
   if (obj.stats && typeof obj.stats === 'object') {
@@ -729,8 +725,10 @@ export class SaveManager {
 
   checkAchievements(hasEvolvedInRun = false): AchievementDef[] {
     let maxStars = 0;
+    let totalStars = 0;
     for (const st of Object.values(this.data.progress.stars)) {
       if (st > maxStars) maxStars = st;
+      totalStars += st;
     }
     let maxSpellbookLevel = 0;
     for (const lv of Object.values(this.data.spellbook)) {
@@ -740,6 +738,8 @@ export class SaveManager {
     const newly = evaluateNewAchievements({
       clearedStage: this.data.progress.clearedStage,
       maxStars,
+      totalStars,
+      bestAscension: this.getMaxBestAscensionCleared(),
       endlessBest: this.data.progress.endlessBest,
       totalKills: this.data.stats.kills,
       totalWins: this.data.stats.wins,

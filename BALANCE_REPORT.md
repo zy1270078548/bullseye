@@ -1,3 +1,5 @@
+> **历史平衡记录。** 2026-12-26 本轮开发与验收请先读 [Gemini 交接](HANDOFF.md) 和 [平衡实测](docs/平衡实测.md)。以下为早期记录。
+
 # 《正中靶心》同人重制版 — 数值平衡与自动化模拟报告（M6-2）
 
 本报告由无头模拟器 [`tools/balanceSim.ts`](tools/balanceSim.ts) 驱动生成，所有平衡迭代均在保持 `src/sim/**` 战斗公式不变的前提下，仅通过修复 Boss 护盾叠加逻辑缺陷与微调 `src/data/**`（技能基础 CD 与关卡 `hpMul`/`bossHpMul`/`RECOMMENDED_POWER`）完成。

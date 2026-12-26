@@ -1,10 +1,11 @@
 import { WAVE_BALANCE } from '../../../data/balance';
 import { SKILL_RANGES } from '../../../data/skillRanges';
+import { GRENADE_EVO_FUSE, GRENADE_EVO_MINE } from '../../../data/skills/grenade';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { World } from '../../World';
 import { isHardCCed } from '../../systems/statusSystem';
-import { findDensestPoint } from '../targeting';
+import { type DensestTargetResult, findDensestPoint, isTargetable } from '../targeting';
 
 export const PFLAG_GRENADE_DOOM = 1 << 16;
 
@@ -13,11 +14,23 @@ const GRENADE_FUSE_DELAY = 0.05;
 
 export function castGrenade(world: World, inst: SkillInstance): boolean {
   const s = inst.stats;
-  const dest = findDensestPoint(world, false, SKILL_RANGES.grenade.baseRange, s.explodeRadius);
+  const fuse = inst.flags.has('grenade.evoFuse');
+  const mine = inst.flags.has('grenade.evoMine');
+  const range = SKILL_RANGES.grenade.baseRange;
+  let dest: DensestTargetResult | null = null;
+  if (fuse) {
+    for (const m of world.monsters) {
+      if ((!dest || m.y < dest.y) && isTargetable(world, m, false, range)) {
+        dest = { x: m.x, y: m.y, anchor: m };
+      }
+    }
+  } else {
+    dest = findDensestPoint(world, false, range, s.explodeRadius);
+  }
   if (!dest) return false;
 
   const flightTime = Math.max(0.2, s.duration || 0.55);
-  // Subtle forward lead for moving monsters so parabolic grenades land squarely on runners
+  // Account for travel and the delayed blast when leading moving targets.
   const m = dest.anchor;
   let targetY = dest.y;
   if (!m.atWall && m.baseSpeed > 0 && !isHardCCed(m)) {
@@ -26,8 +39,11 @@ export function castGrenade(world: World, inst: SkillInstance): boolean {
       m.range > 0
         ? world.layout.WALL_Y - m.range
         : world.layout.WALL_Y - m.r * WAVE_BALANCE.wallStopRadiusFactor;
-    targetY = Math.min(stopY, dest.y + moveSpeed * flightTime * 0.65);
+    const lead = fuse ? flightTime + GRENADE_EVO_FUSE.delay : flightTime;
+    targetY = Math.min(stopY, dest.y + moveSpeed * lead * 0.65);
   }
+
+  if (mine) targetY = Math.max(targetY, world.layout.WALL_Y - Math.max(110, m.range));
 
   const ox = world.layout.CAST_ORIGIN_X;
   const oy = world.layout.CAST_ORIGIN_Y;
@@ -35,7 +51,7 @@ export function castGrenade(world: World, inst: SkillInstance): boolean {
   const p = world.acquireProjectile();
   p.kind = 'grenade';
   p.skillId = 'grenade';
-  p.source = 'grenade';
+  p.source = mine ? 'grenade.mine' : fuse ? 'grenade.fuse' : 'grenade';
   p.element = 'physical';
   p.delivery = 'instant'; // Parabolic arc cannot be intercepted (02 §3 / 03 §12)
   p.canHitAir = false;
@@ -54,7 +70,10 @@ export function castGrenade(world: World, inst: SkillInstance): boolean {
   p.flightTime = flightTime;
   p.elapsed = 0;
   p.arcHeight = GRENADE_ARC_HEIGHT;
-  p.life = p.flightTime + GRENADE_FUSE_DELAY;
+  p.life =
+    p.flightTime +
+    (mine ? GRENADE_EVO_MINE.mineDur : fuse ? GRENADE_EVO_FUSE.delay : GRENADE_FUSE_DELAY);
+  p.evolved = inst.evolved;
   p.maxLife = p.life;
   p.r = 10;
 

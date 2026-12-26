@@ -1,5 +1,8 @@
 import type { SkillDef } from '../../sim/types';
 
+export const NOVA_HEART = { innerRatio: 0.4, innerDmgMul: 2.5 } as const;
+export const NOVA_EVO_TUNDRA = { groundDur: 3, coef: 0.4, slow: 0.6 } as const;
+
 export const NOVA_SKILL: SkillDef = {
   id: 'nova',
   name: '冰霜新星',
@@ -80,7 +83,7 @@ export const NOVA_SKILL: SkillDef = {
       requires: { talents: ['deepFreeze'] },
       effects: [],
       flags: ['nova.heart'],
-      params: { innerRatio: 0.4, innerDmgMul: 2.5 },
+      params: NOVA_HEART,
       descTpl: '内圈（{innerRatioPct}% 半径）敌人受到 ×{innerDmgMul} 伤害',
     },
     {
@@ -90,9 +93,10 @@ export const NOVA_SKILL: SkillDef = {
       kind: 'evolution',
       maxStacks: 1,
       requires: { talents: ['heart'] },
+      excludes: ['evo_tundra'],
       effects: [],
       flags: ['nova.evoZero'],
-      params: { innerRatio: 0.4, innerFreezeMul: 2, vulnPct: 0.25 },
+      params: { innerRatio: NOVA_HEART.innerRatio, innerFreezeMul: 2, vulnPct: 0.25 },
       descTpl: '进化：内圈冻结时长 ×{innerFreezeMul}，被新星冻结的敌人期间受到伤害 +{vulnPctPct}%',
     },
     {
@@ -131,6 +135,19 @@ export const NOVA_SKILL: SkillDef = {
         { stat: 'cd', op: 'mul', value: 0.75, target: 'ice', tplKey: 'iceCd' },
       ],
       descTpl: '冰锥与冰霜新星冷却同时 ×{cdMul}',
+    },
+    {
+      id: 'evo_tundra',
+      name: '极地冰原',
+      tier: 4,
+      kind: 'evolution',
+      maxStacks: 1,
+      requires: { talents: ['heart'] },
+      excludes: ['evo_zero'],
+      effects: [],
+      flags: ['nova.evoTundra'],
+      params: NOVA_EVO_TUNDRA,
+      descTpl: '新星留下 {groundDur} 秒冰面，每半秒造成 {coefPct}% 冰伤并减速 {slowPct}%。',
     },
   ],
   recommended: [

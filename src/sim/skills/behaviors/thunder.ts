@@ -1,5 +1,6 @@
 import { SIM_LIMITS } from '../../../config/quality';
 import { SKILL_RANGES } from '../../../data/skillRanges';
+import { THUNDER_EVO_TRAP } from '../../../data/skills/thunder';
 import { getTalentDef } from '../../../data/skills';
 import type { SkillInstance } from '../SkillInstance';
 import type { Area, Monster } from '../../types';
@@ -14,6 +15,7 @@ import {
   pickThreatWeightedMonster,
 } from '../targeting';
 
+const AFLAG_THUNDER_TRAP = 1 << 6;
 export const AFLAG_THUNDER_STORM = 1 << 0;
 export const AFLAG_THUNDER_SANCTION = 1 << 1;
 export const AFLAG_THUNDER_NO_SANCTION = 1 << 2;
@@ -66,6 +68,7 @@ export function spawnThunderStrike(
   let flags = 0;
   if (inst.flags.has('thunder.storm')) flags |= AFLAG_THUNDER_STORM;
   if (inst.flags.has('thunder.sanction')) flags |= AFLAG_THUNDER_SANCTION;
+  if (!noSanction && inst.flags.has('thunder.evoTrap')) flags |= AFLAG_THUNDER_TRAP;
   if (noSanction) flags |= AFLAG_THUNDER_NO_SANCTION;
   if (inst.flags.has('thunder.field')) flags |= AFLAG_THUNDER_FIELD;
   if (inst.flags.has('thunder.orb')) flags |= AFLAG_THUNDER_ORB;
@@ -203,6 +206,25 @@ export function resolveThunderStrike(world: World, a: Area): void {
     }
   }
 
+  if ((a.flags & AFLAG_THUNDER_TRAP) !== 0 && world.areas.length < SIM_LIMITS.maxAreas) {
+    const trap = world.acquireArea();
+    trap.kind = 'thunder_trap';
+    trap.skillId = 'thunder';
+    trap.element = 'lightning';
+    trap.x = strikeX;
+    trap.y = Math.min(
+      world.layout.WALL_Y - 30,
+      strikeY + (target?.atWall ? 0 : THUNDER_EVO_TRAP.radius),
+    );
+    trap.duration = THUNDER_EVO_TRAP.trapDur;
+    trap.r = THUNDER_EVO_TRAP.radius;
+    trap.coef = THUNDER_EVO_TRAP.coef;
+    trap.skillAmp = baseSkillAmp;
+    trap.paralyzeDur = a.paralyzeDur;
+    trap.canHitAir = true;
+    trap.depth = a.depth + 1;
+  }
+
   // 2. Magnetic Storm AoE (uses baseSkillAmp + explodeCoef, 50% paralyze duration)
   if ((a.flags & AFLAG_THUNDER_STORM) !== 0 && a.explodeRadius > 0 && a.explodeCoef > 0) {
     world.events.emit('explosion', {
@@ -297,7 +319,7 @@ export function tickElectricField(world: World, a: Area): void {
     if (!m.alive) continue;
     const res = applyDamage(world, m, {
       skillId: 'thunder',
-      source: 'thunder.field',
+      source: a.kind === 'thunder_trap' ? 'thunder.trap' : 'thunder.field',
       element: 'lightning',
       delivery: 'instant',
       canHitAir: true,

@@ -25,7 +25,7 @@ export function isDebugEnabled(): boolean {
 
 /**
  * Mobile-friendly `?debug=1` developer overlay showing live FPS, sim step ms,
- * entity counts, and quick controls for all 13 skills, 13 monsters, 6 Bosses, waves, godMode, 3x speed.
+ * entity counts, and quick controls for all 14 skills, 13 monsters, 6 Bosses, waves, godMode, 3x speed.
  */
 export class DebugPanel {
   readonly el: HTMLDivElement;
@@ -64,6 +64,7 @@ export class DebugPanel {
         <div class="debug-row">
           <select class="debug-select" data-role="skill"></select>
           <button type="button" class="debug-btn" data-act="learn">+学习</button>
+          <select class="debug-select" aria-label="进化路线" data-role="route"><option value="0">A</option><option value="1">B</option></select>
           <button type="button" class="debug-btn" data-act="evo_solo">★单测进化</button>
           <button type="button" class="debug-btn" data-act="evo_add">+加进化</button>
         </div>
@@ -163,12 +164,13 @@ export class DebugPanel {
       const w = this.battle.world;
       const sid = this.skillSel.value as SkillId;
       const tid = this.talentSel.value;
+      const route = this.el.querySelector<HTMLSelectElement>('[data-role="route"]')!.selectedIndex === 0 ? 0 : 1;
       const mid = this.monsterSel.value as MonsterId;
       const bid = this.bossSel.value as MonsterId;
 
       if (act === 'learn') cheatLearnSkill(w, sid);
-      else if (act === 'evo_solo') cheatEquipEvolvedSkill(w, sid, true);
-      else if (act === 'evo_add') cheatEquipEvolvedSkill(w, sid, false);
+      else if (act === 'evo_solo') cheatEquipEvolvedSkill(w, sid, true, route);
+      else if (act === 'evo_add') cheatEquipEvolvedSkill(w, sid, false, route);
       else if (act === 'talent') cheatAddTalent(w, sid, tid);
       else if (act === 'sp_m1') cheatSpawn(w, mid, 1);
       else if (act === 'sp_m5') cheatSpawn(w, mid, 5);
